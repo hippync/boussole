@@ -1,0 +1,36 @@
+{
+  "name": "boussole",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "pnpm format:check && pnpm lint && pnpm deps && pnpm typecheck && pnpm test && pnpm evals",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "deps": "depcruise apps packages evals --config .dependency-cruiser.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "evals": "pnpm --filter @boussole/evals run evals",
+    "dev": "pnpm --filter @boussole/api run dev",
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @boussole/db run migrate",
+    "invite": "pnpm --filter @boussole/api run invite"
+  },
+  "devDependencies": {
+    "@boussole/db": "workspace:*",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

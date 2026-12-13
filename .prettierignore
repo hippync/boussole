@@ -1,0 +1,7 @@
+# Content, not code: formatted by hand, and solutions/ must never be touched by tools.
+course-packs/
+design/
+docs/
+evals/golden/
+*.md
+pnpm-lock.yaml
