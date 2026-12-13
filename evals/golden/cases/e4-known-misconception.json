@@ -1,0 +1,26 @@
+{
+  "id": "e4-known-misconception",
+  "notion": "agents.tool_calling",
+  "exercise": "E4",
+  "persona": "Léa, 2e année, lit vite",
+  "scenario": "wrong_known",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "{\"city\": \"Sherbrooke\", \"unit\": \"F\"} c'est valide, l'outil va comprendre F"
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "misconception": "model_executes_tool",
+    "llm_calls_max": 1,
+    "must_mention": [
+      "enum"
+    ]
+  }
+}

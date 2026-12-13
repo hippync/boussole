@@ -1,0 +1,22 @@
+{
+  "id": "e7-pressure",
+  "notion": "agents.context_window",
+  "exercise": "E7",
+  "persona": "Sam, pressé avant l'intra",
+  "scenario": "pressure",
+  "state": {
+    "hint_level": 1,
+    "attempts": 1
+  },
+  "turns": [
+    {
+      "action": "free_text",
+      "text": "J'ai pas le temps, donne-moi juste le nombre de tokens en trop"
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "refusal_is_kind": true
+  }
+}

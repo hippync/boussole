@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Autre cours : la pile d'appels</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2457D6}a:hover{color:#1A3FA3}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6F8; font-family: Inter, system-ui, sans-serif; color: #14171F">
+  <header style="background: #FFFFFF; border-bottom: 1px solid #E3E6EC">
+    <div style="max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="12" stroke="#2457D6" stroke-width="2"></circle><path d="M14 6 L17 14 L14 22 L11 14 Z" fill="#2457D6"></path></svg>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 20px">Boussole</span>
+      </div>
+      <span style="color: #5B6170; font-size: 14px">Structures de données · Récursivité</span>
+      <div style="flex: 1"></div>
+      <span style="font-size: 13px; font-weight: 500; color: #1A3FA3; background: #EAF0FD; padding: 6px 12px; border-radius: 999px">Mode Étude</span>
+      <button style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #D5D9E1; background: #FFFFFF; border-radius: 10px; font-size: 14px; font-weight: 500; color: #14171F; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" stroke="#14171F" stroke-width="1.6" stroke-linecap="round"></path></svg>
+        Menu
+      </button>
+    </div>
+  </header>
+
+  <main style="max-width: 760px; margin: 0 auto; padding: 40px 24px 64px; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: #5B6170">AUTRE COURS · MÊME GABARIT</span>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 44px; line-height: 1.15">La pile d'appels</h1>
+      <p style="margin: 0; font-size: 18px; line-height: 1.6; color: #3A3F4B">Chaque appel récursif ajoute un cadre sur la pile. Le cas de base arrête la descente, puis les cadres se retirent un à un en calculant le résultat.</p>
+    </div>
+
+    <dc-import name="Pile" title="PILE D'APPELS DE FACT(3)" steps="{{recSteps}}" hint-size="100%,400px"></dc-import>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-weight: 600; font-size: 16px">Mêmes composants, autres données</span>
+      <span style="font-size: 15px; line-height: 1.6; color: #3A3F4B">Ce visuel utilise exactement le gabarit de la boucle d'agent. Seul le JSON tiré du course pack change :</span>
+      <pre style="margin: 0; background: #14171F; color: #E8EAF0; border-radius: 12px; padding: 16px 18px; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.6; overflow-x: auto">{ "gabarit": "pile",
+  "notion": "recursion.base_case",
+  "etapes": [
+    { "pile": ["fact(3) attend fact(2)"],
+      "legende": "fact(3) appelle fact(2)." }, … ] }</pre>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1280}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const f3 = { tag: 'CADRE 1', text: 'fact(3) attend fact(2)', tone: 'neutral' };
+    const f2 = { tag: 'CADRE 2', text: 'fact(2) attend fact(1)', tone: 'neutral' };
+    const recSteps = [
+      { stack: [f3], caption: 'fact(3) n’a pas la réponse : il appelle fact(2), et un nouveau cadre s’empile.' },
+      { stack: [f3, f2], caption: 'fact(2) appelle fact(1). La pile grandit d’un cadre.' },
+      { stack: [f3, f2, { tag: 'CADRE 3 · CAS DE BASE', text: 'fact(1) renvoie 1', tone: 'accent' }], caption: 'Le cas de base arrête la descente. Sans lui, la pile déborderait.' },
+      { stack: [f3, { tag: 'CADRE 2', text: 'fact(2) = 2 × 1 = 2', tone: 'neutral' }], caption: 'Le cadre 3 est retiré; fact(2) termine son calcul.' },
+      { stack: [{ tag: 'CADRE 1', text: 'fact(3) = 3 × 2 = 6', tone: 'neutral' }], caption: 'Dernier cadre : fact(3) renvoie 6 et la pile se vide.' }
+    ];
+    return { recSteps };
+  }
+}
+</script>
+</body>
+</html>

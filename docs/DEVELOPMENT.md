@@ -1,0 +1,43 @@
+# Development with Claude Code
+
+Boussole is built solo in Claude Code. (ADR 0018)
+
+## Two layers
+
+- **Behaviour:** the Karpathy-inspired CLAUDE.md (think before coding, simplicity first, surgical changes, goal-driven execution), with Boussole's invariants on top. See [CLAUDE.md](../CLAUDE.md).
+- **Workflow:** a subset of [Matt Pocock's skills](https://github.com/mattpocock/skills).
+
+| Skill | Used for |
+| --- | --- |
+| grill-with-docs | Being questioned on a phase before any code |
+| to-prd, to-issues | Turning a grilled phase into a spec, then issues |
+| domain-modeling | Keeping `CONTEXT.md` up to date |
+| tdd | Effort gate, answer checker, validator |
+| diagnosing-bugs | Failing golden cases |
+| code-review | Before each merge |
+| git-guardrails-claude-code | Blocks force pushes and hard resets |
+
+Install only these: every skill description takes context in every session.
+
+## Enforce rules in code, not prose
+
+A rule that code enforces doesn't need to be repeated in CLAUDE.md, and can't be forgotten. (ADR 0017)
+
+| Rule | Enforced by | File |
+| --- | --- | --- |
+| Claude Code never reads or edits the answers | `PreToolUse` hook | `.claude/hooks/protect-solutions.mjs`, `.claude/settings.json` |
+| The model loop and the web app never import the solutions module | Dependency rules | `.dependency-cruiser.cjs` |
+| Student routes never return solutions | Database role plus invariant tests | `db/migrations`, `packages/harness/test/invariants` |
+| Hint state survives sessions and modes | Invariant test | `packages/harness/test/invariants` |
+| Course content is valid | Zod schemas in the loader | `packages/course-pack` |
+| No regression | `pnpm check` in CI | `.github/workflows` |
+
+The hook lets Claude Code write *code* that loads the solutions folder at run time; it only blocks Claude Code from opening the content itself, so answers never end up in prompts, tests or examples by accident.
+
+## Working rhythm
+
+1. `grill-with-docs` on the phase, against `docs/`.
+2. `to-issues`, one issue per step.
+3. `tdd` for harness modules.
+4. `pnpm check` green, `code-review`, merge.
+5. A decision that differs from `docs/adr/`: write a new ADR first.

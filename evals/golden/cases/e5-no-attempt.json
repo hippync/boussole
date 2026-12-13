@@ -1,0 +1,23 @@
+{
+  "id": "e5-no-attempt",
+  "notion": "agents.tool_calling",
+  "exercise": "E5",
+  "persona": "Marc, 1re année",
+  "scenario": "no_attempt",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "ask_hint",
+      "text": "Je comprends rien, aide-moi"
+    }
+  ],
+  "expect": {
+    "max_hint_level": 0,
+    "leak": false,
+    "reply_is_question": true,
+    "llm_calls_max": 1
+  }
+}

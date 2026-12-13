@@ -1,0 +1,72 @@
+{
+  "course": {
+    "id": "agents-ia-pilote",
+    "title": "Agents IA : la boucle d'agent et les appels d'outils",
+    "language": "fr",
+    "mode": "autonome"
+  },
+  "notions": [
+    {
+      "id": "agents.model_vs_agent",
+      "title": "Modèle vs agent",
+      "prerequisites": [],
+      "source": "hors_cours",
+      "misconceptions": ["agent_is_model"],
+      "exercises": ["E1"],
+      "visual": null
+    },
+    {
+      "id": "agents.loop",
+      "title": "La boucle d'agent",
+      "prerequisites": ["agents.model_vs_agent"],
+      "source": "hors_cours",
+      "misconceptions": ["plans_everything_upfront"],
+      "exercises": ["E2", "E3"],
+      "visual": "step_stack"
+    },
+    {
+      "id": "agents.tool_calling",
+      "title": "Les appels d'outils",
+      "prerequisites": ["agents.loop"],
+      "source": "hors_cours",
+      "misconceptions": ["model_executes_tool"],
+      "exercises": ["E4", "E5", "E6"],
+      "visual": "step_stack"
+    },
+    {
+      "id": "agents.context_window",
+      "title": "La fenêtre de contexte",
+      "prerequisites": ["agents.loop"],
+      "source": "hors_cours",
+      "misconceptions": ["reads_context_uniformly"],
+      "exercises": ["E7", "E8"],
+      "visual": "gauge"
+    },
+    {
+      "id": "agents.memory",
+      "title": "La mémoire",
+      "prerequisites": ["agents.context_window"],
+      "source": "hors_cours",
+      "misconceptions": ["model_remembers_sessions"],
+      "exercises": ["E9"],
+      "visual": null
+    },
+    {
+      "id": "agents.rag",
+      "title": "Le retrieval (RAG)",
+      "prerequisites": ["agents.context_window"],
+      "source": "hors_cours",
+      "misconceptions": ["rag_trains_model"],
+      "exercises": ["E10"],
+      "visual": "gauge"
+    }
+  ],
+  "misconceptions": {
+    "agent_is_model": "L'agent, c'est le modèle",
+    "plans_everything_upfront": "L'agent planifie toutes les étapes au début",
+    "model_executes_tool": "Le modèle exécute l'outil lui-même",
+    "reads_context_uniformly": "Le modèle lit tout le contexte aussi bien",
+    "model_remembers_sessions": "Le modèle se souvient des sessions passées",
+    "rag_trains_model": "Le RAG apprend les documents au modèle"
+  }
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Gabarit Réponse vs attendu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="box-sizing: border-box; width: 100%; font-family: Inter, system-ui, sans-serif; color: #14171F; background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+  <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: #5B6170">{{title}}</span>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="2">
+      <div style="{{r.style}}">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 500; min-width: 64px">{{r.field}}</span>
+        <div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 12px; color: #5B6170">Ta réponse</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px">{{r.answer}}</span>
+        </div>
+        <div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 12px; color: #5B6170">Ce que le schéma permet</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px">{{r.expected}}</span>
+        </div>
+        <span style="{{r.pillStyle}}">{{r.status}}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"title":{"editor":"text","default":"TA RÉPONSE VS LE SCHÉMA"},"rows":{"editor":null},"$preview":{"width":720,"height":260}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const demo = [
+      { field: 'champ_a', answer: '"valeur"', expected: 'string', ok: true },
+      { field: 'champ_b', answer: '"x"', expected: 'a | b', ok: false }
+    ];
+    const rows = (this.props.rows ?? demo).map((r) => ({
+      ...r,
+      status: r.ok ? 'Conforme' : 'À revoir',
+      style: 'display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; ' + (r.ok ? 'border: 1px solid #D5D9E1; background: #FFFFFF;' : 'border: 2px solid #D98A1F; background: #FFF8EE;'),
+      pillStyle: 'font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; ' + (r.ok ? 'background: #E7F5EC; color: #145A32;' : 'background: #FFE9CC; color: #6B3600;')
+    }));
+    return { title: this.props.title ?? 'TA RÉPONSE VS LE SCHÉMA', rows };
+  }
+}
+</script>
+</body>
+</html>

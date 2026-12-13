@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Notion 4 : la fenêtre de contexte</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2457D6}a:hover{color:#1A3FA3}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6F8; font-family: Inter, system-ui, sans-serif; color: #14171F">
+  <header style="background: #FFFFFF; border-bottom: 1px solid #E3E6EC">
+    <div style="max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="12" stroke="#2457D6" stroke-width="2"></circle><path d="M14 6 L17 14 L14 22 L11 14 Z" fill="#2457D6"></path></svg>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 20px">Boussole</span>
+      </div>
+      <span style="color: #5B6170; font-size: 14px">Agents IA · Chapitre pilote</span>
+      <div style="flex: 1"></div>
+      <span style="font-size: 13px; font-weight: 500; color: #1A3FA3; background: #EAF0FD; padding: 6px 12px; border-radius: 999px">Mode Étude</span>
+      <button style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #D5D9E1; background: #FFFFFF; border-radius: 10px; font-size: 14px; font-weight: 500; color: #14171F; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" stroke="#14171F" stroke-width="1.6" stroke-linecap="round"></path></svg>
+        Menu
+      </button>
+    </div>
+    <div style="max-width: 1120px; margin: 0 auto; padding: 0 24px 12px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px" aria-label="Progression : notion 4 sur 6">
+      <div style="height: 6px; border-radius: 3px; background: #2457D6"></div>
+      <div style="height: 6px; border-radius: 3px; background: #2457D6"></div>
+      <div style="height: 6px; border-radius: 3px; background: #2457D6"></div>
+      <div style="height: 6px; border-radius: 3px; background: #8FA9EC"></div>
+      <div style="height: 6px; border-radius: 3px; background: #E3E6EC"></div>
+      <div style="height: 6px; border-radius: 3px; background: #E3E6EC"></div>
+    </div>
+  </header>
+
+  <main style="max-width: 760px; margin: 0 auto; padding: 40px 24px 64px; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: #5B6170">NOTION 4 SUR 6</span>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 44px; line-height: 1.15">La fenêtre de contexte</h1>
+      <p style="margin: 0; font-size: 18px; line-height: 1.6; color: #3A3F4B">Tout ce que le modèle voit doit tenir dans une seule requête : instructions, outils, historique, documents, et la place pour répondre. Essaie : retire des passages jusqu'à passer sous la limite.</p>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <dc-import name="Jauge" title="BUDGET DE LA REQUÊTE" hint-size="100%,620px"></dc-import>
+      <span style="font-size: 13px; color: #5B6170">Gabarit « Jauge » : les valeurs viennent du course pack, pas du dessin.</span>
+    </div>
+
+    <div style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 16px; padding: 20px 24px; display: flex; gap: 16px; align-items: flex-start">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9" stroke="#2457D6" stroke-width="1.8"></circle><path d="M12 8v5M12 16.5v.5" stroke="#2457D6" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-weight: 600; font-size: 16px">À retenir</span>
+        <span style="font-size: 16px; line-height: 1.6; color: #3A3F4B">Tenir dans la limite ne suffit pas : plus le contexte est long, moins le modèle retrouve bien ce qu'il contient. Il vaut mieux garder les passages utiles que tout envoyer.</span>
+      </div>
+    </div>
+    <span style="font-size: 13px; color: #5B6170">Source : Anthropic, <a href="https://anthropic.com/research/effective-context-engineering-for-ai-agents">Effective context engineering for AI agents</a></span>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

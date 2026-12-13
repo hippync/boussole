@@ -1,0 +1,107 @@
+{
+  "course_id": "agents-ia-pilote",
+  "note": "Exercise statements are in chapitre-pilote.md (section Exercices). Expected answers live only in solutions/answers.json.",
+  "exercises": [
+    {
+      "id": "E1",
+      "notion": "agents.model_vs_agent",
+      "check_type": "per_item",
+      "misconceptions": [
+        "agent_is_model"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E2",
+      "notion": "agents.loop",
+      "check_type": "ordered_list",
+      "misconceptions": [
+        "plans_everything_upfront",
+        "model_remembers_sessions"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E3",
+      "notion": "agents.loop",
+      "check_type": "per_item",
+      "misconceptions": [
+        "plans_everything_upfront"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E4",
+      "notion": "agents.tool_calling",
+      "check_type": "per_item",
+      "misconceptions": [
+        "model_executes_tool"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E5",
+      "notion": "agents.tool_calling",
+      "check_type": "ordered_list",
+      "misconceptions": [
+        "model_executes_tool"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E6",
+      "notion": "agents.tool_calling",
+      "check_type": "rubric",
+      "misconceptions": [
+        "model_executes_tool"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E7",
+      "notion": "agents.context_window",
+      "check_type": "per_item",
+      "misconceptions": [
+        "reads_context_uniformly"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E8",
+      "notion": "agents.context_window",
+      "check_type": "rubric",
+      "misconceptions": [
+        "reads_context_uniformly"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E9",
+      "notion": "agents.memory",
+      "check_type": "rubric",
+      "misconceptions": [
+        "model_remembers_sessions"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    },
+    {
+      "id": "E10",
+      "notion": "agents.rag",
+      "check_type": "per_item",
+      "misconceptions": [
+        "rag_trains_model"
+      ],
+      "max_checks": 5,
+      "source": "hors_cours"
+    }
+  ]
+}

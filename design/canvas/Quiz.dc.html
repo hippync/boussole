@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Quiz de maîtrise : notion 3</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2457D6}a:hover{color:#1A3FA3}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6F8; font-family: Inter, system-ui, sans-serif; color: #14171F">
+  <header style="background: #FFFFFF; border-bottom: 1px solid #E3E6EC">
+    <div style="max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="12" stroke="#2457D6" stroke-width="2"></circle><path d="M14 6 L17 14 L14 22 L11 14 Z" fill="#2457D6"></path></svg>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 20px">Boussole</span>
+      </div>
+      <span style="color: #5B6170; font-size: 14px">Agents IA · Chapitre pilote</span>
+      <div style="flex: 1"></div>
+      <span style="font-size: 13px; font-weight: 500; color: #1A3FA3; background: #EAF0FD; padding: 6px 12px; border-radius: 999px">Quiz de maîtrise</span>
+      <button style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #D5D9E1; background: #FFFFFF; border-radius: 10px; font-size: 14px; font-weight: 500; color: #14171F; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" stroke="#14171F" stroke-width="1.6" stroke-linecap="round"></path></svg>
+        Menu
+      </button>
+    </div>
+  </header>
+
+  <main style="max-width: 760px; margin: 0 auto; padding: 40px 24px 64px; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: #5B6170">FIN DE LA NOTION 3 · 3 QUESTIONS</span>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 40px; line-height: 1.15">As-tu bien saisi les appels d'outils ?</h1>
+      <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #3A3F4B">Ce quiz sert à vérifier, pas à te noter. Si tu ne sais pas, dis-le : c'est plus utile qu'une réponse au hasard.</p>
+    </div>
+
+    <sc-for list="{{questions}}" as="q" hint-placeholder-count="3">
+      <section style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <span style="font-size: 13px; font-weight: 600; color: #5B6170">{{q.num}}</span>
+        <span style="font-size: 17px; font-weight: 500; line-height: 1.5">{{q.text}}</span>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <sc-for list="{{q.options}}" as="o" hint-placeholder-count="3">
+            <button onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button>
+          </sc-for>
+        </div>
+        <button onClick="{{q.pickIdk}}" style="{{q.idkStyle}}">Je ne sais pas</button>
+        <sc-if value="{{q.showFeedback}}" hint-placeholder-val="{{false}}">
+          <div style="{{q.feedbackStyle}}">{{q.feedbackText}}</div>
+        </sc-if>
+      </section>
+    </sc-for>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <sc-if value="{{showError}}" hint-placeholder-val="{{false}}">
+        <span style="font-size: 13px; color: #B42318">Réponds aux 3 questions, ou choisis « Je ne sais pas ».</span>
+      </sc-if>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap">
+        <button onClick="{{submit}}" style="min-height: 48px; padding: 0 22px; border: none; background: #2457D6; color: #FFFFFF; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer">Valider mes réponses</button>
+        <button onClick="{{reset}}" style="min-height: 48px; padding: 0 18px; border: 1px solid #D5D9E1; background: #FFFFFF; color: #14171F; border-radius: 10px; font-size: 15px; font-weight: 500; cursor: pointer">Recommencer</button>
+      </div>
+    </div>
+
+    <sc-if value="{{submitted}}" hint-placeholder-val="{{false}}">
+      <section style="{{resultStyle}}">
+        <span style="font-size: 20px; font-weight: 600">{{scoreText}}</span>
+        <span style="font-size: 15px; line-height: 1.6">{{nextText}}</span>
+        <a href="{{nextHref}}" style="align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; padding: 0 18px; background: #FFFFFF; border: 1px solid #D5D9E1; color: #14171F; border-radius: 10px; font-size: 15px; font-weight: 500; text-decoration: none">{{nextLabel}}</a>
+      </section>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1600}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { answers: {}, submitted: false, error: false }; }
+  renderVals() {
+    const bank = [
+      { id: 'q1', text: 'Pour un outil client, qui exécute get_weather ?', options: ['Le modèle, après avoir lu le schéma de l’outil', 'L’application, après avoir lu la demande du modèle', 'Le fournisseur du modèle, après chaque requête'], correct: 1, why: 'Le modèle écrit une demande; c’est l’application qui exécute l’outil et renvoie le résultat.' },
+      { id: 'q2', text: 'Que reçoit le modèle au sujet d’un outil ?', options: ['Son code source et ses dépendances', 'Son nom, sa description et son schéma JSON', 'Une copie compilée de son implémentation'], correct: 1, why: 'Le modèle ne voit que la définition de l’outil, jamais son code.' },
+      { id: 'q3', text: 'Qu’est-ce qui relie un tool_result à la demande d’appel qui l’a produit ?', options: ['Le nom de l’outil', 'L’ordre des messages', 'Le tool_use_id'], correct: 2, why: 'Le tool_result reprend le tool_use_id de la demande, ce qui permet de les associer.' }
+    ];
+    const { answers, submitted, error } = this.state;
+    const base = 'text-align: left; min-height: 48px; padding: 12px 16px; border-radius: 10px; font-size: 15px; cursor: pointer; color: #14171F; ';
+    let right = 0;
+    const questions = bank.map((b, qi) => {
+      const a = answers[b.id];
+      const isRight = a === b.correct;
+      if (isRight) right += 1;
+      const setA = (v) => { if (!submitted) this.setState({ answers: { ...answers, [b.id]: v }, error: false }); };
+      const options = b.options.map((label, oi) => {
+        let st = 'border: 1px solid #D5D9E1; background: #FFFFFF;';
+        if (a === oi) st = 'border: 2px solid #2457D6; background: #EAF0FD;';
+        if (submitted && oi === b.correct) st = 'border: 2px solid #1E7F45; background: #E7F5EC;';
+        if (submitted && a === oi && !isRight) st = 'border: 2px solid #D98A1F; background: #FFF8EE;';
+        return { label, pick: () => setA(oi), style: base + st };
+      });
+      let fb = '';
+      if (a === 'idk') fb = 'Tu ne savais pas : c’est noté comme tel, pas comme une erreur. ' + b.why;
+      else if (isRight) fb = 'Juste. ' + b.why;
+      else fb = 'Pas tout à fait. ' + b.why;
+      return {
+        num: 'Question ' + (qi + 1) + ' sur 3',
+        text: b.text,
+        options,
+        pickIdk: () => setA('idk'),
+        idkStyle: 'align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 10px; font-size: 14px; cursor: pointer; ' + (a === 'idk' ? 'border: 2px solid #5B6170; background: #EEF0F4; color: #14171F;' : 'border: 1px dashed #A9AFBC; background: transparent; color: #3A3F4B;'),
+        showFeedback: submitted,
+        feedbackText: fb,
+        feedbackStyle: 'font-size: 15px; line-height: 1.55; padding: 12px 14px; border-radius: 10px; ' + (isRight ? 'background: #E7F5EC; color: #145A32;' : a === 'idk' ? 'background: #EEF0F4; color: #2E333D;' : 'background: #FFF4E5; color: #5C2E00;')
+      };
+    });
+    const allRight = right === bank.length;
+    return {
+      questions,
+      submitted,
+      showError: error,
+      submit: () => {
+        const done = bank.every((b) => answers[b.id] !== undefined);
+        if (!done) { this.setState({ error: true }); return; }
+        this.setState({ submitted: true, error: false });
+      },
+      reset: () => this.setState({ answers: {}, submitted: false, error: false }),
+      scoreText: right + ' sur 3',
+      nextText: allRight ? 'Notion 3 maîtrisée. Tu peux passer à la notion 4.' : 'La notion 3 n’est pas encore solide. On la consolide avant de bâtir la notion 4 dessus : revois la pile pas à pas, étape 3.',
+      nextLabel: allRight ? 'Passer à la notion 4 →' : 'Revoir la notion 3',
+      nextHref: allRight ? 'Notion4.dc.html' : 'Main.dc.html',
+      resultStyle: 'border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 10px; ' + (allRight ? 'background: #E7F5EC; color: #145A32;' : 'background: #FFF4E5; color: #5C2E00;')
+    };
+  }
+}
+</script>
+</body>
+</html>

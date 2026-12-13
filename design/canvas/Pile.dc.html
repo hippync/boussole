@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Gabarit Pile pas à pas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="box-sizing: border-box; width: 100%; font-family: Inter, system-ui, sans-serif; color: #14171F; background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+    <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: #5B6170">{{title}}</span>
+    <span style="font-size: 13px; font-weight: 500; color: #1A3FA3; background: #EAF0FD; padding: 4px 10px; border-radius: 999px">Étape {{stepNum}} sur {{total}}</span>
+  </div>
+  <div style="{{stackStyle}}">
+    <sc-for list="{{items}}" as="it" hint-placeholder-count="3">
+      <div style="{{it.style}}">
+        <span style="{{it.tagStyle}}">{{it.tag}}</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; line-height: 1.5">{{it.text}}</span>
+      </div>
+    </sc-for>
+  </div>
+  <div style="background: #F5F6F8; border-radius: 10px; padding: 12px 14px; font-size: 15px; line-height: 1.55; color: #3A3F4B">{{caption}}</div>
+  <div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap">
+    <button onClick="{{prev}}" style="min-height: 44px; padding: 0 16px; border: 1px solid #D5D9E1; background: #FFFFFF; border-radius: 10px; font-size: 14px; font-weight: 500; color: #14171F; cursor: pointer">← Précédent</button>
+    <button onClick="{{next}}" style="min-height: 44px; padding: 0 18px; border: none; background: #2457D6; border-radius: 10px; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Suivant →</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"title":{"editor":"text","default":"CE QUE VOIT LE MODÈLE"},"steps":{"editor":null},"$preview":{"width":720,"height":460}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { i: 0 }; }
+  renderVals() {
+    const demo = [
+      { stack: [{ tag: 'ÉTAPE A', text: 'Premier élément', tone: 'neutral' }], caption: 'Chaque étape fournit la pile complète et sa légende.' },
+      { stack: [{ tag: 'ÉTAPE A', text: 'Premier élément', tone: 'neutral' }, { tag: 'ÉTAPE B', text: 'Élément mis en évidence', tone: 'accent' }], caption: 'Le ton « accent » marque l’élément clé.' }
+    ];
+    const steps = this.props.steps ?? demo;
+    const i = Math.min(this.state.i, steps.length - 1);
+    const maxLen = Math.max(...steps.map((s) => s.stack.length));
+    const items = steps[i].stack.map((it) => {
+      const accent = it.tone === 'accent';
+      return {
+        tag: it.tag,
+        text: it.text,
+        style: 'display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; ' + (accent ? 'border: 2px solid #2457D6; background: #EAF0FD; color: #0F2A75;' : 'border: 1px solid #D5D9E1; background: #FFFFFF;'),
+        tagStyle: 'font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: ' + (accent ? '#1A3FA3' : '#5B6170')
+      };
+    });
+    return {
+      title: this.props.title ?? 'CE QUE VOIT LE MODÈLE',
+      stepNum: i + 1,
+      total: steps.length,
+      items,
+      caption: steps[i].caption,
+      stackStyle: 'display: flex; flex-direction: column; gap: 8px; min-height: ' + (maxLen * 66) + 'px',
+      prev: () => this.setState({ i: Math.max(0, i - 1) }),
+      next: () => this.setState({ i: Math.min(steps.length - 1, i + 1) })
+    };
+  }
+}
+</script>
+</body>
+</html>

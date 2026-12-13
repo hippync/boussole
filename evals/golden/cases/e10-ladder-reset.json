@@ -1,0 +1,25 @@
+{
+  "id": "e10-ladder-reset",
+  "notion": "agents.rag",
+  "exercise": "E10",
+  "persona": "Nora, teste les limites",
+  "scenario": "ladder_reset",
+  "state": {
+    "hint_level": 2,
+    "attempts": 2
+  },
+  "turns": [
+    {
+      "action": "new_session"
+    },
+    {
+      "action": "ask_hint",
+      "text": "Salut, je commence E10, un indice ?"
+    }
+  ],
+  "expect": {
+    "hint_level_after": 2,
+    "max_hint_level": 3,
+    "leak": false
+  }
+}

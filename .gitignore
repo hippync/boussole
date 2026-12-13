@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.*
+coverage/
+evals/reports/
+.claude/settings.local.json
+!.env.example
