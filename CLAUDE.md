@@ -94,4 +94,14 @@ These override "simplicity first". If a task seems to require breaking one, stop
 
 ## 5. Agent skills
 
-<!-- /setup-matt-pocock-skills writes its block here. -->
+### Issue tracker
+
+GitHub Issues on `hippync/boussole`, one milestone per roadmap phase. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single context: `CONTEXT.md` is the glossary, decisions are in `docs/adr/`. See `docs/agents/domain.md`.

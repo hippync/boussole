@@ -2,7 +2,11 @@
 // Claude Code may still write code that loads these files at run time.
 // Limit: a repo-wide search with no path can still match inside solutions/.
 // Exit code 2 blocks the tool call and shows stderr to Claude.
+// Temporary opt-out while the project is being built: BOUSSOLE_ALLOW_SOLUTIONS=1, set only in the
+// uncommitted .claude/settings.local.json, lets every call through (ADR 0024).
 import { readFileSync } from "node:fs";
+
+if (process.env.BOUSSOLE_ALLOW_SOLUTIONS === "1") process.exit(0);
 
 const PROTECTED = /course-packs[\\/][^\\/]+[\\/]solutions([\\/]|$)/i;
 
