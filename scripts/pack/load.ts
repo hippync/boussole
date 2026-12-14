@@ -5,7 +5,9 @@ import {
   Chunk,
   Exercise,
   Feedback,
+  exerciseValuesIn,
   Notion,
+  NotionVisual,
   QuizAnswer,
   QuizQuestion,
   WrittenHints,
@@ -30,13 +32,17 @@ const AnswersFile = z
   .transform(({ _warning, ...answers }): Record<string, AnswerKey> => answers);
 const QuizFile = z.object({ questions: z.array(QuizQuestion) });
 const QuizAnswersFile = z.object({ answers: z.array(QuizAnswer) });
+const VisualsFile = z.object({ visuals: z.array(NotionVisual) });
+
+/** The lead of an exercise chunk, `**E7 (notion 4).**`: names the exercise, is not part of its statement. */
+const EXERCISE_LEAD = /^\*\*(\w+) \(notion \d+\)\.\*\*\s*/;
 
 /** The mastery quiz asks 3 questions per notion (ROADMAP, Phase 2; ADR 0012). */
 const QUESTIONS_PER_NOTION = 3;
 
 /**
  * Writes a course pack's public content (course, notions, misconceptions, exercises, chunks with embeddings,
- * quiz questions) and its solutions (answer keys, written hints, feedback, quiz answers) with the owner role.
+ * quiz questions, notion visuals) and its solutions (answer keys, written hints, feedback, quiz answers) with the owner role.
  * Loading again replaces the course's content, so two loads give the same rows.
  */
 export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): Promise<void> {
@@ -49,12 +55,14 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
   const { feedback } = read(packDir, "solutions/feedback.json", FeedbackFile);
   const { questions } = read(packDir, "quiz.json", QuizFile);
   const { answers: quizAnswers } = read(packDir, "solutions/quiz-answers.json", QuizAnswersFile);
+  const { visuals } = read(packDir, "visuals.json", VisualsFile);
   refuseIncompleteSolutions(exercises, Object.keys(map.misconceptions), answers, hints, feedback);
   refuseIncompleteQuiz(
     map.notions.map((n) => n.id),
     questions,
     quizAnswers,
   );
+  refuseBadVisuals(map.notions, chunks, exercises, answers, visuals);
   refuseHiddenText(chunks, hints, feedback);
 
   // A short path header keeps code-only chunks findable (docs/ARCHITECTURE.md, chunking rule 4).
@@ -99,6 +107,15 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
       positions.set(q.notion, position);
       await tx`INSERT INTO quiz_questions (course_id, id, notion_id, position, text, options)
                VALUES (${courseId}, ${q.id}, ${q.notion}, ${position}, ${q.text}, ${q.options})`;
+    }
+    // Same for a visual: its order among its notion's visuals in visuals.json.
+    const visualPositions = new Map<string, number>();
+    for (const v of visuals) {
+      const position = (visualPositions.get(v.notion) ?? 0) + 1;
+      visualPositions.set(v.notion, position);
+      await tx`INSERT INTO notion_visuals (course_id, notion_id, position, template, min_hint_level, chunk_ids, visual)
+               VALUES (${courseId}, ${v.notion}, ${position}, ${v.template}, ${v.min_hint_level}, ${v.chunk_ids},
+                       ${tx.json(v)})`;
     }
     // Solutions rows cascade from their exercise, misconception or question, deleted above.
     for (const [id, key] of Object.entries(answers)) {
@@ -186,6 +203,50 @@ function refuseIncompleteSolutions(
   for (const id of Object.keys(feedback))
     if (!misconceptions.includes(id))
       errors.push(`solutions/feedback.json has feedback for unknown misconception ${id}`);
+  if (errors.length > 0) throw new Error(errors.join("\n"));
+}
+
+/**
+ * A notion visual has the template its notion names in notion-map.json, cites chunks that exist, and shows
+ * no value from its notion's exercises, statement or answer key (ADR 0021).
+ */
+function refuseBadVisuals(
+  notions: Notion[],
+  chunks: Chunk[],
+  exercises: Exercise[],
+  answers: Record<string, AnswerKey>,
+  visuals: NotionVisual[],
+): void {
+  const errors: string[] = [];
+  for (const n of notions) {
+    const own = visuals.filter((v) => v.notion === n.id);
+    if (n.visual && !own.some((v) => v.template === n.visual))
+      errors.push(`Notion ${n.id} has no ${n.visual} visual in visuals.json`);
+    for (const v of own)
+      if (v.template !== n.visual)
+        errors.push(`Notion ${n.id} has a ${v.template} visual, but notion-map.json names ${n.visual}`);
+  }
+
+  const chunkIds = new Set(chunks.map((c) => c.id));
+  const statements = new Map<string, string>();
+  for (const c of chunks) {
+    const lead = c.type === "exercise" ? EXERCISE_LEAD.exec(c.text) : null;
+    if (lead?.[1]) statements.set(lead[1], c.text.slice(lead[0].length));
+  }
+  for (const v of visuals) {
+    if (!notions.some((n) => n.id === v.notion)) errors.push(`A visual is for unknown notion ${v.notion}`);
+    for (const id of v.chunk_ids)
+      if (!chunkIds.has(id)) errors.push(`The ${v.notion} visual cites unknown chunk ${id}`);
+    const content = exercises
+      .filter((e) => e.notion === v.notion)
+      .flatMap((e) => {
+        const answerKey = answers[e.id];
+        return answerKey ? [{ statement: statements.get(e.id) ?? "", answerKey }] : [];
+      });
+    const found = exerciseValuesIn(v, content);
+    if (found.length > 0)
+      errors.push(`The ${v.notion} visual shows ${found.join(", ")}, from its notion's exercises`);
+  }
   if (errors.length > 0) throw new Error(errors.join("\n"));
 }
 
