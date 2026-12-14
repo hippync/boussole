@@ -46,6 +46,7 @@ describe("hint state", () => {
 });
 
 describe("routes and tools", () => {
+  it.todo("the model can call only search_notes and check_math (Phase 4)");
   it.todo("no student route returns solutions content (Phase 4)");
   it.todo("no model tool returns solutions content (Phase 4)");
 });
