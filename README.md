@@ -309,7 +309,9 @@ pnpm check
 | `pnpm evals` | Eval run only (until Phase 3: checks that the golden cases are well formed) |
 | `pnpm dev` | API locally (the web app arrives in Phase 5) |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
-| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded, from Phase 2) |
+| `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |
+| `pnpm pack:load agents-ia` | Load the course, notions, exercises and chunks (fake embeddings; `--embedder titan` for real ones, with AWS credentials) |
+| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded with `pnpm pack:load`) |
 
 ## Project structure
 
@@ -328,6 +330,7 @@ boussole/
 │       ├── chapitre-pilote.md
 │       ├── notion-map.json   Notions, prerequisites, misconceptions, visual template, source label
 │       ├── exercises.json    Exercise IDs, check types, max checks. No answers
+│       ├── chunks.json       The chapter cut into teaching moves, proposed by code and reviewed by hand
 │       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
 ├── db/migrations/            Public and solutions schemas, and their database roles
 ├── design/                   Screen spec (French) and visual references
@@ -336,6 +339,7 @@ boussole/
 ├── packages/course-pack/     Zod schemas for course content, and the visual value check
 ├── packages/db/              Database client and migration runner
 ├── packages/harness/         Invariant tests for now; the harness itself is Phase 4
+├── scripts/                  Course pack authoring: propose chunks, load a pack
 └── test/                     Enforcement tests: the hook and the dependency rules
 ```
 

@@ -26,6 +26,7 @@
     "evals/src",
     "evals/test",
     "test",
+    "scripts",
     "*.config.ts"
   ],
   "exclude": ["node_modules", "**/dist"]

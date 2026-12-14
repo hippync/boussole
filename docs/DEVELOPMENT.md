@@ -55,4 +55,4 @@ pnpm db:up
 pnpm check
 ```
 
-`pnpm check` applies the migrations before the tests, so the database only has to be running. `pnpm db:migrate` applies them by hand; `pnpm invite --email <email> --course <course_id>` prints a one-time invitation token.
+`pnpm check` applies the migrations before the tests, so the database only has to be running. `pnpm db:migrate` applies them by hand; `pnpm pack:load agents-ia` loads the pilot course (fake embeddings unless `--embedder titan`); `pnpm invite --email <email> --course <course_id>` prints a one-time invitation token.
