@@ -34,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: design complete, implementation starting.** The `main` branch holds the full design (product, architecture, 20 ADRs, security model, eval plan, screen designs) and the pilot course pack. There is no runnable code on `main` yet. Phase 1 (foundations) is in progress on the [`phase-1-foundations`](https://github.com/hippync/boussole/tree/phase-1-foundations) branch. Everything below that describes behaviour describes the design, not shipped software.
+> **Project status: design complete, implementation starting.** The `main` branch holds the full design (product, architecture, 21 ADRs, security model, eval plan, screen designs) and the pilot course pack. There is no runnable code on `main` yet. Phase 1 (foundations) is in progress on the [`phase-1-foundations`](https://github.com/hippync/boussole/tree/phase-1-foundations) branch. Everything below that describes behaviour describes the design, not shipped software.
 
 ## Contents
 
@@ -313,7 +313,7 @@ boussole/
 │       ├── exercises.json    Exercise IDs, check types, max checks. No answers
 │       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
 ├── design/                   Screen spec (French) and visual references
-├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0020
+├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0021
 └── evals/golden/             Golden case format and the first 6 cases
 ```
 

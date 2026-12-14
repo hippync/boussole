@@ -33,12 +33,12 @@ Done when: CI is green, the dependency rule fails on a deliberate bad import, an
 
 ### Phase 2: course pack (week 1)
 
-- Zod schemas for notion, chunk, exercise (with `check_type`), written hint, feedback, quiz question, visual template JSON
+- Zod schemas for notion, chunk, exercise (with `check_type`), written hint, feedback, quiz question, visual template JSON (with `min_hint_level` and `chunk_ids`, ADR 0021)
 - Load `notion-map.json`, chunk the chapter by notion (rules in ARCHITECTURE.md), embed, store
 - Load answers, hints and feedback into the `solutions` schema
 - Write the mastery quiz (3 questions per notion) and the three visual template JSON files; review them by hand
 
-Done when: every exercise has an answer key, a check type and three written hints; every misconception has feedback; the loader rejects invalid content.
+Done when: every exercise has an answer key, a check type and three written hints; every misconception has feedback; the loader rejects invalid content, including a notion visual that reuses a value from that notion's exercises.
 
 ### Phase 3: golden set and eval runner (week 1, before the harness)
 
@@ -53,7 +53,7 @@ Order, each with unit tests before code:
 
 1. Attempt quality check
 2. Answer checker, one function per `check_type`
-3. Effort gate
+3. Effort gate, including each visual's `min_hint_level`
 4. Misconception matching and feedback lookup
 5. Validator code checks and leak score
 6. Pi loop integration (`pi-agent-core`, `pi-ai` → Bedrock), prompt for hint phrasing and diagnosis
@@ -78,4 +78,4 @@ Dry run with one friend, fix, then the pilot. See [PILOT.md](PILOT.md).
 
 ## After the shed
 
-In this order, if the pilot says Boussole helps: Learn tutor chat and Exam lock; teacher view (show the sketch to three profs before coding it); Python worker for ingestion; prof alignment; reply cache; local mode; more templates.
+In this order, if the pilot says Boussole helps: Learn tutor chat and Exam lock; teacher view (show the sketch to three profs before coding it); Python worker for ingestion; prof alignment; reply cache; local mode; more templates (Flow, then `steps`, then what the 20-notion count shows; ADR 0021).
