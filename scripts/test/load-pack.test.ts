@@ -10,6 +10,7 @@ import { loadPack } from "../pack/load.ts";
 
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
+const harness = connect(env("HARNESS_DATABASE_URL"));
 const courseId = `test-${randomUUID()}`;
 const dir = mkdtempSync(join(tmpdir(), "pack-"));
 
@@ -18,7 +19,7 @@ afterAll(async () => {
     await owner`DELETE FROM ${owner(table)} WHERE course_id = ${courseId}`;
   }
   await owner`DELETE FROM courses WHERE id = ${courseId}`;
-  await Promise.all([owner.end(), appSql.end()]);
+  await Promise.all([owner.end(), appSql.end(), harness.end()]);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -84,6 +85,8 @@ write("solutions/hints.json", {
     E2: { "1": "Qui garde l'historique ?", "2": "Comptez les messages.", "3": "Le harness renvoie tout." },
   },
 });
+const answers = { E2: { check_type: "ordered_list", expected: ["observer", "agir"] } };
+write("solutions/answers.json", answers);
 write("solutions/feedback.json", {
   feedback: {
     plans_everything_upfront: {
@@ -101,6 +104,9 @@ const snapshot = async () => ({
   exercises: await owner`SELECT * FROM exercises WHERE course_id = ${courseId} ORDER BY id`,
   chunks: await owner`SELECT id, notion_id, type, source, section, misconception_id, text, embedding::text
                       FROM chunks WHERE course_id = ${courseId} ORDER BY id`,
+  answerKeys: await owner`SELECT * FROM solutions.answer_keys WHERE course_id = ${courseId}`,
+  hints: await owner`SELECT * FROM solutions.written_hints WHERE course_id = ${courseId} ORDER BY level`,
+  feedback: await owner`SELECT * FROM solutions.feedback WHERE course_id = ${courseId}`,
 });
 
 describe("loadPack", () => {
@@ -185,7 +191,7 @@ describe("loadPack and the solutions folder", () => {
 
   it("puts no sentence from solutions/ in a chunk, after proposing and loading", async () => {
     const secret = "Seul le harness relance la boucle, phrase témoin.";
-    write("solutions/answers.json", { E2: { check_type: "rubric", rubric: [secret] } });
+    write("solutions/answers.json", { E2: { check_type: "ordered_list", expected: [secret] } });
     writeFileSync(join(dir, "solutions", "notes.md"), `## Notion 1 : la boucle\n\n${secret}\n`);
     const chapter = "## Notion 1 : la boucle\n\nLe modèle choisit une action à la fois.\n";
     const chunks = proposeChunks(chapter, {
@@ -197,5 +203,124 @@ describe("loadPack and the solutions folder", () => {
     const rows = await owner`SELECT text FROM chunks WHERE course_id = ${courseId}`;
     expect(rows.length).toBe(1);
     expect(rows.map((r) => r.text).join("\n")).not.toContain(secret);
+  });
+});
+
+describe("loadPack into the solutions schema", () => {
+  const validChunks = [
+    {
+      id: "agents.loop/definition-1",
+      notion: "agents.loop",
+      type: "definition",
+      source: "hors_cours",
+      section: "Notion 2",
+      text: "Le modèle choisit une action à la fois.",
+    },
+  ];
+  const hints = {
+    E2: { "1": "Qui garde l'historique ?", "2": "Comptez les messages.", "3": "Le harness renvoie tout." },
+  };
+  const feedback = {
+    plans_everything_upfront: {
+      notion: "agents.loop",
+      patterns: ["dès le début"],
+      text: "Le modèle décide une étape à la fois.",
+    },
+  };
+  const reset = () => {
+    write("chunks.json", validChunks);
+    write("solutions/answers.json", answers);
+    write("solutions/hints.json", { _warning: "Réservé au harness.", hints });
+    write("solutions/feedback.json", { _warning: "Réservé au harness.", feedback });
+  };
+
+  it("writes answer keys, three written hints per exercise and feedback, read by the harness role", async () => {
+    reset();
+    write("solutions/answers.json", { _warning: "Réservé au harness.", ...answers });
+    await loadPack(owner, dir, fakeEmbedder);
+    expect(
+      await harness`SELECT exercise_id, check_type, answer FROM solutions.answer_keys
+                         WHERE course_id = ${courseId}`,
+    ).toEqual([{ exercise_id: "E2", check_type: "ordered_list", answer: answers.E2 }]);
+    expect(
+      await harness`SELECT exercise_id, level, body FROM solutions.written_hints
+                    WHERE course_id = ${courseId} ORDER BY level`,
+    ).toEqual([
+      { exercise_id: "E2", level: 1, body: hints.E2["1"] },
+      { exercise_id: "E2", level: 2, body: hints.E2["2"] },
+      { exercise_id: "E2", level: 3, body: hints.E2["3"] },
+    ]);
+    expect(
+      await harness`SELECT misconception_id, notion_id, body, patterns FROM solutions.feedback
+                    WHERE course_id = ${courseId}`,
+    ).toEqual([
+      {
+        misconception_id: "plans_everything_upfront",
+        notion_id: "agents.loop",
+        body: feedback.plans_everything_upfront.text,
+        patterns: ["dès le début"],
+      },
+    ]);
+  });
+
+  it("gives the same solutions rows when loaded twice", async () => {
+    reset();
+    await loadPack(owner, dir, fakeEmbedder);
+    const first = await snapshot();
+    await loadPack(owner, dir, fakeEmbedder);
+    expect(await snapshot()).toEqual(first);
+  });
+
+  it("refuses an exercise with a missing hint level", async () => {
+    reset();
+    write("solutions/hints.json", { hints: { E2: { "1": "Un.", "2": "Deux." } } });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/hints\.json is not valid.*E2.*3/s);
+  });
+
+  it("refuses an unknown check type", async () => {
+    reset();
+    write("solutions/answers.json", { E2: { check_type: "fuzzy", expected: ["agir"] } });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/answers\.json is not valid.*E2/s);
+  });
+
+  it("refuses an exercise without an answer key", async () => {
+    reset();
+    write("solutions/answers.json", {});
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/E2 has no answer key/);
+  });
+
+  it("refuses an answer key whose check type differs from the exercise's", async () => {
+    reset();
+    write("solutions/answers.json", { E2: { check_type: "exact", expected: "agir" } });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /E2 is ordered_list in exercises\.json but exact in solutions\/answers\.json/,
+    );
+  });
+
+  it("refuses an exercise without written hints", async () => {
+    reset();
+    write("solutions/hints.json", { hints: {} });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/E2 has no written hints/);
+  });
+
+  it("refuses a misconception without feedback", async () => {
+    reset();
+    write("solutions/feedback.json", { feedback: {} });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /plans_everything_upfront has no feedback/,
+    );
+  });
+
+  it("refuses answers, hints or feedback for an exercise or misconception it does not know", async () => {
+    reset();
+    write("solutions/answers.json", { ...answers, E99: { check_type: "exact", expected: "x" } });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/answer key for unknown exercise E99/);
+    reset();
+    write("solutions/feedback.json", {
+      feedback: { ...feedback, unknown_idea: { ...feedback.plans_everything_upfront } },
+    });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /feedback for unknown misconception unknown_idea/,
+    );
   });
 });
