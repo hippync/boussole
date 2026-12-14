@@ -6,6 +6,3 @@ coverage/
 evals/reports/
 .claude/settings.local.json
 !.env.example
-
-# Answer keys, hints and feedback never go in the public repo
-course-packs/*/solutions/
