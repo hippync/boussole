@@ -81,11 +81,11 @@ Boussole never draws a visual from scratch. Each notion is matched to a template
 The shed ships the first three. Rules:
 
 1. At authoring time, the LLM picks a template and fills its JSON. It never writes code or drawings.
-2. The validator checks the JSON against the template schema and that every label comes from the chunk.
+2. Every authored visual declares `min_hint_level` and `chunk_ids`. The validator checks the JSON against the template schema and that every label comes from the listed chunks. (ADR 0021)
 3. The prof approves. No template fits: show the figure from the source, with its page.
-4. "Answer vs expected" appears only from hint 2; notion demos never reuse an exercise's values.
+4. The effort gate shows a visual only once its `min_hint_level` is unlocked ("Answer vs expected" is 2). The validator rejects a notion visual that contains a value from that notion's exercises.
 
-Before scaling: take about 20 notions from three engineering courses and count how many fit the six templates.
+After the shed (ADR 0021): code computes the data of algorithm, function and model visuals, and the LLM only labels them; `steps` shows any template as an ordered list of frames; a misconception's feedback may name an approved visual, chosen by lookup. Before scaling: take about 20 notions from three engineering courses and count how many fit the six templates. A new template is added only for notions with no fitting form.
 
 ## Sources: autonomous mode and prof alignment
 

@@ -62,7 +62,7 @@ Parcours de la cabane : notion → exercices → indices → quiz de maîtrise �
 
 ## Gabarits visuels : contrat de données
 
-Les gabarits reçoivent uniquement des données validées (voir ADR 0011). Schémas tels qu'utilisés dans les maquettes :
+Les gabarits reçoivent uniquement des données validées (voir ADR 0011). Chaque visuel rédigé porte aussi `min_hint_level` (0 : affichable sur la page de notion; sinon, seulement quand l'effort gate a débloqué ce niveau) et `chunk_ids` (les passages d'où viennent ses étiquettes). Voir ADR 0021. Schémas tels qu'utilisés dans les maquettes, sans ces deux champs :
 
 **StepStack**
 ```json
@@ -107,7 +107,7 @@ Message affiché : « Ça dépasse de X » ou « Ça tient : marge de X ». Les 
   ]
 }
 ```
-Affiché seulement quand l'effort gate a débloqué l'indice 2 ou plus.
+Affiché seulement quand l'effort gate a débloqué l'indice 2 ou plus (`min_hint_level` : 2).
 
 ## Règles d'interaction
 
