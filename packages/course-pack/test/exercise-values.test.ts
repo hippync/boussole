@@ -73,6 +73,34 @@ describe("exerciseValuesIn", () => {
     expect(exerciseValuesIn(gauge({ segments }), [e7])).toEqual(["1200"]);
   });
 
+  it("finds a number written inside an answer", () => {
+    const e2 = {
+      statement: "Listez les messages contenus dans la requête.",
+      answerKey: { check_type: "ordered_list", expected: ["user:tool_result(-5 °C)"] } satisfies AnswerKey,
+    };
+    expect(exerciseValuesIn(stack("Le harness renvoie 5 °C"), [e2])).toEqual(["5"]);
+  });
+
+  it("finds a number from a rubric criterion", () => {
+    const e7b = {
+      statement: "Proposez deux corrections.",
+      answerKey: { check_type: "rubric", rubric: ["Retirer 2 passages : 31 200"] } satisfies AnswerKey,
+    };
+    expect(exerciseValuesIn(gauge({ limit: 31200 }), [e7b])).toEqual(["31200"]);
+  });
+
+  it("reads answer fields that share a name with visual structure", () => {
+    const json = {
+      statement: "Écrivez l'objet.",
+      answerKey: {
+        check_type: "json_schema",
+        expected: { id: "toolu_01" },
+        schema: "tool_result",
+      } satisfies AnswerKey,
+    };
+    expect(exerciseValuesIn(stack("toolu_01"), [json])).toEqual(["toolu_01"]);
+  });
+
   it("finds a label equal to an answer word, whatever the case", () => {
     expect(exerciseValuesIn(stack("Fahrenheit"), [e4])).toEqual(["fahrenheit"]);
   });

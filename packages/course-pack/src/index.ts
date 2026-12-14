@@ -7,4 +7,4 @@ export { AnswerKey, ItemCheck } from "./answer-key.ts";
 export { WrittenHints, Feedback } from "./hints-feedback.ts";
 export { QuizQuestion, QuizAnswer } from "./quiz.ts";
 export { NotionVisual, AnswerVsExpected } from "./visual.ts";
-export { exerciseValuesIn, type ExerciseValues } from "./exercise-values.ts";
+export { exerciseValuesIn, type ExerciseContent } from "./exercise-values.ts";

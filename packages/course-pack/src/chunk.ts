@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MisconceptionId, NonEmpty, NotionId, Source } from "./ids.ts";
+import { MisconceptionId, NonEmpty, NOTION_ID, NotionId, Source } from "./ids.ts";
 
 /** One teaching move (docs/ARCHITECTURE.md, chunking rules). */
 export const ChunkType = z.enum(["definition", "example", "pitfall", "exercise"]);
@@ -7,7 +7,7 @@ export const ChunkType = z.enum(["definition", "example", "pitfall", "exercise"]
 /** Authored and stable: `<notion>/<type>-<n>`, like `agents.loop/definition-1`. */
 export const ChunkId = z
   .string()
-  .regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\/(definition|example|pitfall|exercise)-[1-9][0-9]*$/);
+  .regex(new RegExp(`^${NOTION_ID.source.slice(1, -1)}/(${ChunkType.options.join("|")})-[1-9][0-9]*$`));
 
 export const Chunk = z
   .strictObject({

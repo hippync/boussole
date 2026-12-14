@@ -4,7 +4,8 @@ import { z } from "zod";
 export const Source = z.enum(["prof", "hors_cours", "perso"]);
 
 /** `agents.tool_calling`: course prefix, dot, snake_case name. */
-export const NotionId = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/);
+export const NOTION_ID = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
+export const NotionId = z.string().regex(NOTION_ID);
 
 /** `model_executes_tool`. */
 export const MisconceptionId = z.string().regex(/^[a-z][a-z0-9_]*$/);
