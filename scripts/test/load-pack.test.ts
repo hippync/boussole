@@ -107,6 +107,17 @@ const quizQuestions = ["agents.loop", "agents.tool_calling"].flatMap((notion, n)
 const quizAnswers = quizQuestions.map((q) => ({ question: q.id, correct: 1, why: "Parce que." }));
 write("quiz.json", { course_id: courseId, questions: quizQuestions });
 write("solutions/quiz-answers.json", { _warning: "Réservé au harness.", answers: quizAnswers });
+const loopVisual = {
+  template: "step_stack",
+  notion: "agents.loop",
+  title: "LA BOUCLE",
+  min_hint_level: 0,
+  chunk_ids: ["agents.loop/definition-1"],
+  steps: [
+    { stack: [{ tag: "USER", text: "Une action à la fois", tone: "accent" }], caption: "Le modèle choisit." },
+  ],
+};
+write("visuals.json", { course_id: courseId, visuals: [loopVisual] });
 
 const snapshot = async () => ({
   course: await owner`SELECT id, title FROM courses WHERE id = ${courseId}`,
@@ -121,6 +132,8 @@ const snapshot = async () => ({
   quiz: await owner`SELECT * FROM quiz_questions WHERE course_id = ${courseId} ORDER BY id`,
   quizAnswers:
     await owner`SELECT * FROM solutions.quiz_answers WHERE course_id = ${courseId} ORDER BY question_id`,
+  visuals:
+    await owner`SELECT * FROM notion_visuals WHERE course_id = ${courseId} ORDER BY notion_id, position`,
 });
 
 describe("loadPack", () => {
@@ -462,5 +475,133 @@ describe("loadPack and the mastery quiz", () => {
       questions: quizQuestions.map((q, i) => (i === 0 ? { ...q, options: ["Oui", "Je ne sais pas"] } : q)),
     });
     await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/quiz\.json is not valid/);
+  });
+});
+
+describe("loadPack and the notion visuals", () => {
+  const e2Chunk = {
+    id: "agents.loop/exercise-1",
+    notion: "agents.loop",
+    type: "exercise",
+    source: "hors_cours",
+    section: "Exercices",
+    text: "**E2 (notion 2).** Le harness renvoie 7 messages au modèle.",
+  };
+  const step = (text: string) => [
+    { stack: [{ tag: "USER", text, tone: "neutral" }], caption: "Le modèle choisit." },
+  ];
+  const reset = () => {
+    write("chunks.json", [
+      {
+        id: "agents.loop/definition-1",
+        notion: "agents.loop",
+        type: "definition",
+        source: "hors_cours",
+        section: "Notion 2",
+        text: "Le modèle choisit une action à la fois.",
+      },
+      e2Chunk,
+    ]);
+    write("solutions/answers.json", answers);
+    write("solutions/hints.json", {
+      hints: {
+        E2: {
+          "1": "Qui garde l'historique ?",
+          "2": "Comptez les messages.",
+          "3": "Le harness renvoie tout.",
+        },
+      },
+    });
+    write("solutions/feedback.json", {
+      feedback: {
+        plans_everything_upfront: {
+          notion: "agents.loop",
+          patterns: ["dès le début"],
+          text: "Le modèle décide une étape à la fois.",
+        },
+      },
+    });
+    write("quiz.json", { course_id: courseId, questions: quizQuestions });
+    write("solutions/quiz-answers.json", { answers: quizAnswers });
+    write("visuals.json", { course_id: courseId, visuals: [loopVisual] });
+  };
+  const withVisuals = (...visuals: unknown[]) => write("visuals.json", { course_id: courseId, visuals });
+
+  it("shows each visual to the app role, with its template, hint level and cited chunks", async () => {
+    reset();
+    await loadPack(owner, dir, fakeEmbedder);
+    expect(
+      await appSql`SELECT notion_id, position, template, min_hint_level, chunk_ids, visual FROM notion_visuals
+                   WHERE course_id = ${courseId}`,
+    ).toEqual([
+      {
+        notion_id: "agents.loop",
+        position: 1,
+        template: "step_stack",
+        min_hint_level: 0,
+        chunk_ids: ["agents.loop/definition-1"],
+        visual: loopVisual,
+      },
+    ]);
+  });
+
+  it("refuses a visual that cites an unknown chunk", async () => {
+    reset();
+    withVisuals({ ...loopVisual, chunk_ids: ["agents.loop/definition-1", "agents.loop/example-9"] });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /agents\.loop visual cites unknown chunk agents\.loop\/example-9/,
+    );
+  });
+
+  it("refuses a visual that reuses a number from its notion's exercise statement", async () => {
+    reset();
+    withVisuals({ ...loopVisual, steps: step("Le harness renvoie 7 messages") });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /agents\.loop visual shows 7, from its notion's exercises/,
+    );
+  });
+
+  it("refuses a visual that shows an answer from its notion's answer key", async () => {
+    reset();
+    withVisuals({ ...loopVisual, steps: step("Agir") });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /agents\.loop visual shows agir, from its notion's exercises/,
+    );
+  });
+
+  it("does not count the exercise's lead, « E2 (notion 2) », as one of its values", async () => {
+    reset();
+    withVisuals({ ...loopVisual, steps: step("Notion 2 : la boucle") });
+    await expect(loadPack(owner, dir, fakeEmbedder)).resolves.toBeUndefined();
+  });
+
+  it("refuses a notion without the visual notion-map.json names, or with another template", async () => {
+    reset();
+    withVisuals();
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /Notion agents\.loop has no step_stack visual in visuals\.json/,
+    );
+    const gauge = {
+      template: "gauge",
+      notion: "agents.tool_calling",
+      title: "BUDGET",
+      min_hint_level: 0,
+      chunk_ids: ["agents.loop/definition-1"],
+      limit: 900,
+      unit: "tokens",
+      segments: [{ id: "s", label: "Système", value: 300, removable: false }],
+    };
+    withVisuals(loopVisual, gauge);
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /Notion agents\.tool_calling has a gauge visual, but notion-map\.json names null/,
+    );
+  });
+
+  it("refuses a visual for an unknown notion", async () => {
+    reset();
+    withVisuals(loopVisual, { ...loopVisual, notion: "agents.memory" });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /visual is for unknown notion agents\.memory/,
+    );
   });
 });

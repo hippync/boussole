@@ -8,6 +8,7 @@ The shed's only course. Written for Boussole from openly licensed and official s
 | `notion-map.json` | Notion IDs, prerequisites, misconceptions, exercises, visual template, `source` | Loader |
 | `exercises.json` | Exercise ID, notion, `check_type`, linked misconceptions, max checks. No answers | Loader, UI |
 | `quiz.json` | Mastery quiz: 3 questions per notion, with their options, in the order shown. No answers | Loader, UI |
+| `visuals.json` | Notion visuals: step stack for notions 2 and 3, gauge for notions 4 and 6, with `min_hint_level` and `chunk_ids` | Loader, UI |
 | `solutions/answers.json` | Answer keys per check type, rubrics for `rubric` items | Answer checker and validator only |
 | `solutions/hints.json` | Written hints, levels 1 to 3, per exercise | Effort gate only, at the allowed level |
 | `solutions/feedback.json` | Prewritten diagnostic feedback and match patterns per misconception | Diagnosis step only |
@@ -21,5 +22,4 @@ Rules:
 
 To do in Phase 2:
 
-- Visual template JSON for notions 2, 3 (step stack) and 4, 6 (gauge).
 - Prof review of hints and feedback.

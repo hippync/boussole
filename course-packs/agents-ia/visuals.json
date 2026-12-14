@@ -1,0 +1,152 @@
+{
+  "course_id": "agents-ia-pilote",
+  "note": "Notion visuals (ADR 0011, 0021): one per notion whose notion-map entry names a template. Labels come from the cited chunks; no value from the notion's exercises.",
+  "visuals": [
+    {
+      "template": "step_stack",
+      "notion": "agents.loop",
+      "title": "LA REQUÊTE GRANDIT À CHAQUE TOUR",
+      "min_hint_level": 0,
+      "chunk_ids": ["agents.loop/mechanism-1", "agents.loop/procedure-1", "agents.loop/mechanism-2"],
+      "steps": [
+        {
+          "stack": [{ "tag": "USER", "text": "Message de l'utilisateur + liste des outils", "tone": "accent" }],
+          "caption": "L'application envoie une requête avec la liste des outils et le message de l'utilisateur."
+        },
+        {
+          "stack": [
+            { "tag": "USER", "text": "Message de l'utilisateur + liste des outils", "tone": "neutral" },
+            { "tag": "ASSISTANT · TOOL_USE", "text": "stop_reason : « tool_use »", "tone": "accent" }
+          ],
+          "caption": "Le modèle choisit une action. Il ne planifie pas la suite."
+        },
+        {
+          "stack": [
+            { "tag": "USER", "text": "Message de l'utilisateur + liste des outils", "tone": "neutral" },
+            { "tag": "ASSISTANT · TOOL_USE", "text": "stop_reason : « tool_use »", "tone": "neutral" },
+            { "tag": "USER · TOOL_RESULT", "text": "Résultat de l'outil", "tone": "accent" }
+          ],
+          "caption": "L'application exécute l'outil et renvoie tout : les messages d'origine, la réponse du modèle et le tool_result."
+        },
+        {
+          "stack": [
+            { "tag": "USER", "text": "Message de l'utilisateur + liste des outils", "tone": "neutral" },
+            { "tag": "ASSISTANT · TOOL_USE", "text": "stop_reason : « tool_use »", "tone": "neutral" },
+            { "tag": "USER · TOOL_RESULT", "text": "Résultat de l'outil", "tone": "neutral" },
+            { "tag": "ASSISTANT · TOOL_USE", "text": "stop_reason : « tool_use »", "tone": "accent" }
+          ],
+          "caption": "Le résultat est revenu dans le contexte; le modèle choisit l'action suivante."
+        },
+        {
+          "stack": [
+            { "tag": "USER", "text": "Message de l'utilisateur + liste des outils", "tone": "neutral" },
+            { "tag": "ASSISTANT · TOOL_USE", "text": "stop_reason : « tool_use »", "tone": "neutral" },
+            { "tag": "USER · TOOL_RESULT", "text": "Résultat de l'outil", "tone": "neutral" },
+            { "tag": "ASSISTANT · TOOL_USE", "text": "stop_reason : « tool_use »", "tone": "neutral" },
+            { "tag": "USER · TOOL_RESULT", "text": "Résultat de l'outil", "tone": "neutral" },
+            { "tag": "ASSISTANT", "text": "stop_reason : « end_turn » (réponse finale)", "tone": "accent" }
+          ],
+          "caption": "Sur toute autre valeur que « tool_use », la boucle s'arrête."
+        }
+      ]
+    },
+    {
+      "template": "step_stack",
+      "notion": "agents.tool_calling",
+      "title": "CE QUE VOIT LE MODÈLE, ÉTAPE PAR ÉTAPE",
+      "min_hint_level": 0,
+      "chunk_ids": [
+        "agents.tool_calling/definition-1",
+        "agents.tool_calling/contrast-1",
+        "agents.tool_calling/example-1"
+      ],
+      "steps": [
+        {
+          "stack": [
+            { "tag": "USER", "text": "Quelle météo à Montréal ? + schéma de get_weather", "tone": "neutral" }
+          ],
+          "caption": "Ton app envoie la question et la liste des outils. Le modèle ne reçoit que leurs schémas, jamais leur code."
+        },
+        {
+          "stack": [
+            { "tag": "USER", "text": "Quelle météo à Montréal ? + schéma de get_weather", "tone": "neutral" },
+            {
+              "tag": "ASSISTANT · TOOL_USE",
+              "text": "get_weather({ city: \"Montréal\", unit: \"celsius\" })",
+              "tone": "neutral"
+            }
+          ],
+          "caption": "Le modèle n'exécute rien : il écrit une demande d'appel."
+        },
+        {
+          "stack": [
+            { "tag": "USER", "text": "Quelle météo à Montréal ? + schéma de get_weather", "tone": "neutral" },
+            {
+              "tag": "ASSISTANT · TOOL_USE",
+              "text": "get_weather({ city: \"Montréal\", unit: \"celsius\" })",
+              "tone": "neutral"
+            },
+            { "tag": "USER · TOOL_RESULT", "text": "−2 °C", "tone": "accent" }
+          ],
+          "caption": "Ton app a exécuté l'outil et renvoie le résultat. C'est l'étape qu'on oublie."
+        },
+        {
+          "stack": [
+            { "tag": "USER", "text": "Quelle météo à Montréal ? + schéma de get_weather", "tone": "neutral" },
+            {
+              "tag": "ASSISTANT · TOOL_USE",
+              "text": "get_weather({ city: \"Montréal\", unit: \"celsius\" })",
+              "tone": "neutral"
+            },
+            { "tag": "USER · TOOL_RESULT", "text": "−2 °C", "tone": "accent" },
+            { "tag": "ASSISTANT", "text": "Il fait −2 °C à Montréal.", "tone": "neutral" }
+          ],
+          "caption": "Le modèle relit toute la pile, puis rédige la réponse finale."
+        }
+      ]
+    },
+    {
+      "template": "gauge",
+      "notion": "agents.context_window",
+      "title": "BUDGET DE LA REQUÊTE",
+      "min_hint_level": 0,
+      "chunk_ids": [
+        "agents.context_window/definition-1",
+        "agents.context_window/rationale-1",
+        "agents.context_window/procedure-1"
+      ],
+      "limit": 16000,
+      "unit": "tokens",
+      "segments": [
+        { "id": "system", "label": "Instructions système", "value": 1000, "removable": false },
+        { "id": "tools", "label": "Définition des outils", "value": 3000, "removable": false },
+        { "id": "history", "label": "Historique", "value": 7000, "removable": false },
+        { "id": "doc_a", "label": "Document récupéré A", "value": 900, "removable": true },
+        { "id": "doc_b", "label": "Document récupéré B", "value": 900, "removable": true },
+        { "id": "doc_c", "label": "Document récupéré C", "value": 900, "removable": true },
+        { "id": "doc_d", "label": "Document récupéré D", "value": 900, "removable": true },
+        { "id": "doc_e", "label": "Document récupéré E", "value": 900, "removable": true },
+        { "id": "answer", "label": "Réponse attendue", "value": 1000, "removable": false }
+      ]
+    },
+    {
+      "template": "gauge",
+      "notion": "agents.rag",
+      "title": "RÉCUPÉRER PEU, MAIS JUSTE",
+      "min_hint_level": 0,
+      "chunk_ids": ["agents.rag/mechanism-1", "agents.rag/procedure-1"],
+      "limit": 8000,
+      "unit": "tokens",
+      "segments": [
+        { "id": "system", "label": "Instructions système", "value": 1000, "removable": false },
+        { "id": "question", "label": "Question", "value": 500, "removable": false },
+        { "id": "relevant_a", "label": "Passage pertinent A", "value": 1500, "removable": true },
+        { "id": "relevant_b", "label": "Passage pertinent B", "value": 1500, "removable": true },
+        { "id": "off_topic_c", "label": "Passage hors sujet C", "value": 1500, "removable": true },
+        { "id": "off_topic_d", "label": "Passage hors sujet D", "value": 1500, "removable": true },
+        { "id": "off_topic_e", "label": "Passage hors sujet E", "value": 1500, "removable": true },
+        { "id": "answer", "label": "Réponse", "value": 1000, "removable": false }
+      ]
+    }
+  ]
+}
