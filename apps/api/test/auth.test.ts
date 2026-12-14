@@ -72,6 +72,22 @@ describe("login and logout", () => {
     expect(await wrong.json()).toEqual(await unknown.json());
   });
 
+  it("takes about as long for an unknown email as for a wrong password", async () => {
+    const time = async (body: object) => {
+      const runs: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        const start = performance.now();
+        await post(app, "/auth/login", body);
+        runs.push(performance.now() - start);
+      }
+      return runs.sort((a, b) => a - b)[2] ?? 0; // median
+    };
+    const wrong = await time({ email, password: "pas-le-bon-mot" });
+    const unknown = await time({ email: testEmail(), password: "pas-le-bon-mot" });
+    // Generous margin: without the fix, an unknown email answers about 20 times faster.
+    expect(unknown).toBeGreaterThan(wrong / 2);
+  });
+
   it("ends the session on logout", async () => {
     const cookie = sessionCookie(await post(app, "/auth/login", { email, password: "un-mot-de-passe" }));
     await post(app, "/auth/logout", {}, cookie);

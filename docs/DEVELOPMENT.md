@@ -26,8 +26,8 @@ A rule that code enforces doesn't need to be repeated in CLAUDE.md, and can't be
 | Rule | Enforced by | File |
 | --- | --- | --- |
 | Claude Code never reads or edits the answers | `PreToolUse` hook | `.claude/hooks/protect-solutions.mjs`, `.claude/settings.json` |
-| The model loop and the web app never import the solutions module | Dependency rules | `.dependency-cruiser.cjs` |
-| Student routes never return solutions | Database role plus invariant tests | `db/migrations`, `packages/harness/test/invariants` |
+| Only the checker, gate, diagnosis, validator and harness tests import the answers (solutions module or a course pack's `solutions/` files) | Dependency rules | `.dependency-cruiser.cjs` |
+| Student routes never return solutions; new tables are closed to the app role until granted | Database role plus invariant tests | `db/migrations`, `packages/harness/test/invariants` |
 | Hint state survives sessions and modes | Invariant test | `packages/harness/test/invariants` |
 | Course content is valid | Zod schemas in the loader | `packages/course-pack` |
 | No regression | `pnpm check` in CI | `.github/workflows` |

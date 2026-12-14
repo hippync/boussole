@@ -4,6 +4,8 @@ import { hashPassword, hashToken, verifyPassword } from "./crypto.ts";
 import { type AppEnv, endSession, startSession } from "./session.ts";
 
 const MIN_PASSWORD_LENGTH = 10;
+// Checked when the email is unknown, so login takes as long as with a wrong password.
+const unknownUserHash: Promise<string> = hashPassword("unknown-user");
 
 /** Invited accounts only: an invitation names the email, course and role; the student only picks a password. */
 export function authRoutes(sql: Sql) {
@@ -40,7 +42,8 @@ export function authRoutes(sql: Sql) {
       if (!body) return c.json({ error: "bad_request" }, 400);
       const [user] = await sql<{ id: string; password_hash: string }[]>`
         SELECT id, password_hash FROM users WHERE email = ${body.email.trim().toLowerCase()}`;
-      if (!user || !(await verifyPassword(body.password, user.password_hash))) {
+      const passwordOk = await verifyPassword(body.password, user?.password_hash ?? (await unknownUserHash));
+      if (!user || !passwordOk) {
         return c.json({ error: "invalid_credentials" }, 401);
       }
       // The shed has one course per account; choosing a course comes later.
