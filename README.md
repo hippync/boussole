@@ -333,6 +333,7 @@ boussole/
 ├── design/                   Screen spec (French) and visual references
 ├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0024
 ├── evals/                    Golden case format, the first 6 cases, and their format check
+├── packages/course-pack/     Zod schemas for course content, and the visual value check
 ├── packages/db/              Database client and migration runner
 ├── packages/harness/         Invariant tests for now; the harness itself is Phase 4
 └── test/                     Enforcement tests: the hook and the dependency rules
