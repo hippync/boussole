@@ -36,7 +36,7 @@ Done when: CI is green, the dependency rule fails on a deliberate bad import, an
 - Zod schemas for notion, chunk, exercise (with `check_type`), written hint, feedback, quiz question, visual template JSON (with `min_hint_level` and `chunk_ids`, ADR 0021)
 - Load `notion-map.json`, chunk the chapter by notion (rules in ARCHITECTURE.md), embed, store
 - Load answers, hints and feedback into the `solutions` schema
-- Write the mastery quiz (3 questions per notion) and the four notion visuals (step stack for notions 2 and 3, gauge for notions 4 and 6); review them by hand. "Answer vs expected" gets its schema only: code fills it at run time from the attempt and the answer key (Phase 4)
+- Write the mastery quiz (3 questions per notion) and the four notion visuals (step stack for notions 2 and 3, gauge for notions 4 and 6, each at `min_hint_level` 0); review them by hand. "Answer vs expected" gets its schema only: code fills it at run time (ADR 0023)
 
 Done when: every exercise has an answer key, a check type and three written hints; every misconception has feedback; the loader rejects invalid content, including a notion visual that reuses a value from that notion's exercises.
 
