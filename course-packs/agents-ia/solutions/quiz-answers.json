@@ -1,0 +1,95 @@
+{
+  "_warning": "Hidden store. Read only by quiz grading, with the harness role. Never indexed, never sent to a model as context.",
+  "answers": [
+    {
+      "question": "model_vs_agent-1",
+      "correct": 0,
+      "why": "Un LLM reçoit du texte et produit du texte. Lancer un outil ou garder l'historique, c'est le travail du harness."
+    },
+    {
+      "question": "model_vs_agent-2",
+      "correct": 1,
+      "why": "Dans un workflow, des chemins de code prédéfinis fixent l'ordre des étapes. Dans un agent, le LLM dirige lui-même son processus et son usage des outils."
+    },
+    {
+      "question": "model_vs_agent-3",
+      "correct": 2,
+      "why": "On choisit la solution la plus simple et on n'ajoute de la complexité que si elle est nécessaire : souvent un workflow plutôt qu'un agent."
+    },
+    {
+      "question": "loop-1",
+      "correct": 1,
+      "why": "Un agent ne planifie pas tout d'avance : le modèle choisit une action, le harness l'exécute, le résultat revient dans le contexte, puis le modèle choisit la suite."
+    },
+    {
+      "question": "loop-2",
+      "correct": 2,
+      "why": "La boucle est conduite par l'application : elle exécute l'outil, puis renvoie les messages, la réponse du modèle et les tool_result dans une nouvelle requête."
+    },
+    {
+      "question": "loop-3",
+      "correct": 0,
+      "why": "À chaque étape, l'agent obtient une vérité terrain de l'environnement (résultat d'outil, exécution de code) et peut corriger sa trajectoire."
+    },
+    {
+      "question": "tool_calling-1",
+      "correct": 1,
+      "why": "Le modèle écrit une demande; c'est l'application qui exécute l'outil et renvoie le résultat."
+    },
+    {
+      "question": "tool_calling-2",
+      "correct": 0,
+      "why": "Le modèle ne voit que la définition de l'outil, jamais son code."
+    },
+    {
+      "question": "tool_calling-3",
+      "correct": 2,
+      "why": "Le tool_result reprend le tool_use_id de la demande, ce qui permet de les associer."
+    },
+    {
+      "question": "context_window-1",
+      "correct": 1,
+      "why": "Le contexte, c'est l'ensemble des tokens donnés au modèle quand il répond. Dans un agent, il contient tout, et chaque élément consomme des tokens."
+    },
+    {
+      "question": "context_window-2",
+      "correct": 2,
+      "why": "La performance est souvent meilleure quand l'information utile est au début ou à la fin du contexte, et se dégrade nettement quand elle est au milieu."
+    },
+    {
+      "question": "context_window-3",
+      "correct": 0,
+      "why": "Plus de contexte n'est pas toujours mieux : la position et la longueur dégradent le rappel. On choisit donc le plus petit ensemble d'informations utiles."
+    },
+    {
+      "question": "memory-1",
+      "correct": 0,
+      "why": "L'API est stateless : le modèle ne garde rien entre deux appels, donc chaque requête contient tout l'historique."
+    },
+    {
+      "question": "memory-2",
+      "correct": 2,
+      "why": "Les poids sont appris à l'entraînement et ne changent pas pendant une conversation. Ce qui change, c'est le contexte envoyé par le harness."
+    },
+    {
+      "question": "memory-3",
+      "correct": 1,
+      "why": "La compaction résume l'historique et repart avec le résumé. Une autre technique est la prise de notes structurée, hors du contexte."
+    },
+    {
+      "question": "rag-1",
+      "correct": 1,
+      "why": "Le harness cherche les passages les plus pertinents et les place dans le contexte; le modèle s'appuie dessus pour répondre et peut les citer."
+    },
+    {
+      "question": "rag-2",
+      "correct": 0,
+      "why": "Le RAG ne modifie pas le modèle : mettre à jour la connaissance revient à mettre à jour l'index, pas le modèle."
+    },
+    {
+      "question": "rag-3",
+      "correct": 2,
+      "why": "Chaque passage consomme du budget d'attention. Pour un agent, on charge l'information au moment où elle est utile, avec un outil, plutôt que tout précharger."
+    }
+  ]
+}

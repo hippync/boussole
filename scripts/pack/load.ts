@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AnswerKey, Chunk, Exercise, Feedback, Notion, WrittenHints } from "@boussole/course-pack";
+import {
+  AnswerKey,
+  Chunk,
+  Exercise,
+  Feedback,
+  Notion,
+  QuizAnswer,
+  QuizQuestion,
+  WrittenHints,
+} from "@boussole/course-pack";
 import type { Sql } from "@boussole/db";
 import { z } from "zod";
 import { EMBEDDING_DIMENSIONS, type Embedder } from "./embedder.ts";
@@ -19,10 +28,15 @@ const AnswersFile = z
   .object({ _warning: z.string().optional() })
   .catchall(AnswerKey)
   .transform(({ _warning, ...answers }): Record<string, AnswerKey> => answers);
+const QuizFile = z.object({ questions: z.array(QuizQuestion) });
+const QuizAnswersFile = z.object({ answers: z.array(QuizAnswer) });
+
+/** The mastery quiz asks 3 questions per notion (ROADMAP, Phase 2; ADR 0012). */
+const QUESTIONS_PER_NOTION = 3;
 
 /**
- * Writes a course pack's public content (course, notions, misconceptions, exercises, chunks with embeddings)
- * and its solutions (answer keys, written hints, feedback) with the owner role.
+ * Writes a course pack's public content (course, notions, misconceptions, exercises, chunks with embeddings,
+ * quiz questions) and its solutions (answer keys, written hints, feedback, quiz answers) with the owner role.
  * Loading again replaces the course's content, so two loads give the same rows.
  */
 export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): Promise<void> {
@@ -33,7 +47,14 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
   const answers = read(packDir, "solutions/answers.json", AnswersFile);
   const { hints } = read(packDir, "solutions/hints.json", HintsFile);
   const { feedback } = read(packDir, "solutions/feedback.json", FeedbackFile);
+  const { questions } = read(packDir, "quiz.json", QuizFile);
+  const { answers: quizAnswers } = read(packDir, "solutions/quiz-answers.json", QuizAnswersFile);
   refuseIncompleteSolutions(exercises, Object.keys(map.misconceptions), answers, hints, feedback);
+  refuseIncompleteQuiz(
+    map.notions.map((n) => n.id),
+    questions,
+    quizAnswers,
+  );
   refuseHiddenText(chunks, hints, feedback);
 
   // A short path header keeps code-only chunks findable (docs/ARCHITECTURE.md, chunking rule 4).
@@ -71,7 +92,15 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
                VALUES (${courseId}, ${c.id}, ${c.notion}, ${c.type}, ${c.source}, ${c.section},
                        ${c.misconception ?? null}, ${c.text}, ${embedding}::vector)`;
     }
-    // Solutions rows cascade from their exercise or misconception, deleted above.
+    // A question's position is its order among its notion's questions in quiz.json.
+    const positions = new Map<string, number>();
+    for (const q of questions) {
+      const position = (positions.get(q.notion) ?? 0) + 1;
+      positions.set(q.notion, position);
+      await tx`INSERT INTO quiz_questions (course_id, id, notion_id, position, text, options)
+               VALUES (${courseId}, ${q.id}, ${q.notion}, ${position}, ${q.text}, ${q.options})`;
+    }
+    // Solutions rows cascade from their exercise, misconception or question, deleted above.
     for (const [id, key] of Object.entries(answers)) {
       await tx`INSERT INTO solutions.answer_keys (course_id, exercise_id, check_type, answer)
                VALUES (${courseId}, ${id}, ${key.check_type}, ${tx.json(key)})`;
@@ -86,7 +115,43 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
       await tx`INSERT INTO solutions.feedback (course_id, misconception_id, notion_id, body, patterns)
                VALUES (${courseId}, ${id}, ${f.notion}, ${f.text}, ${tx.json(f.patterns)})`;
     }
+    for (const a of quizAnswers) {
+      await tx`INSERT INTO solutions.quiz_answers (course_id, question_id, correct, why)
+               VALUES (${courseId}, ${a.question}, ${a.correct}, ${a.why})`;
+    }
   });
+}
+
+/**
+ * Every notion needs its 3 quiz questions, and every question exactly one answer that names one of its
+ * options, so the quiz can always be graded (#17).
+ */
+function refuseIncompleteQuiz(notions: string[], questions: QuizQuestion[], answers: QuizAnswer[]): void {
+  const errors: string[] = [];
+  const byId = new Map<string, QuizQuestion>();
+  for (const q of questions) {
+    if (byId.has(q.id)) errors.push(`quiz.json has question ${q.id} twice`);
+    byId.set(q.id, q);
+    if (!notions.includes(q.notion)) errors.push(`Quiz question ${q.id} is for unknown notion ${q.notion}`);
+  }
+  for (const n of notions) {
+    const count = questions.filter((q) => q.notion === n).length;
+    if (count !== QUESTIONS_PER_NOTION)
+      errors.push(`Notion ${n} has ${count} quiz questions in quiz.json, not ${QUESTIONS_PER_NOTION}`);
+  }
+  const answered = new Set<string>();
+  for (const a of answers) {
+    const q = byId.get(a.question);
+    if (!q) errors.push(`solutions/quiz-answers.json has an answer for unknown question ${a.question}`);
+    else if (a.correct >= q.options.length)
+      errors.push(`Quiz question ${a.question} has no option ${a.correct} (it has ${q.options.length})`);
+    if (answered.has(a.question))
+      errors.push(`solutions/quiz-answers.json answers question ${a.question} twice`);
+    answered.add(a.question);
+  }
+  for (const id of byId.keys())
+    if (!answered.has(id)) errors.push(`Quiz question ${id} has no answer in solutions/quiz-answers.json`);
+  if (errors.length > 0) throw new Error(errors.join("\n"));
 }
 
 /**

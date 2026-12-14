@@ -1,0 +1,178 @@
+{
+  "course_id": "agents-ia-pilote",
+  "note": "Mastery quiz, 3 questions per notion, in the order shown. « Je ne sais pas » is added by the app. Correct options live only in solutions/quiz-answers.json.",
+  "questions": [
+    {
+      "id": "model_vs_agent-1",
+      "notion": "agents.model_vs_agent",
+      "text": "Que fait un modèle de langage (LLM) quand on l'appelle ?",
+      "options": [
+        "Il reçoit du texte et produit du texte",
+        "Il exécute le code des outils qu'on lui donne",
+        "Il garde en mémoire les appels précédents"
+      ]
+    },
+    {
+      "id": "model_vs_agent-2",
+      "notion": "agents.model_vs_agent",
+      "text": "Qu'est-ce qui distingue un agent d'un workflow ?",
+      "options": [
+        "L'agent utilise un modèle plus puissant",
+        "Dans un agent, le modèle décide de la prochaine étape",
+        "Un workflow n'appelle jamais d'outils"
+      ]
+    },
+    {
+      "id": "model_vs_agent-3",
+      "notion": "agents.model_vs_agent",
+      "text": "Pour une nouvelle tâche, quelle est la recommandation de départ ?",
+      "options": [
+        "Commencer par un agent, puis le simplifier au besoin",
+        "Donner au modèle tous les outils disponibles",
+        "Choisir la solution la plus simple, souvent un workflow"
+      ]
+    },
+    {
+      "id": "loop-1",
+      "notion": "agents.loop",
+      "text": "Comment un agent avance-t-il dans une tâche ?",
+      "options": [
+        "Il planifie toutes les étapes, puis les exécute dans l'ordre",
+        "Il choisit une action, voit le résultat, puis choisit la suite",
+        "Il lance toutes les actions possibles en même temps"
+      ]
+    },
+    {
+      "id": "loop-2",
+      "notion": "agents.loop",
+      "text": "Avec l'API de Claude, qui relance la boucle après un appel d'outil ?",
+      "options": [
+        "Le modèle, qui se rappelle lui-même",
+        "Le fournisseur de l'API, automatiquement",
+        "L'application, en envoyant une nouvelle requête"
+      ]
+    },
+    {
+      "id": "loop-3",
+      "notion": "agents.loop",
+      "text": "Pourquoi un agent avance-t-il un pas à la fois ?",
+      "options": [
+        "Chaque résultat lui donne une vérité terrain pour corriger sa trajectoire",
+        "Le modèle ne peut produire qu'un seul token par requête",
+        "Le harness n'a alors plus besoin de limite d'itérations"
+      ]
+    },
+    {
+      "id": "tool_calling-1",
+      "notion": "agents.tool_calling",
+      "text": "Pour un outil client, qui exécute get_weather ?",
+      "options": [
+        "Le modèle, après avoir lu le schéma de l'outil",
+        "L'application, après avoir lu la demande du modèle",
+        "Le fournisseur du modèle, après chaque requête"
+      ]
+    },
+    {
+      "id": "tool_calling-2",
+      "notion": "agents.tool_calling",
+      "text": "Que reçoit le modèle au sujet d'un outil ?",
+      "options": [
+        "Son nom, sa description et son schéma JSON",
+        "Son code source et ses dépendances",
+        "Une copie compilée de son implémentation"
+      ]
+    },
+    {
+      "id": "tool_calling-3",
+      "notion": "agents.tool_calling",
+      "text": "Qu'est-ce qui relie un tool_result à la demande d'appel qui l'a produit ?",
+      "options": ["Le nom de l'outil", "L'ordre des messages", "Le tool_use_id"]
+    },
+    {
+      "id": "context_window-1",
+      "notion": "agents.context_window",
+      "text": "Que contient le contexte d'un agent quand le modèle génère une réponse ?",
+      "options": [
+        "Seulement le dernier message de l'utilisateur",
+        "Les instructions système, les outils, l'historique, les résultats d'outils et les documents récupérés",
+        "Tout ce que le modèle a appris pendant son entraînement"
+      ]
+    },
+    {
+      "id": "context_window-2",
+      "notion": "agents.context_window",
+      "text": "D'après « Lost in the Middle », où une information utile risque-t-elle le plus d'être mal utilisée ?",
+      "options": ["Au début du contexte", "À la fin du contexte", "Au milieu du contexte"]
+    },
+    {
+      "id": "context_window-3",
+      "notion": "agents.context_window",
+      "text": "En quoi consiste le context engineering ?",
+      "options": [
+        "Choisir le plus petit ensemble d'informations utiles à mettre dans le contexte",
+        "Remplir le contexte jusqu'à sa limite pour ne rien oublier",
+        "Réentraîner le modèle pour qu'il accepte plus de tokens"
+      ]
+    },
+    {
+      "id": "memory-1",
+      "notion": "agents.memory",
+      "text": "Par défaut, que doit contenir chaque requête à l'API pour continuer une conversation ?",
+      "options": [
+        "Tout l'historique de la conversation",
+        "Seulement le nouveau message : le modèle garde le reste",
+        "Un identifiant de session que le modèle reconnaît"
+      ]
+    },
+    {
+      "id": "memory-2",
+      "notion": "agents.memory",
+      "text": "Les poids du modèle changent-ils pendant une conversation ?",
+      "options": [
+        "Oui, à chaque message",
+        "Oui, mais seulement à la fin de la session",
+        "Non, ils sont fixés à l'entraînement"
+      ]
+    },
+    {
+      "id": "memory-3",
+      "notion": "agents.memory",
+      "text": "Que fait la compaction quand une conversation devient trop longue ?",
+      "options": [
+        "Elle supprime les messages les plus anciens sans les remplacer",
+        "Elle résume l'historique et repart avec ce résumé",
+        "Elle agrandit la fenêtre de contexte du modèle"
+      ]
+    },
+    {
+      "id": "rag-1",
+      "notion": "agents.rag",
+      "text": "Que fait le RAG à chaque requête ?",
+      "options": [
+        "Il réentraîne le modèle sur les documents de l'index",
+        "Il cherche les passages pertinents et les place dans le contexte",
+        "Il remplace le modèle par un moteur de recherche"
+      ]
+    },
+    {
+      "id": "rag-2",
+      "notion": "agents.rag",
+      "text": "Comment mettre à jour ce qu'un système RAG sait d'un produit ?",
+      "options": [
+        "Mettre à jour l'index de documents",
+        "Réentraîner le modèle sur la nouvelle fiche produit",
+        "Donner la nouvelle fiche une fois dans la conversation"
+      ]
+    },
+    {
+      "id": "rag-3",
+      "notion": "agents.rag",
+      "text": "Pour un agent, quand vaut-il mieux charger une information ?",
+      "options": [
+        "Après la réponse, pour vérifier ce qu'il a dit",
+        "Au début, en préchargeant tous les documents",
+        "Au moment où elle est utile, avec un outil"
+      ]
+    }
+  ]
+}
