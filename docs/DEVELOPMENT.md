@@ -41,3 +41,16 @@ The hook lets Claude Code write *code* that loads the solutions folder at run ti
 3. `tdd` for harness modules.
 4. `pnpm check` green, `code-review`, merge.
 5. A decision that differs from `docs/adr/`: write a new ADR first.
+
+## Local setup
+
+Needs Node 24, pnpm and Docker.
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm db:up
+pnpm check
+```
+
+`pnpm check` applies the migrations before the tests, so the database only has to be running. `pnpm db:migrate` applies them by hand; `pnpm invite --email <email> --course <course_id>` prints a one-time invitation token.

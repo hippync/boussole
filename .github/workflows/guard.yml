@@ -1,4 +1,4 @@
-# Runs on every change until Phase 1 adds the full `pnpm check` CI.
+# Secret and env-file checks on every change. `pnpm check` runs in check.yml.
 name: guard
 
 on:

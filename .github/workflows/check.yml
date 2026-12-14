@@ -1,0 +1,47 @@
+# Runs `pnpm check` (format, lint, dependency rules, types, tests, evals) on every change.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: pnpm check
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: boussole
+          POSTGRES_PASSWORD: boussole
+          POSTGRES_DB: boussole
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U boussole"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    # Dev credentials, same as .env.example: the CI database is thrown away after the job.
+    env:
+      DATABASE_URL: postgres://boussole:boussole@localhost:5433/boussole
+      APP_DB_PASSWORD: app-dev
+      APP_DATABASE_URL: postgres://boussole_app:app-dev@localhost:5433/boussole
+      HARNESS_DB_PASSWORD: harness-dev
+      HARNESS_DATABASE_URL: postgres://boussole_harness:harness-dev@localhost:5433/boussole
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check

@@ -3,9 +3,7 @@
     "PreToolUse": [
       {
         "matcher": "Read|Edit|MultiEdit|Write|Grep|Glob|Bash|NotebookEdit",
-        "hooks": [
-          { "type": "command", "command": "node .claude/hooks/protect-solutions.mjs" }
-        ]
+        "hooks": [{ "type": "command", "command": "node .claude/hooks/protect-solutions.mjs" }]
       }
     ]
   }

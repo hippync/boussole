@@ -14,14 +14,15 @@ try {
 }
 
 const t = input.tool_input ?? {};
-const targets = [t.file_path, t.path, t.notebook_path, t.pattern, t.command]
-  .filter((v) => typeof v === "string");
+const targets = [t.file_path, t.path, t.notebook_path, t.pattern, t.command].filter(
+  (v) => typeof v === "string",
+);
 
 if (targets.some((v) => PROTECTED.test(v))) {
   process.stderr.write(
     "Blocked: course-packs/*/solutions/ holds hidden answers, hints and feedback. " +
       "Write loader code that reads it at run time, but do not open, print or edit its content. " +
-      "Ask Hansy if you need a change there (see docs/adr/0010 and 0017)."
+      "Ask Hansy if you need a change there (see docs/adr/0010 and 0017).",
   );
   process.exit(2);
 }

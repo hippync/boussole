@@ -1,0 +1,14 @@
+{
+  "name": "@boussole/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "migrate": "tsx src/migrate-cli.ts"
+  },
+  "dependencies": {
+    "postgres": "^4.3.0"
+  }
+}
