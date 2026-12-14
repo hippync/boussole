@@ -7,7 +7,7 @@
   <img alt="Phase 1 of 7" src="https://img.shields.io/badge/phase-1%20of%207-0B1A3A?style=flat-square">
   <img alt="Stack: TypeScript, Hono, Postgres + pgvector" src="https://img.shields.io/badge/stack-TypeScript%20%C2%B7%20Hono%20%C2%B7%20Postgres%2Fpgvector-2457D6?style=flat-square">
   <img alt="Student UI in French" src="https://img.shields.io/badge/UI-fran%C3%A7ais-0F2A75?style=flat-square">
-  <img alt="License: to be decided" src="https://img.shields.io/badge/license-TBD-lightgrey?style=flat-square">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-0B1A3A?style=flat-square"></a>
   <!-- PLACEHOLDER: CI badge, once .github/workflows exists on main:
   <img alt="CI" src="https://github.com/hippync/boussole/actions/workflows/check.yml/badge.svg"> -->
 </p>
@@ -311,7 +311,7 @@ boussole/
 │       ├── chapitre-pilote.md
 │       ├── notion-map.json   Notions, prerequisites, misconceptions, visual template, source label
 │       ├── exercises.json    Exercise IDs, check types, max checks. No answers
-│       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
+│       └── solutions/        Answer keys, hints, feedback. Kept out of the public repo (gitignored)
 ├── design/                   Screen spec (French) and visual references
 ├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0020
 └── evals/golden/             Golden case format and the first 6 cases
@@ -392,8 +392,9 @@ Decisions are recorded as ADRs. To change one, propose a new ADR that supersedes
 
 ## License
 
-<!-- PLACEHOLDER: no LICENSE file yet. Choose a license, add LICENSE, and update this section and the badge. -->
-No license has been chosen yet. Until one is added, all rights are reserved.
+The code is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version of Boussole as a network service, you must offer its source to its users.
+
+Course content in `course-packs/` is not covered by the AGPL-3.0. All rights are reserved unless a file says otherwise.
 
 ---
 
