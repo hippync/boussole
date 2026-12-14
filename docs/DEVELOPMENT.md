@@ -27,7 +27,7 @@ A rule that code enforces doesn't need to be repeated in CLAUDE.md, and can't be
 | --- | --- | --- |
 | Claude Code never reads or edits the answers | `PreToolUse` hook | `.claude/hooks/protect-solutions.mjs`, `.claude/settings.json` |
 | Only the checker, gate, diagnosis, validator and harness tests import the answers (solutions module or a course pack's `solutions/` files) | Dependency rules | `.dependency-cruiser.cjs` |
-| The pack loader (`scripts/pack/load.ts`, owner role, run by hand) is the one other reader of `solutions/` files, to refuse a chunk that repeats a hint or feedback | Loader tests | `scripts/test` |
+| The pack loader (`scripts/pack/load.ts`, owner role, run by hand) is the one other reader of `solutions/` files: it writes them to the `solutions` schema and refuses a chunk that repeats a hint or feedback | Loader tests | `scripts/test` |
 | Student routes never return solutions; new tables are closed to the app role until granted | Database role plus invariant tests | `db/migrations`, `packages/harness/test/invariants` |
 | Hint state survives sessions and modes | Invariant test | `packages/harness/test/invariants` |
 | Course content is valid | Zod schemas in the loader | `packages/course-pack` |

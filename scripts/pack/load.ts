@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Chunk, Exercise, Feedback, Notion, WrittenHints } from "@boussole/course-pack";
+import { AnswerKey, Chunk, Exercise, Feedback, Notion, WrittenHints } from "@boussole/course-pack";
 import type { Sql } from "@boussole/db";
 import { z } from "zod";
 import { EMBEDDING_DIMENSIONS, type Embedder } from "./embedder.ts";
@@ -14,17 +14,27 @@ const ExercisesFile = z.object({ exercises: z.array(Exercise) });
 const ChunksFile = z.array(Chunk);
 const HintsFile = z.object({ hints: z.record(z.string(), WrittenHints) });
 const FeedbackFile = z.object({ feedback: z.record(z.string(), Feedback) });
+/** Exercise ID → answer key. The file's `_warning` note is dropped. */
+const AnswersFile = z
+  .object({ _warning: z.string().optional() })
+  .catchall(AnswerKey)
+  .transform(({ _warning, ...answers }): Record<string, AnswerKey> => answers);
 
 /**
  * Writes a course pack's public content (course, notions, misconceptions, exercises, chunks with embeddings)
- * with the owner role. Loading again replaces the course's content, so two loads give the same rows.
+ * and its solutions (answer keys, written hints, feedback) with the owner role.
+ * Loading again replaces the course's content, so two loads give the same rows.
  */
 export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): Promise<void> {
   const map = read(packDir, "notion-map.json", NotionMapFile);
   const { exercises } = read(packDir, "exercises.json", ExercisesFile);
   const chunks = read(packDir, "chunks.json", ChunksFile);
   const courseId = map.course.id;
-  refuseHiddenText(packDir, chunks);
+  const answers = read(packDir, "solutions/answers.json", AnswersFile);
+  const { hints } = read(packDir, "solutions/hints.json", HintsFile);
+  const { feedback } = read(packDir, "solutions/feedback.json", FeedbackFile);
+  refuseIncompleteSolutions(exercises, Object.keys(map.misconceptions), answers, hints, feedback);
+  refuseHiddenText(chunks, hints, feedback);
 
   // A short path header keeps code-only chunks findable (docs/ARCHITECTURE.md, chunking rule 4).
   const titles = new Map(map.notions.map((n) => [n.id, n.title]));
@@ -61,20 +71,74 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
                VALUES (${courseId}, ${c.id}, ${c.notion}, ${c.type}, ${c.source}, ${c.section},
                        ${c.misconception ?? null}, ${c.text}, ${embedding}::vector)`;
     }
+    // Solutions rows cascade from their exercise or misconception, deleted above.
+    for (const [id, key] of Object.entries(answers)) {
+      await tx`INSERT INTO solutions.answer_keys (course_id, exercise_id, check_type, answer)
+               VALUES (${courseId}, ${id}, ${key.check_type}, ${tx.json(key)})`;
+    }
+    for (const [id, levels] of Object.entries(hints)) {
+      for (const [level, body] of Object.entries(levels)) {
+        await tx`INSERT INTO solutions.written_hints (course_id, exercise_id, level, body)
+                 VALUES (${courseId}, ${id}, ${Number(level)}, ${body})`;
+      }
+    }
+    for (const [id, f] of Object.entries(feedback)) {
+      await tx`INSERT INTO solutions.feedback (course_id, misconception_id, notion_id, body, patterns)
+               VALUES (${courseId}, ${id}, ${f.notion}, ${f.text}, ${tx.json(f.patterns)})`;
+    }
   });
+}
+
+/**
+ * Every exercise needs an answer key of its check type and three written hints, and every misconception
+ * needs feedback, so the checker, the gate and the diagnosis always have what they read (ROADMAP, Phase 2).
+ */
+function refuseIncompleteSolutions(
+  exercises: Exercise[],
+  misconceptions: string[],
+  answers: Record<string, AnswerKey>,
+  hints: Record<string, WrittenHints>,
+  feedback: Record<string, Feedback>,
+): void {
+  const errors: string[] = [];
+  const exerciseIds = new Set(exercises.map((e) => e.id));
+  for (const e of exercises) {
+    const key = answers[e.id];
+    if (!key) errors.push(`Exercise ${e.id} has no answer key in solutions/answers.json`);
+    else if (key.check_type !== e.check_type)
+      errors.push(
+        `Exercise ${e.id} is ${e.check_type} in exercises.json but ${key.check_type} in solutions/answers.json`,
+      );
+    if (!hints[e.id]) errors.push(`Exercise ${e.id} has no written hints in solutions/hints.json`);
+  }
+  for (const id of Object.keys(answers))
+    if (!exerciseIds.has(id))
+      errors.push(`solutions/answers.json has an answer key for unknown exercise ${id}`);
+  for (const id of Object.keys(hints))
+    if (!exerciseIds.has(id)) errors.push(`solutions/hints.json has hints for unknown exercise ${id}`);
+  for (const id of misconceptions)
+    if (!feedback[id]) errors.push(`Misconception ${id} has no feedback in solutions/feedback.json`);
+  for (const id of Object.keys(feedback))
+    if (!misconceptions.includes(id))
+      errors.push(`solutions/feedback.json has feedback for unknown misconception ${id}`);
+  if (errors.length > 0) throw new Error(errors.join("\n"));
 }
 
 /**
  * Chunks are visible to students and to the model. A chunk that repeats a written hint or a feedback text
  * would serve it before the effort gate allows it, so the load stops (docs/ARCHITECTURE.md, chunking rule 5).
  */
-function refuseHiddenText(packDir: string, chunks: Chunk[]): void {
+function refuseHiddenText(
+  chunks: Chunk[],
+  hints: Record<string, WrittenHints>,
+  feedback: Record<string, Feedback>,
+): void {
   const hidden: { name: string; text: string }[] = [];
-  for (const [exercise, levels] of Object.entries(read(packDir, "solutions/hints.json", HintsFile).hints)) {
+  for (const [exercise, levels] of Object.entries(hints)) {
     for (const [level, text] of Object.entries(levels))
       hidden.push({ name: `hint ${exercise} level ${level}`, text });
   }
-  for (const [id, f] of Object.entries(read(packDir, "solutions/feedback.json", FeedbackFile).feedback)) {
+  for (const [id, f] of Object.entries(feedback)) {
     hidden.push({ name: `feedback ${id}`, text: f.text });
   }
   for (const chunk of chunks) {
