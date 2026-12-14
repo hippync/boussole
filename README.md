@@ -1,13 +1,14 @@
-<p align="center">
-  <img src="docs/assets/banner.svg" alt="Boussole: learn to find the answer" width="100%">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img src="docs/assets/banner-light.svg" width="100%" alt="Boussole, an AI study tutor built with TypeScript, Postgres and Amazon Bedrock. A small mark of three squares, a dip down to a dot, a bar and a last square sits beside the tagline: Guides to the answer, never gives it.">
+</picture>
 
 <p align="center">
-  <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-0B1A3A?style=flat-square">
-  <img alt="Phase 1 of 7" src="https://img.shields.io/badge/phase-1%20of%207-0B1A3A?style=flat-square">
-  <img alt="Stack: TypeScript, Hono, Postgres + pgvector" src="https://img.shields.io/badge/stack-TypeScript%20%C2%B7%20Hono%20%C2%B7%20Postgres%2Fpgvector-2457D6?style=flat-square">
-  <img alt="Student UI in French" src="https://img.shields.io/badge/UI-fran%C3%A7ais-0F2A75?style=flat-square">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-0B1A3A?style=flat-square"></a>
+  <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-111111?style=flat-square">
+  <img alt="Phase 1 of 7" src="https://img.shields.io/badge/phase-1%20of%207-111111?style=flat-square">
+  <img alt="Stack: TypeScript, Hono, Postgres + pgvector" src="https://img.shields.io/badge/stack-TypeScript%20%C2%B7%20Hono%20%C2%B7%20Postgres%2Fpgvector-111111?style=flat-square">
+  <img alt="Student UI in French" src="https://img.shields.io/badge/UI-fran%C3%A7ais-111111?style=flat-square">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-111111?style=flat-square"></a>
   <!-- PLACEHOLDER: CI badge, once .github/workflows exists on main:
   <img alt="CI" src="https://github.com/hippync/boussole/actions/workflows/check.yml/badge.svg"> -->
 </p>
@@ -68,6 +69,13 @@ Boussole does not try to make cheating impossible: a student can always open a g
 ## How it works
 
 There are two times: **authoring time**, once per chapter, where the LLM drafts content and the professor approves it; and **run time**, every student action, where code runs first and the model only fills the gaps.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
+  <img src="docs/assets/flow-light.svg" width="100%" alt="Diagram of a Boussole turn: an attempt passes an answer check and an effort gate in code. Only when code can't decide does it detour to a model, and every reply passes a validator before the student sees it.">
+</picture>
+
+The full flow, from authoring time to the weekly summary:
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%

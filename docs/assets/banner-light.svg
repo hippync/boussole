@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
+  <title id="title">Boussole</title>
+  <desc id="desc">Boussole, an AI study tutor built with TypeScript, Postgres and Amazon Bedrock. Beside the tagline, a small mark: three solid squares for the checks done in code, a dashed detour down to a single dot for the model, used only when code can't decide, then a vertical bar for the validator and a last square for the reply. Tagline: Guides to the answer, never gives it.</desc>
+  <style>
+    .sans { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+  <g class="mono" font-size="22" letter-spacing="2.5" fill="#767676">
+    <text x="0" y="30">AI STUDY TUTOR</text>
+    <text x="440" y="30">TYPESCRIPT · POSTGRES · BEDROCK</text>
+    <text x="1200" y="30" text-anchor="end">CURRENT</text>
+  </g>
+  <rect x="0" y="52" width="1200" height="3" fill="#111111"/>
+  <text class="sans" x="-8" y="222" font-size="158" font-weight="700" letter-spacing="-7.0" fill="#111111">Boussole</text>
+  <rect x="0" y="282" width="1200" height="1" fill="#D4D4D4"/>
+  <g transform="translate(0 322)">
+    <polyline points="83,22 106,50 154,50 177,26" fill="none" stroke="#767676" stroke-width="2.5" stroke-dasharray="6 6"/>
+    <rect x="0"  y="0" width="22" height="22" fill="#111111"/>
+    <rect x="36" y="0" width="22" height="22" fill="#111111"/>
+    <rect x="72" y="0" width="22" height="22" fill="#111111"/>
+    <circle cx="130" cy="50" r="11" fill="#E0452F"/>
+    <rect x="176" y="-14" width="4" height="50" fill="#111111"/>
+    <rect x="198" y="0" width="22" height="22" fill="#111111"/>
+  </g>
+  <g class="sans" font-size="44" letter-spacing="-0.8">
+    <text x="440" y="342" fill="#111111" font-weight="500">Guides to the answer,</text>
+    <text x="440" y="392" fill="#767676" font-weight="400">never gives it.</text>
+  </g>
+</svg>
