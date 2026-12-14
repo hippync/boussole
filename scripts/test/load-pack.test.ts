@@ -140,6 +140,15 @@ describe("loadPack", () => {
     ]);
   });
 
+  it("embeds each chunk with a short path header: course › notion", async () => {
+    const seen: string[] = [];
+    await loadPack(owner, dir, { embed: async (texts) => (seen.push(...texts), fakeEmbedder.embed(texts)) });
+    expect(seen).toEqual([
+      "Cours test › La boucle\n\nLe modèle choisit une action à la fois.",
+      "Cours test › Les outils\n\nExemple : un bloc tool_use.",
+    ]);
+  });
+
   it("lets the student-facing role read the course content", async () => {
     const rows =
       await appSql`SELECT c.id FROM chunks c JOIN notions n ON n.course_id = c.course_id AND n.id = c.notion_id

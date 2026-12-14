@@ -26,7 +26,11 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
   const courseId = map.course.id;
   refuseHiddenText(packDir, chunks);
 
-  const vectors = await embedder.embed(chunks.map((c) => c.text));
+  // A short path header keeps code-only chunks findable (docs/ARCHITECTURE.md, chunking rule 4).
+  const titles = new Map(map.notions.map((n) => [n.id, n.title]));
+  const vectors = await embedder.embed(
+    chunks.map((c) => `${map.course.title} › ${titles.get(c.notion) ?? c.notion}\n\n${c.text}`),
+  );
   const rows = chunks.map((chunk, i) => {
     const v = vectors[i];
     if (v?.length !== EMBEDDING_DIMENSIONS)
