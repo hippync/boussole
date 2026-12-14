@@ -1,8 +1,16 @@
 import { z } from "zod";
 import { MisconceptionId, NonEmpty, NOTION_ID, NotionId, Source } from "./ids.ts";
 
-/** One teaching move (docs/ARCHITECTURE.md, chunking rules). */
-export const ChunkType = z.enum(["definition", "example", "pitfall", "exercise"]);
+/** One teaching move (docs/ARCHITECTURE.md, chunking rules; the glossary says what each is). */
+export const ChunkType = z.enum([
+  "definition",
+  "example",
+  "summary",
+  "rationale",
+  "procedure",
+  "pitfall",
+  "exercise",
+]);
 
 /** Authored and stable: `<notion>/<type>-<n>`, like `agents.loop/definition-1`. */
 export const ChunkId = z

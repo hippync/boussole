@@ -37,7 +37,7 @@ CREATE TABLE chunks (
   course_id        text NOT NULL,
   id               text NOT NULL,
   notion_id        text NOT NULL,
-  type             text NOT NULL CHECK (type IN ('definition', 'example', 'pitfall', 'exercise')),
+  type             text NOT NULL CHECK (type IN ('definition', 'example', 'summary', 'rationale', 'procedure', 'pitfall', 'exercise')),
   source           text NOT NULL CHECK (source IN ('prof', 'hors_cours', 'perso')),
   section          text NOT NULL,
   misconception_id text,

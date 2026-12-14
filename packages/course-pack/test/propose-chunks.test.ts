@@ -16,6 +16,18 @@ Avec l'API, la boucle suit ces étapes :
 1. Envoyer une requête.
 2. Exécuter l'outil.
 
+**À retenir :** agent = modèle + harness + outils.
+
+**Pourquoi un pas à la fois :** l'agent voit le résultat avant de choisir.
+
+**Conséquence :** la mémoire est construite par le harness.
+
+**Règle de calcul :** additionner système + outils + historique.
+
+**Bien récupérer :**
+
+- Récupérer peu, mais juste.
+
 ## Notion 2 : les appels d'outils
 
 Exemple de schéma :
@@ -76,7 +88,7 @@ describe("proposeChunks", () => {
     for (const chunk of chunks) expect(Chunk.safeParse(chunk).success).toBe(true);
   });
 
-  it("makes one definition per paragraph of a notion, keeping a list with its lead sentence", () => {
+  it("makes one chunk per paragraph of a notion, keeping a list with its lead sentence", () => {
     expect(byId("agents.model_vs_agent/definition-1")).toMatchObject({
       notion: "agents.model_vs_agent",
       type: "definition",
@@ -84,9 +96,25 @@ describe("proposeChunks", () => {
       section: "Notion 1 : modèle vs agent",
       text: "Un agent, c'est un modèle plus un harness.",
     });
-    expect(byId("agents.model_vs_agent/definition-2")?.text).toBe(
+    expect(byId("agents.model_vs_agent/procedure-1")?.text).toBe(
       "Avec l'API, la boucle suit ces étapes :\n\n1. Envoyer une requête.\n2. Exécuter l'outil.",
     );
+  });
+
+  it("calls numbered steps, a rule or good practice a procedure", () => {
+    expect(byId("agents.model_vs_agent/procedure-1")?.text).toMatch(
+      /^Avec l'API, la boucle suit ces étapes :/,
+    );
+    expect(byId("agents.model_vs_agent/procedure-2")?.text).toMatch(/^\*\*Règle de calcul/);
+    expect(byId("agents.model_vs_agent/procedure-3")?.text).toBe(
+      "**Bien récupérer :**\n\n- Récupérer peu, mais juste.",
+    );
+  });
+
+  it("calls « À retenir » a summary, and « Pourquoi » or « Conséquence » a rationale", () => {
+    expect(byId("agents.model_vs_agent/summary-1")?.text).toMatch(/^\*\*À retenir/);
+    expect(byId("agents.model_vs_agent/rationale-1")?.text).toMatch(/^\*\*Pourquoi/);
+    expect(byId("agents.model_vs_agent/rationale-2")?.text).toMatch(/^\*\*Conséquence/);
   });
 
   it("never splits a code block, and calls the chunk an example", () => {
@@ -128,6 +156,6 @@ describe("proposeChunks", () => {
     expect(all).not.toMatch(
       /ne doit pas devenir|identifiants sont|seule bonne réponse|affirmations viennent/,
     );
-    expect(chunks).toHaveLength(9);
+    expect(chunks).toHaveLength(14);
   });
 });

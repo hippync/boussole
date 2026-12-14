@@ -26,7 +26,7 @@ describe("Chunk", () => {
     ["an ID that is not notion/type-number", { ...valid, id: "chunk-17" }],
     ["an ID for another notion", { ...valid, id: "agents.memory/definition-1" }],
     ["an ID for another type", { ...valid, id: "agents.loop/example-1" }],
-    ["an unknown type", { ...valid, type: "summary", id: "agents.loop/summary-1" }],
+    ["an unknown type", { ...valid, type: "anecdote", id: "agents.loop/anecdote-1" }],
     ["an unknown source", { ...valid, source: "web" }],
     ["empty text", { ...valid, text: " " }],
     ["a missing section", { ...valid, section: undefined }],

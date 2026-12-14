@@ -7,7 +7,8 @@ Use these names in code, tests and docs. French UI labels are in parentheses.
 | Course pack | Everything Boussole knows about one course: notion map, chunks, exercises, hints, feedback, hidden answers, prof settings. Built once, at authoring time. |
 | Notion | One idea a student must master (`agents.tool_calling`). Unit of mastery, misconceptions and visuals. Has an ID, prerequisites and a `source`. |
 | Notion map | The graph of notions and prerequisites for a course (`notion-map.json`). |
-| Chunk | One teaching move from the course material (definition, example, pitfall, exercise), stored with metadata and an embedding. |
+| Chunk | One teaching move from the course material, stored with metadata and an embedding. Has a chunk type. |
+| Chunk type | What teaching move a chunk is: `definition` (what something is), `example` (a concrete case, often code), `summary` (what to remember), `rationale` (why it works this way, or what follows from it), `procedure` (steps, a rule to apply, good practice), `pitfall` (a misconception and what is true), `exercise` (an exercise statement). |
 | Source label | Where a notion or chunk comes from: `prof` (prof's notes), `hors_cours` (open sources), `perso` (the student's own documents, private). |
 | Autonomous mode | Boussole running without the prof's notes, on open sources labelled `hors_cours`. The shed runs in this mode. |
 | Exercise | An open-answer task tied to one notion, behind the effort gate. Has a `check_type`. |

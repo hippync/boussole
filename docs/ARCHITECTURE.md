@@ -57,7 +57,7 @@ Built once per chapter, at authoring time. In the shed, by a script plus manual 
 
 **Chunking rules**
 
-1. Cut on meaning, not length: one chunk is one teaching move (definition, example, pitfall, exercise). Split further only above about 400 tokens.
+1. Cut on meaning, not length: one chunk is one teaching move (definition, example, summary, rationale, procedure, pitfall, exercise; see the glossary). Split further only above about 400 tokens.
 2. Never split a code block, an equation or a table. Equations stay in LaTeX. One exception: the misconceptions table is cut by row, one pitfall per misconception, and each row keeps the table header.
 3. Every chunk carries: course, notion ID, type, `source`, page or slide, prerequisites, linked misconception.
 4. Embed each chunk with a short path header (`Agents IA › Appels d'outils › Schéma`) so code-only chunks stay findable.

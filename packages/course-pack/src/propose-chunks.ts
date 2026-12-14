@@ -17,7 +17,7 @@ const EXERCISE_START = /^\*\*(\w+) \(notion \d+\)\.\*\*/;
 /**
  * Proposes chunks for a chapter, by code (docs/ARCHITECTURE.md, chunking rules). A person reviews the result.
  * - `## Notion N : ...`: one chunk per paragraph; a list or code block stays with the paragraph before it.
- *   A chunk with code, or starting with "Exemple" (bold or not), is an example; otherwise a definition.
+ *   Its type comes from its content or its opening words (`notionChunkType`).
  * - `## Idées fausses fréquentes`: one pitfall per table row, with the table header.
  * - `## Exercices`: one exercise chunk per exercise, with its list.
  * - Every other section, and the paragraphs before the first exercise or the table, is left out.
@@ -54,8 +54,7 @@ export function proposeChunks(markdown: string, pack: PackOutline): Chunk[] {
       const notionId = notionAt(pack, Number(notionNumber), heading);
       for (const group of groupWithLeadParagraph(blocks)) {
         const text = group.map((b) => b.text).join("\n\n");
-        const example = group.some((b) => b.kind === "code") || /^(\*\*)?Exemple/.test(text);
-        add(notionId, example ? "example" : "definition", heading, text);
+        add(notionId, notionChunkType(group, text), heading, text);
       }
     } else if (heading === MISCONCEPTIONS_HEADING) {
       for (const table of blocks.filter((b) => b.kind === "table")) {
@@ -78,6 +77,15 @@ export function proposeChunks(markdown: string, pack: PackOutline): Chunk[] {
     }
   }
   return chunks;
+}
+
+/** The type of a chunk in a notion section. The first rule that matches wins. */
+function notionChunkType(group: Block[], text: string): z.infer<typeof ChunkType> {
+  if (group.some((b) => b.kind === "code") || /^(\*\*)?Exemple/.test(text)) return "example";
+  if (/^\*\*À retenir/.test(text)) return "summary";
+  if (/^\*\*(Pourquoi|Conséquence)/.test(text)) return "rationale";
+  if (group.some((b) => /^\d+\. /.test(b.text)) || /^\*\*(Règle|Bien )/.test(text)) return "procedure";
+  return "definition";
 }
 
 function notionAt(pack: PackOutline, n: number, heading: string): string {

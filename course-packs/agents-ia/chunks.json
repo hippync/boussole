@@ -24,9 +24,9 @@
     "text": "Définition courte, reprise par Anthropic plus tard : un agent, ce sont des LLM qui utilisent des outils de façon autonome, en boucle ([source](https://anthropic.com/research/effective-context-engineering-for-ai-agents))."
   },
   {
-    "id": "agents.model_vs_agent/definition-4",
+    "id": "agents.model_vs_agent/summary-1",
     "notion": "agents.model_vs_agent",
-    "type": "definition",
+    "type": "summary",
     "source": "hors_cours",
     "section": "Notion 1 : modèle vs agent",
     "text": "**À retenir :** agent = modèle + harness + outils. Le modèle propose; le harness exécute, contrôle et décide quand arrêter. La recommandation de départ : choisir la solution la plus simple possible et n'ajouter de la complexité que si elle est nécessaire, ce qui veut souvent dire un workflow plutôt qu'un agent."
@@ -56,15 +56,15 @@
     "text": "Cette alternance entre raisonnement et action a été formalisée par ReAct : le modèle produit des traces de raisonnement et des actions de façon entrelacée, et les actions lui permettent d'aller chercher de l'information dans une source externe ou un environnement ([source](https://arxiv.org/abs/2210.03629))."
   },
   {
-    "id": "agents.loop/definition-3",
+    "id": "agents.loop/procedure-1",
     "notion": "agents.loop",
-    "type": "definition",
+    "type": "procedure",
     "source": "hors_cours",
     "section": "Notion 2 : la boucle d'agent",
     "text": "Avec l'API de Claude, la boucle est conduite par l'application ([source](https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works)) :\n\n1. Envoyer une requête avec la liste des outils et le message de l'utilisateur.\n2. Le modèle répond avec `stop_reason: \"tool_use\"` et un ou plusieurs blocs `tool_use`.\n3. L'application exécute chaque outil et met le résultat dans un bloc `tool_result`.\n4. Elle renvoie une nouvelle requête : les messages d'origine, la réponse du modèle et les `tool_result`.\n5. On recommence à l'étape 2 tant que `stop_reason` vaut `\"tool_use\"`."
   },
   {
-    "id": "agents.loop/definition-4",
+    "id": "agents.loop/definition-3",
     "notion": "agents.loop",
     "type": "definition",
     "source": "hors_cours",
@@ -72,9 +72,9 @@
     "text": "**Quand la boucle s'arrête :** sur toute autre valeur de `stop_reason`, par exemple `\"end_turn\"` (réponse finale) ou `\"max_tokens\"`. Le harness ajoute ses propres garde-fous, comme un nombre maximal d'itérations ([source](https://www.anthropic.com/research/building-effective-agents))."
   },
   {
-    "id": "agents.loop/definition-5",
+    "id": "agents.loop/rationale-1",
     "notion": "agents.loop",
-    "type": "definition",
+    "type": "rationale",
     "source": "hors_cours",
     "section": "Notion 2 : la boucle d'agent",
     "text": "**Pourquoi un pas à la fois :** à chaque étape, l'agent obtient une « vérité terrain » de l'environnement (résultat d'outil, exécution de code) et peut corriger sa trajectoire."
@@ -112,9 +112,9 @@
     "text": "**Deux familles d'outils :** les outils *client* s'exécutent dans l'application (c'est la grande majorité des cas); les outils *serveur*, comme la recherche web, s'exécutent chez le fournisseur du modèle."
   },
   {
-    "id": "agents.tool_calling/definition-4",
+    "id": "agents.tool_calling/rationale-1",
     "notion": "agents.tool_calling",
-    "type": "definition",
+    "type": "rationale",
     "source": "hors_cours",
     "section": "Notion 3 : les appels d'outils (tool calling)",
     "text": "**Pourquoi c'est important :** puisque le harness exécute chaque appel, c'est lui qui peut refuser un appel, vérifier les arguments ou limiter les permissions. La sécurité d'un agent se joue dans le harness, pas dans le modèle."
@@ -136,17 +136,17 @@
     "text": "**Plus de contexte n'est pas toujours mieux.** Deux constats :\n\n- **Position :** dans « Lost in the Middle », la performance est souvent meilleure quand l'information utile est au début ou à la fin du contexte, et se dégrade nettement quand elle est au milieu, même pour des modèles conçus pour les longs contextes ([source](https://arxiv.org/abs/2307.03172)).\n- **Longueur :** plus le contexte s'allonge, moins le modèle retrouve bien l'information qu'il contient, un phénomène appelé *context rot*. Anthropic parle d'un « budget d'attention » : chaque token ajouté en consomme une partie ([source](https://anthropic.com/research/effective-context-engineering-for-ai-agents))."
   },
   {
-    "id": "agents.context_window/definition-3",
+    "id": "agents.context_window/rationale-1",
     "notion": "agents.context_window",
-    "type": "definition",
+    "type": "rationale",
     "source": "hors_cours",
     "section": "Notion 4 : la fenêtre de contexte",
     "text": "**Conséquence pour l'ingénieur :** le travail ne consiste pas à tout mettre dans le contexte, mais à choisir le plus petit ensemble d'informations utiles. C'est ce qu'on appelle le *context engineering*."
   },
   {
-    "id": "agents.context_window/definition-4",
+    "id": "agents.context_window/procedure-1",
     "notion": "agents.context_window",
-    "type": "definition",
+    "type": "procedure",
     "source": "hors_cours",
     "section": "Notion 4 : la fenêtre de contexte",
     "text": "**Règle de calcul :** avant d'envoyer une requête, additionner système + outils + historique + documents + réponse attendue, et comparer à la limite du modèle."
@@ -176,9 +176,9 @@
     "text": "**Quand la conversation devient trop longue**, le harness utilise des techniques comme la *compaction* (résumer l'historique et repartir avec le résumé) ou la prise de notes structurée, où l'agent écrit des notes hors du contexte et les relit plus tard ([source](https://anthropic.com/research/effective-context-engineering-for-ai-agents))."
   },
   {
-    "id": "agents.memory/definition-4",
+    "id": "agents.memory/rationale-1",
     "notion": "agents.memory",
-    "type": "definition",
+    "type": "rationale",
     "source": "hors_cours",
     "section": "Notion 5 : la mémoire",
     "text": "**Conséquence :** « l'agent se souvient de moi » est toujours une fonctionnalité construite par quelqu'un. Il faut se demander quoi stocker, où, et ce qu'on renvoie au modèle à chaque tour."
@@ -208,9 +208,9 @@
     "text": "**Ce qu'il ne fait pas :** il ne modifie pas le modèle. Rien n'est « appris »; si le document n'est pas récupéré à la prochaine requête, le modèle ne le connaît pas. Mettre à jour la connaissance revient à mettre à jour l'index, pas le modèle."
   },
   {
-    "id": "agents.rag/definition-4",
+    "id": "agents.rag/procedure-1",
     "notion": "agents.rag",
-    "type": "definition",
+    "type": "procedure",
     "source": "hors_cours",
     "section": "Notion 6 : le retrieval (RAG)",
     "text": "**Bien récupérer :**\n\n- Récupérer peu, mais juste : chaque passage consomme du budget d'attention (notion 4).\n- Filtrer par métadonnées (cours, notion) avant de chercher par similarité.\n- Placer les passages les plus importants au début ou à la fin plutôt qu'au milieu.\n- Pour les agents, charger l'information *au moment où elle est utile*, avec un outil, plutôt que tout précharger ([source](https://anthropic.com/research/effective-context-engineering-for-ai-agents))."
