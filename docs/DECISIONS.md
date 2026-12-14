@@ -28,10 +28,12 @@ Every decision taken for Boussole, with its main reason. Each links to an ADR wi
 | 0022 | [Chunks are embedded with Titan Text Embeddings V2, 1024 dimensions](adr/0022-embedding-model.md) | Multilingual and available in `ca-central-1`; a fake embedder keeps CI offline. |
 | 0023 | ["Answer vs expected" is built by code at run time](adr/0023-answer-vs-expected-at-run-time.md) | Its data exists only once the student answers; the answer checker already reads the key. |
 | 0024 | [Claude Code may read the solutions folder while the shed is built](adr/0024-solutions-hook-dev-opt-out.md) | Temporary, local opt-out; protections against the model and students are unchanged. |
+| 0025 | [Chunk types are chosen by what the harness does with them](adr/0025-chunk-types-by-use.md) | Ten types, each meant for a step of the turn; set by an author mark, else by rules. |
 
 ## Open questions
 
 - Hybrid vs fully written hints: decided hybrid, revisit with pilot data (ADR 0008).
 - Which Bedrock model: chosen in Phase 4 by running the golden set on two or three candidates.
+- Linking visuals to chunk types: a visual's cited chunks (`chunk_ids`) could tell when it helps (definition or summary: notion page; mechanism or procedure: hints 1–2; contrast or pitfall: feedback; never an exercise chunk). Revisit in #18 or Phase 4 if it proves useful (ADRs 0021, 0025).
 - Written OK from ÉTS on using public course outlines.
 - Research ethics review if pilot results are published.

@@ -7,6 +7,7 @@ export default defineConfig({
       "packages/*/test/**/*.test.ts",
       "evals/test/**/*.test.ts",
       "test/**/*.test.ts",
+      "scripts/test/**/*.test.ts",
     ],
     // DB tests share one database; run files one at a time.
     fileParallelism: false,

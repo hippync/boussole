@@ -8,3 +8,4 @@ export { WrittenHints, Feedback } from "./hints-feedback.ts";
 export { QuizQuestion, QuizAnswer } from "./quiz.ts";
 export { NotionVisual, AnswerVsExpected } from "./visual.ts";
 export { exerciseValuesIn, type ExerciseContent } from "./exercise-values.ts";
+export { proposeChunks, type PackOutline } from "./propose-chunks.ts";

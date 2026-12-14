@@ -34,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: foundations done, course pack in progress.** The `main` branch holds the full design (product, architecture, 24 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. In Phase 2 (course pack), the content schemas are done; loading the pack into the database is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
+> **Project status: foundations done, course pack in progress.** The `main` branch holds the full design (product, architecture, 25 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. In Phase 2 (course pack), the content schemas are done; loading the pack into the database is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
 
 ## Contents
 
@@ -309,7 +309,9 @@ pnpm check
 | `pnpm evals` | Eval run only (until Phase 3: checks that the golden cases are well formed) |
 | `pnpm dev` | API locally (the web app arrives in Phase 5) |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
-| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded, from Phase 2) |
+| `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |
+| `pnpm pack:load agents-ia` | Load the course, notions, exercises and chunks (fake embeddings; `--embedder titan` for real ones, with AWS credentials) |
+| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded with `pnpm pack:load`) |
 
 ## Project structure
 
@@ -328,14 +330,16 @@ boussole/
 │       ├── chapitre-pilote.md
 │       ├── notion-map.json   Notions, prerequisites, misconceptions, visual template, source label
 │       ├── exercises.json    Exercise IDs, check types, max checks. No answers
+│       ├── chunks.json       The chapter cut into teaching moves, proposed by code and reviewed by hand
 │       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
 ├── db/migrations/            Public and solutions schemas, and their database roles
 ├── design/                   Screen spec (French) and visual references
-├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0024
+├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0025
 ├── evals/                    Golden case format, the first 6 cases, and their format check
 ├── packages/course-pack/     Zod schemas for course content, and the visual value check
 ├── packages/db/              Database client and migration runner
 ├── packages/harness/         Invariant tests for now; the harness itself is Phase 4
+├── scripts/                  Course pack authoring: propose chunks, load a pack
 └── test/                     Enforcement tests: the hook and the dependency rules
 ```
 
