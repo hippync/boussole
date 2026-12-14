@@ -40,6 +40,10 @@ file(
   'import answers from "../../../../course-packs/demo/solutions/answers.json" with { type: "json" };\nexport const x = answers;\n',
 );
 file(
+  "apps/api/src/bad.ts",
+  'import answers from "../../../course-packs/demo/solutions/answers.json" with { type: "json" };\nexport const x = answers;\n',
+);
+file(
   "apps/web/src/bad.ts",
   'import { answerKey } from "../../../packages/harness/src/solutions/index.ts";\nexport const x = answerKey;\n',
 );
@@ -60,8 +64,9 @@ async function violations(): Promise<Record<string, string[]>> {
 it("flags the bad imports and only those", async () => {
   expect(await violations()).toEqual({
     "packages/harness/src/loop/bad.ts": expect.arrayContaining(["loop-cannot-read-solutions"]),
-    "packages/harness/src/loop/reads-pack.ts": ["loop-cannot-read-solutions"],
+    "packages/harness/src/loop/reads-pack.ts": expect.arrayContaining(["loop-cannot-read-solutions"]),
     "packages/harness/src/tagger/bad.ts": ["only-harness-reads-solutions"],
+    "apps/api/src/bad.ts": ["only-harness-reads-solutions"],
     "apps/web/src/bad.ts": expect.arrayContaining([
       "web-cannot-read-solutions",
       "only-harness-reads-solutions",

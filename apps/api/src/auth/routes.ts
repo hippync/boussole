@@ -5,7 +5,7 @@ import { type AppEnv, endSession, startSession } from "./session.ts";
 
 const MIN_PASSWORD_LENGTH = 10;
 // Checked when the email is unknown, so login takes as long as with a wrong password.
-const UNKNOWN_USER_HASH = hashPassword("unknown-user");
+const unknownUserHash: Promise<string> = hashPassword("unknown-user");
 
 /** Invited accounts only: an invitation names the email, course and role; the student only picks a password. */
 export function authRoutes(sql: Sql) {
@@ -42,10 +42,7 @@ export function authRoutes(sql: Sql) {
       if (!body) return c.json({ error: "bad_request" }, 400);
       const [user] = await sql<{ id: string; password_hash: string }[]>`
         SELECT id, password_hash FROM users WHERE email = ${body.email.trim().toLowerCase()}`;
-      const passwordOk = await verifyPassword(
-        body.password,
-        user?.password_hash ?? (await UNKNOWN_USER_HASH),
-      );
+      const passwordOk = await verifyPassword(body.password, user?.password_hash ?? (await unknownUserHash));
       if (!user || !passwordOk) {
         return c.json({ error: "invalid_credentials" }, 401);
       }
