@@ -34,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: foundations done, course pack in progress.** The `main` branch holds the full design (product, architecture, 25 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. In Phase 2 (course pack), the content schemas are done; loading the pack into the database is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
+> **Project status: foundations done, course pack in progress.** The `main` branch holds the full design (product, architecture, 25 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. In Phase 2 (course pack), the content schemas and the loader are done: chunks with embeddings in `public`, answer keys, written hints and feedback in `solutions`. The mastery quiz and the notion visuals are next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
 
 ## Contents
 
@@ -391,7 +391,7 @@ The first build is **the shed** (*la cabane*): one chapter, 5 to 10 real classma
 | :-: | --- | --- |
 | ● | Design: product, architecture, ADRs, security, evals, screens, pilot chapter | On `main` |
 | ● | 1. Foundations: monorepo, `pnpm check`, CI, enforcement, Postgres roles, invited accounts | CI green; a bad import fails the build; the hook blocks reads of the answers |
-| ◐ | **2. Course pack:** Zod schemas (done), loader, chunking, embeddings, quiz, visual JSON | Every exercise has an answer key, a check type and three written hints |
+| ◐ | **2. Course pack:** Zod schemas, loader, chunking, embeddings (done), quiz, visual JSON | Every exercise has an answer key, a check type and three written hints |
 | ○ | 3. Golden set and eval runner, before the harness | `pnpm evals` reports every metric |
 | ○ | 4. Harness, test first: attempt quality, answer checker, gate, diagnosis, validator, Pi loop, judge, traces | Eval run green on the release rules; a turn under 5 s |
 | ○ | 5. Student screens | Notion → exercise → hints → quiz → next notion, on desktop and phone |
