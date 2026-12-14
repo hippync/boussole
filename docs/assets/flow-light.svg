@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="250" viewBox="0 0 1200 250" role="img" aria-labelledby="title desc">
+  <title id="title">How a Boussole turn works</title>
+  <desc id="desc">Diagram. A student's attempt passes through code first: an answer check and an effort gate. Only when code cannot decide does the path detour down to a model, which phrases the hint. Every reply then passes a validator gate before the student sees it.</desc>
+  <rect x="0" y="0" width="1200" height="1" fill="#D4D4D4"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" letter-spacing="2">
+  <line x1="40" y1="92" x2="920" y2="92" stroke="#111111" stroke-width="2.5"/>
+  <line x1="920" y1="92" x2="1160" y2="92" stroke="#111111" stroke-width="2.5"/>
+  <polyline points="560,92 620,168 740,168 860,168 920,92" fill="none" stroke="#767676" stroke-width="2.5" stroke-dasharray="7 7"/>
+  <rect x="27.0" y="79.0" width="26" height="26" fill="#111111"/>
+  <rect x="287.0" y="79.0" width="26" height="26" fill="#111111"/>
+  <rect x="547.0" y="79.0" width="26" height="26" fill="#111111"/>
+  <rect x="917.5" y="60.0" width="5" height="64" fill="#111111"/>
+  <rect x="1147.0" y="79.0" width="26" height="26" fill="#111111"/>
+  <circle cx="740" cy="168" r="13" fill="#E0452F"/>
+  <text x="27.0" y="52" text-anchor="start" fill="#767676">ATTEMPT</text>
+  <text x="300" y="52" text-anchor="middle" fill="#767676">ANSWER CHECK</text>
+  <text x="560" y="52" text-anchor="middle" fill="#767676">EFFORT GATE</text>
+  <text x="920" y="52" text-anchor="middle" fill="#111111">VALIDATOR</text>
+  <text x="1173.0" y="52" text-anchor="end" fill="#767676">REPLY</text>
+  <text x="740" y="218" text-anchor="middle" fill="#767676">MODEL, ONLY IF CODE CAN'T DECIDE</text>
+  </g>
+</svg>
