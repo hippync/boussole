@@ -6,7 +6,7 @@ module.exports = {
       comment: "The model loop and its tools must never reach the answers store.",
       severity: "error",
       from: { path: "^packages/harness/src/loop" },
-      to: { path: "^packages/harness/src/solutions" },
+      to: { path: "(^packages/harness/src/solutions|course-packs/[^/]+/solutions)" },
     },
     {
       name: "web-cannot-read-solutions",
@@ -17,9 +17,10 @@ module.exports = {
     },
     {
       name: "only-harness-reads-solutions",
-      comment: "Only the checker, the gate, diagnosis and the validator may use the solutions module.",
+      comment:
+        "Only the checker, the gate, diagnosis, the validator and the harness tests may use the solutions module.",
       severity: "error",
-      from: { pathNot: "^packages/harness/src/(checks|gate|diagnosis|validator|solutions)" },
+      from: { pathNot: "^packages/harness/(src/(checks|gate|diagnosis|validator|solutions)|test)/" },
       to: { path: "^packages/harness/src/solutions" },
     },
   ],
