@@ -34,5 +34,6 @@ Every decision taken for Boussole, with its main reason. Each links to an ADR wi
 
 - Hybrid vs fully written hints: decided hybrid, revisit with pilot data (ADR 0008).
 - Which Bedrock model: chosen in Phase 4 by running the golden set on two or three candidates.
+- Linking visuals to chunk types: a visual's cited chunks (`chunk_ids`) could tell when it helps (definition or summary: notion page; mechanism or procedure: hints 1–2; contrast or pitfall: feedback; never an exercise chunk). Revisit in #18 or Phase 4 if it proves useful (ADRs 0021, 0025).
 - Written OK from ÉTS on using public course outlines.
 - Research ethics review if pilot results are published.
