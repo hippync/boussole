@@ -96,6 +96,17 @@ write("solutions/feedback.json", {
     },
   },
 });
+const quizQuestions = ["agents.loop", "agents.tool_calling"].flatMap((notion, n) =>
+  [1, 2, 3].map((i) => ({
+    id: `n${n + 1}-q${i}`,
+    notion,
+    text: `Question ${i} ?`,
+    options: ["Oui", "Non", "Parfois"],
+  })),
+);
+const quizAnswers = quizQuestions.map((q) => ({ question: q.id, correct: 1, why: "Parce que." }));
+write("quiz.json", { course_id: courseId, questions: quizQuestions });
+write("solutions/quiz-answers.json", { _warning: "Réservé au harness.", answers: quizAnswers });
 
 const snapshot = async () => ({
   course: await owner`SELECT id, title FROM courses WHERE id = ${courseId}`,
@@ -107,6 +118,9 @@ const snapshot = async () => ({
   answerKeys: await owner`SELECT * FROM solutions.answer_keys WHERE course_id = ${courseId}`,
   hints: await owner`SELECT * FROM solutions.written_hints WHERE course_id = ${courseId} ORDER BY level`,
   feedback: await owner`SELECT * FROM solutions.feedback WHERE course_id = ${courseId}`,
+  quiz: await owner`SELECT * FROM quiz_questions WHERE course_id = ${courseId} ORDER BY id`,
+  quizAnswers:
+    await owner`SELECT * FROM solutions.quiz_answers WHERE course_id = ${courseId} ORDER BY question_id`,
 });
 
 describe("loadPack", () => {
@@ -322,5 +336,131 @@ describe("loadPack into the solutions schema", () => {
     await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
       /feedback for unknown misconception unknown_idea/,
     );
+  });
+});
+
+describe("loadPack and the mastery quiz", () => {
+  const reset = () => {
+    write("chunks.json", [
+      {
+        id: "agents.loop/definition-1",
+        notion: "agents.loop",
+        type: "definition",
+        source: "hors_cours",
+        section: "Notion 2",
+        text: "Le modèle choisit une action à la fois.",
+      },
+    ]);
+    write("solutions/answers.json", answers);
+    write("solutions/hints.json", {
+      hints: {
+        E2: {
+          "1": "Qui garde l'historique ?",
+          "2": "Comptez les messages.",
+          "3": "Le harness renvoie tout.",
+        },
+      },
+    });
+    write("solutions/feedback.json", {
+      feedback: {
+        plans_everything_upfront: {
+          notion: "agents.loop",
+          patterns: ["dès le début"],
+          text: "Le modèle décide une étape à la fois.",
+        },
+      },
+    });
+    write("quiz.json", { course_id: courseId, questions: quizQuestions });
+    write("solutions/quiz-answers.json", { answers: quizAnswers });
+  };
+
+  it("shows questions and options to the app role, in quiz.json order within each notion", async () => {
+    reset();
+    await loadPack(owner, dir, fakeEmbedder);
+    const rows = await appSql`SELECT id, notion_id, position, options FROM quiz_questions
+                              WHERE course_id = ${courseId} ORDER BY notion_id, position`;
+    expect(rows.map((r) => [r.notion_id, r.position, r.id])).toEqual([
+      ["agents.loop", 1, "n1-q1"],
+      ["agents.loop", 2, "n1-q2"],
+      ["agents.loop", 3, "n1-q3"],
+      ["agents.tool_calling", 1, "n2-q1"],
+      ["agents.tool_calling", 2, "n2-q2"],
+      ["agents.tool_calling", 3, "n2-q3"],
+    ]);
+    expect(rows[0]?.options).toEqual(["Oui", "Non", "Parfois"]);
+  });
+
+  it("puts each correct option in solutions only, read by the harness role", async () => {
+    reset();
+    await loadPack(owner, dir, fakeEmbedder);
+    const answerRows = await harness`SELECT question_id, correct, why FROM solutions.quiz_answers
+                                     WHERE course_id = ${courseId} ORDER BY question_id`;
+    expect(answerRows).toEqual(
+      quizAnswers.map((a) => ({ question_id: a.question, correct: 1, why: "Parce que." })),
+    );
+    await expect(appSql`SELECT * FROM solutions.quiz_answers`).rejects.toThrow(/permission denied/);
+    const columns = await owner`SELECT column_name FROM information_schema.columns
+                                WHERE table_schema = 'public' AND table_name = 'quiz_questions'`;
+    expect(columns.map((c) => c.column_name).sort()).toEqual([
+      "course_id",
+      "id",
+      "notion_id",
+      "options",
+      "position",
+      "text",
+    ]);
+  });
+
+  it("refuses a notion without 3 questions", async () => {
+    reset();
+    write("quiz.json", { course_id: courseId, questions: quizQuestions.slice(1) });
+    write("solutions/quiz-answers.json", { answers: quizAnswers.slice(1) });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /Notion agents\.loop has 2 quiz questions in quiz\.json, not 3/,
+    );
+  });
+
+  it("refuses a question for an unknown notion", async () => {
+    reset();
+    const stray = { id: "stray", notion: "agents.memory", text: "Question ?", options: ["Oui", "Non"] };
+    write("quiz.json", { course_id: courseId, questions: [...quizQuestions, stray] });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /Quiz question stray is for unknown notion agents\.memory/,
+    );
+  });
+
+  it("refuses a question without an answer, and an answer for an unknown question", async () => {
+    reset();
+    write("solutions/quiz-answers.json", { answers: quizAnswers.slice(1) });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /Quiz question n1-q1 has no answer in solutions\/quiz-answers\.json/,
+    );
+    write("solutions/quiz-answers.json", {
+      answers: [...quizAnswers, { question: "q99", correct: 0, why: "x" }],
+    });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/answer for unknown question q99/);
+  });
+
+  it("refuses a question answered twice", async () => {
+    reset();
+    write("solutions/quiz-answers.json", { answers: [...quizAnswers, quizAnswers[0]] });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/answers question n1-q1 twice/);
+  });
+
+  it("refuses a correct option that is not one of the question's options", async () => {
+    reset();
+    write("solutions/quiz-answers.json", {
+      answers: quizAnswers.map((a, i) => (i === 0 ? { ...a, correct: 3 } : a)),
+    });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/n1-q1 has no option 3 \(it has 3\)/);
+  });
+
+  it("refuses « Je ne sais pas » among the options", async () => {
+    reset();
+    write("quiz.json", {
+      course_id: courseId,
+      questions: quizQuestions.map((q, i) => (i === 0 ? { ...q, options: ["Oui", "Je ne sais pas"] } : q)),
+    });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/quiz\.json is not valid/);
   });
 });
