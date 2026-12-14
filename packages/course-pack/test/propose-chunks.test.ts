@@ -159,3 +159,38 @@ describe("proposeChunks", () => {
     expect(chunks).toHaveLength(14);
   });
 });
+
+describe("proposeChunks with author marks", () => {
+  const outline = { notions: [{ id: "agents.rag", source: "hors_cours" as const }], exercises: [] };
+  const propose = (body: string) => proposeChunks(`## Notion 1 : le RAG\n\n${body}\n`, outline);
+
+  it("takes the type from a mark on the line above a paragraph, and leaves the mark out", () => {
+    const chunks = propose(
+      "<!-- type: contrast -->\n**Ce qu'il ne fait pas :** il ne modifie pas le modèle.",
+    );
+    expect(chunks).toEqual([
+      expect.objectContaining({
+        id: "agents.rag/contrast-1",
+        type: "contrast",
+        text: "**Ce qu'il ne fait pas :** il ne modifie pas le modèle.",
+      }),
+    ]);
+  });
+
+  it("lets a mark win over the opening-word rules, and keeps the rules when there is no mark", () => {
+    const chunks = propose(
+      "<!-- type: mechanism -->\n**Quand la boucle s'arrête :** sur end_turn.\n\n**À retenir :** un pas.",
+    );
+    expect(chunks.map((c) => c.type)).toEqual(["mechanism", "summary"]);
+  });
+
+  it("applies a mark that stands alone to the next paragraph", () => {
+    expect(propose("<!-- type: background -->\n\nReAct entrelace raisonnement et action.")[0]?.type).toBe(
+      "background",
+    );
+  });
+
+  it.each(["anecdote", "pitfall", "exercise"])("refuses a mark of type %s", (type) => {
+    expect(() => propose(`<!-- type: ${type} -->\nUn paragraphe.`)).toThrow(new RegExp(type));
+  });
+});

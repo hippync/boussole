@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { MisconceptionId, NonEmpty, NOTION_ID, NotionId, Source } from "./ids.ts";
 
-/** One teaching move (docs/ARCHITECTURE.md, chunking rules; the glossary says what each is). */
+/** One teaching move (docs/ARCHITECTURE.md, chunking rules; meanings in the glossary, uses in ADR 0025). */
 export const ChunkType = z.enum([
   "definition",
+  "mechanism",
+  "contrast",
+  "background",
   "example",
   "summary",
   "rationale",

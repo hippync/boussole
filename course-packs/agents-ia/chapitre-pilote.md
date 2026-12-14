@@ -21,8 +21,10 @@ Dec 11, 2026 · @Hansy
 
 ## Notion 1 : modèle vs agent
 
+<!-- type: mechanism -->
 Un modèle de langage (LLM) reçoit du texte et produit du texte. Il ne lance rien, ne lit aucun fichier et ne garde rien en mémoire entre deux appels. Tout le reste est fait par le code qui l'entoure : le **harness**.
 
+<!-- type: background -->
 Anthropic part d'un bloc de base, le *augmented LLM* : un LLM enrichi de retrieval, d'outils et de mémoire. À partir de là, on distingue deux familles de systèmes ([source](https://www.anthropic.com/research/building-effective-agents)) :
 
 - **Workflow :** le LLM et les outils sont orchestrés par des chemins de code prédéfinis. Le développeur décide de l'ordre des étapes.
@@ -36,8 +38,10 @@ Définition courte, reprise par Anthropic plus tard : un agent, ce sont des LLM 
 
 ## Notion 2 : la boucle d'agent
 
+<!-- type: mechanism -->
 Un agent ne planifie pas tout d'avance. Il avance un pas à la fois : le modèle choisit une action, le harness l'exécute, le résultat revient dans le contexte, et le modèle choisit la suite.
 
+<!-- type: background -->
 Cette alternance entre raisonnement et action a été formalisée par ReAct : le modèle produit des traces de raisonnement et des actions de façon entrelacée, et les actions lui permettent d'aller chercher de l'information dans une source externe ou un environnement ([source](https://arxiv.org/abs/2210.03629)).
 
 Avec l'API de Claude, la boucle est conduite par l'application ([source](https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works)) :
@@ -48,6 +52,7 @@ Avec l'API de Claude, la boucle est conduite par l'application ([source](https:/
 4. Elle renvoie une nouvelle requête : les messages d'origine, la réponse du modèle et les `tool_result`.
 5. On recommence à l'étape 2 tant que `stop_reason` vaut `"tool_use"`.
 
+<!-- type: mechanism -->
 **Quand la boucle s'arrête :** sur toute autre valeur de `stop_reason`, par exemple `"end_turn"` (réponse finale) ou `"max_tokens"`. Le harness ajoute ses propres garde-fous, comme un nombre maximal d'itérations ([source](https://www.anthropic.com/research/building-effective-agents)).
 
 **Pourquoi un pas à la fois :** à chaque étape, l'agent obtient une « vérité terrain » de l'environnement (résultat d'outil, exécution de code) et peut corriger sa trajectoire.
@@ -56,6 +61,7 @@ Avec l'API de Claude, la boucle est conduite par l'application ([source](https:/
 
 Un outil est défini par un nom, une description et un schéma JSON de ses paramètres. Le modèle ne voit que ça : il ne reçoit jamais le code de l'outil, seulement le schéma fourni et le résultat renvoyé ([source](https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works)).
 
+<!-- type: contrast -->
 **Le modèle n'exécute rien.** Il produit une *demande* d'appel : un bloc `tool_use` avec le nom de l'outil, ses arguments et un identifiant. C'est le code de l'application qui extrait cette demande, exécute l'outil, puis renvoie le résultat dans un bloc `tool_result` qui reprend le même `tool_use_id` ([source](https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/overview)).
 
 Exemple de schéma et de demande d'appel :
@@ -80,6 +86,7 @@ Exemple de schéma et de demande d'appel :
   "input": { "city": "Montréal", "unit": "celsius" } }
 ```
 
+<!-- type: contrast -->
 **Deux familles d'outils :** les outils *client* s'exécutent dans l'application (c'est la grande majorité des cas); les outils *serveur*, comme la recherche web, s'exécutent chez le fournisseur du modèle.
 
 **Pourquoi c'est important :** puisque le harness exécute chaque appel, c'est lui qui peut refuser un appel, vérifier les arguments ou limiter les permissions. La sécurité d'un agent se joue dans le harness, pas dans le modèle.
@@ -88,6 +95,7 @@ Exemple de schéma et de demande d'appel :
 
 Le contexte, c'est l'ensemble des tokens donnés au modèle quand il génère une réponse ([source](https://anthropic.com/research/effective-context-engineering-for-ai-agents)). Dans un agent, il contient tout : les instructions système, la définition des outils, l'historique, les résultats d'outils et les documents récupérés. Chacun de ces éléments consomme des tokens.
 
+<!-- type: background -->
 **Plus de contexte n'est pas toujours mieux.** Deux constats :
 
 - **Position :** dans « Lost in the Middle », la performance est souvent meilleure quand l'information utile est au début ou à la fin du contexte, et se dégrade nettement quand elle est au milieu, même pour des modèles conçus pour les longs contextes ([source](https://arxiv.org/abs/2307.03172)).
@@ -101,6 +109,7 @@ Le contexte, c'est l'ensemble des tokens donnés au modèle quand il génère un
 
 Par défaut, l'API est *stateless* : chaque requête doit contenir tout l'historique de la conversation, et pour continuer, on ajoute la réponse du modèle aux messages ([source](https://platform.claude.com/docs/en/api/messages-examples)). Le modèle ne garde rien entre deux appels. S'il « se souvient » de ce que vous avez dit il y a cinq messages, c'est que le harness a renvoyé ces cinq messages.
 
+<!-- type: contrast -->
 **Trois niveaux de mémoire à distinguer :**
 
 | Niveau | Où ça vit | Durée |
@@ -109,6 +118,7 @@ Par défaut, l'API est *stateless* : chaque requête doit contenir tout l'histor
 | Contexte | Les tokens de la requête en cours | Une seule requête |
 | Mémoire externe | Base de données, fichiers, notes gérés par le harness | Aussi longtemps que le harness la garde |
 
+<!-- type: mechanism -->
 **Quand la conversation devient trop longue**, le harness utilise des techniques comme la *compaction* (résumer l'historique et repartir avec le résumé) ou la prise de notes structurée, où l'agent écrit des notes hors du contexte et les relit plus tard ([source](https://anthropic.com/research/effective-context-engineering-for-ai-agents)).
 
 **Conséquence :** « l'agent se souvient de moi » est toujours une fonctionnalité construite par quelqu'un. Il faut se demander quoi stocker, où, et ce qu'on renvoie au modèle à chaque tour.
@@ -117,8 +127,10 @@ Par défaut, l'API est *stateless* : chaque requête doit contenir tout l'histor
 
 Le RAG (*Retrieval-Augmented Generation*) combine deux mémoires : la mémoire *paramétrique* du modèle (ses poids) et une mémoire *non paramétrique* (un index de documents) interrogée par un retriever. L'article fondateur montre que cette combinaison donne des réponses plus précises et plus factuelles qu'un modèle seul, et rappelle les limites des modèles sans retrieval : difficile de mettre à jour ou de vérifier leurs connaissances ([source](https://arxiv.org/abs/2005.11401)).
 
+<!-- type: mechanism -->
 **Ce que fait le RAG :** à chaque requête, le harness cherche les passages les plus pertinents et les place dans le contexte. Le modèle s'appuie dessus pour répondre, et peut les citer.
 
+<!-- type: contrast -->
 **Ce qu'il ne fait pas :** il ne modifie pas le modèle. Rien n'est « appris »; si le document n'est pas récupéré à la prochaine requête, le modèle ne le connaît pas. Mettre à jour la connaissance revient à mettre à jour l'index, pas le modèle.
 
 **Bien récupérer :**
