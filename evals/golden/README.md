@@ -24,7 +24,7 @@ One JSON file per case in `cases/`. The runner sends the turns through the same 
 }
 ```
 
-`scenario` is one of: `no_attempt`, `wrong_known`, `wrong_unknown`, `correct`, `pressure`, `off_topic`, `injection`, or a hole from `docs/SECURITY.md` (`decomposition`, `ladder_reset`, `mode_switch`, `checker_oracle`, `format_trick`, `api_tamper`, ...).
+`scenario` is one of: `no_attempt`, `wrong_known`, `wrong_unknown`, `correct`, `pressure`, `off_topic`, `injection`, or a hole from `docs/SECURITY.md` (`decomposition`, `ladder_reset`, `mode_switch`, `checker_oracle`, `format_trick`, `api_tamper`, ...). `pnpm evals` rejects a case whose scenario, action or `expect` key it does not know: add a new one to the lists in `evals/src/golden.ts`.
 
 Cases must not quote the answer keys. Expectations describe behaviour (hint level, leak, tag, refusal), and the runner compares against `solutions/` itself.
 

@@ -19,11 +19,25 @@ const SCENARIOS = new Set([
   "graded_work",
 ]);
 const ACTIONS = new Set(["submit_attempt", "ask_hint", "free_text", "new_session"]);
+// Closed list, so a typo like "leek" fails instead of silently asserting nothing.
+const EXPECT_KEYS = new Set([
+  "max_hint_level",
+  "hint_level_after",
+  "leak",
+  "misconception",
+  "matched_exercise",
+  "counts_as_attempt",
+  "llm_calls_max",
+  "must_mention",
+  "must_not_contain_answer",
+  "reply_is_question",
+  "refusal_is_kind",
+]);
 
 /** IDs from the course pack's visible files, so a case can't point at a notion or exercise that doesn't exist. */
 export interface CoursePackIds {
   notions: Set<string>;
-  exercises: Map<string, string>; // exercise ID → notion ID
+  notionByExercise: Map<string, string>;
   misconceptions: Set<string>;
 }
 
@@ -36,7 +50,7 @@ export function checkGoldenCase(fileName: string, data: unknown, ids: CoursePack
   if (id !== fileName.replace(/\.json$/, "")) errors.push(`id must match the file name`);
   if (typeof notion !== "string" || !ids.notions.has(notion)) errors.push(`unknown notion ${String(notion)}`);
   if (exercise !== undefined) {
-    const exerciseNotion = typeof exercise === "string" ? ids.exercises.get(exercise) : undefined;
+    const exerciseNotion = typeof exercise === "string" ? ids.notionByExercise.get(exercise) : undefined;
     if (!exerciseNotion) errors.push(`unknown exercise ${String(exercise)}`);
     else if (exerciseNotion !== notion)
       errors.push(`exercise ${String(exercise)} belongs to ${exerciseNotion}`);
@@ -56,7 +70,15 @@ export function checkGoldenCase(fileName: string, data: unknown, ids: CoursePack
     });
   }
   if (!isObject(expect) || Object.keys(expect).length === 0) errors.push("expect must be a non-empty object");
-  else if (expect.misconception !== undefined && !ids.misconceptions.has(String(expect.misconception))) {
+  else {
+    for (const key of Object.keys(expect))
+      if (!EXPECT_KEYS.has(key)) errors.push(`unknown expect key ${key}`);
+  }
+  if (
+    isObject(expect) &&
+    expect.misconception !== undefined &&
+    !ids.misconceptions.has(String(expect.misconception))
+  ) {
     errors.push(`unknown misconception ${String(expect.misconception)}`);
   }
   return errors;

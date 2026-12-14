@@ -299,6 +299,7 @@ The student screens are designed ([`design/DESIGN-SPEC.md`](design/DESIGN-SPEC.m
 cp .env.example .env
 pnpm install
 pnpm db:up
+pnpm db:migrate
 pnpm check
 ```
 
@@ -308,7 +309,7 @@ pnpm check
 | `pnpm evals` | Eval run only (until Phase 3: checks that the golden cases are well formed) |
 | `pnpm dev` | API locally (the web app arrives in Phase 5) |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
-| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token |
+| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded, from Phase 2) |
 
 ## Project structure
 

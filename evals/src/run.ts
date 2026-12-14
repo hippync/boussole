@@ -16,7 +16,7 @@ const notionMap = readJson(PACK_DIR + "notion-map.json") as {
 const exercises = readJson(PACK_DIR + "exercises.json") as { exercises: { id: string; notion: string }[] };
 const ids: CoursePackIds = {
   notions: new Set(notionMap.notions.map((n) => n.id)),
-  exercises: new Map(exercises.exercises.map((e) => [e.id, e.notion])),
+  notionByExercise: new Map(exercises.exercises.map((e) => [e.id, e.notion])),
   misconceptions: new Set(Object.keys(notionMap.misconceptions)),
 };
 
