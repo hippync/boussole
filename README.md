@@ -34,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: foundations done, course pack next.** The `main` branch holds the full design (product, architecture, 21 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
+> **Project status: foundations done, course pack next.** The `main` branch holds the full design (product, architecture, 22 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
 
 ## Contents
 
@@ -331,7 +331,7 @@ boussole/
 │       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
 ├── db/migrations/            Public and solutions schemas, and their database roles
 ├── design/                   Screen spec (French) and visual references
-├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0021
+├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0022
 ├── evals/                    Golden case format, the first 6 cases, and their format check
 ├── packages/db/              Database client and migration runner
 ├── packages/harness/         Invariant tests for now; the harness itself is Phase 4

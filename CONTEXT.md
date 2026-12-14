@@ -25,6 +25,7 @@ Use these names in code, tests and docs. French UI labels are in parentheses.
 | Leak score | Cumulative measure of how much of a solution a conversation has revealed, per student × exercise. |
 | Mastery quiz | About 3 multiple-choice questions at the end of a notion, graded in the database, with "Je ne sais pas" kept apart. Measures; doesn't teach. (Quiz de maîtrise) |
 | Visual template | A reusable component shaped by the form of knowledge (step stack, gauge, answer vs expected...), filled with JSON. (Gabarit) |
+| Visual | One visual template filled with data for a notion or an exercise. Shown only once its minimum hint level is unlocked, and every label comes from the chunks it cites. (Visuel) |
 | Steps | A wrapper that shows any visual template as an ordered list of frames, one complete state per frame. (Étapes) |
 | Mode | What the student is doing: Learn (Étude), Practice (Exercices), Review, Exam prep, Lab companion, Exam lock. |
 | Golden case | One eval scenario with an expected outcome. Every bad trace becomes one. |

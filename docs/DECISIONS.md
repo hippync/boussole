@@ -25,6 +25,7 @@ Every decision taken for Boussole, with its main reason. Each links to an ADR wi
 | 0019 | [Evals block release; leak rate must be 0 %](adr/0019-evals-block-release.md) | Safe to change prompts, models and code. |
 | 0020 | [French for students and prompts; English for code and docs](adr/0020-languages.md) | Students learn in their language. |
 | 0021 | [Visual templates grow by form, carry a gate level and get their data from code](adr/0021-visual-forms-and-contract.md) | The "only from hint 2" rule becomes a check, and computed visuals are correct by construction. |
+| 0022 | [Chunks are embedded with Titan Text Embeddings V2, 1024 dimensions](adr/0022-embedding-model.md) | Multilingual and available in `ca-central-1`; a fake embedder keeps CI offline. |
 
 ## Open questions
 

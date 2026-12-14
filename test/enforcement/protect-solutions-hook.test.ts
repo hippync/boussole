@@ -5,8 +5,13 @@ import { describe, expect, it } from "vitest";
 
 const HOOK = fileURLToPath(new URL("../../.claude/hooks/protect-solutions.mjs", import.meta.url));
 
-function runHook(tool_name: string, tool_input: Record<string, string>): number | null {
-  return spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ tool_name, tool_input }) }).status;
+function runHook(tool_name: string, tool_input: Record<string, string>, allow?: "1"): number | null {
+  // The switch is never inherited from the session running the tests.
+  const env = { ...process.env };
+  delete env.BOUSSOLE_ALLOW_SOLUTIONS;
+  if (allow) env.BOUSSOLE_ALLOW_SOLUTIONS = allow;
+  return spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ tool_name, tool_input }), env })
+    .status;
 }
 
 describe("protect-solutions hook", () => {
@@ -26,5 +31,9 @@ describe("protect-solutions hook", () => {
     ["Bash", { command: "pnpm check" }],
   ])("allows %s on %j", (tool, input) => {
     expect(runHook(tool, input)).toBe(0);
+  });
+
+  it("lets everything through when BOUSSOLE_ALLOW_SOLUTIONS=1", () => {
+    expect(runHook("Read", { file_path: "course-packs/agents-ia/solutions/answers.json" }, "1")).toBe(0);
   });
 });
