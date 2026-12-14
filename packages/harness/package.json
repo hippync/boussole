@@ -1,0 +1,8 @@
+{
+  "name": "@boussole/harness",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@boussole/db": "workspace:*"
+  }
+}

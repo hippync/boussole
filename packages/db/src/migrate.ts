@@ -8,9 +8,13 @@ const MIGRATIONS_DIR = fileURLToPath(new URL("../../../db/migrations/", import.m
 export async function migrate(sql: Sql): Promise<string[]> {
   await sql`CREATE SCHEMA IF NOT EXISTS migrations`;
   await sql`CREATE TABLE IF NOT EXISTS migrations.applied (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
-  const done = new Set((await sql<{ name: string }[]>`SELECT name FROM migrations.applied`).map((r) => r.name));
+  const done = new Set(
+    (await sql<{ name: string }[]>`SELECT name FROM migrations.applied`).map((r) => r.name),
+  );
   const applied: string[] = [];
-  for (const name of readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort()) {
+  for (const name of readdirSync(MIGRATIONS_DIR)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
     if (done.has(name)) continue;
     const body = readFileSync(MIGRATIONS_DIR + name, "utf8");
     await sql.begin(async (tx) => {

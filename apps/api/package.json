@@ -1,0 +1,14 @@
+{
+  "name": "@boussole/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "invite": "tsx scripts/create-invite.ts"
+  },
+  "dependencies": {
+    "@boussole/db": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^5.0.2"
+  }
+}

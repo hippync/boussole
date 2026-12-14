@@ -5,6 +5,7 @@ export default defineConfig({
     include: ["apps/*/test/**/*.test.ts", "packages/*/test/**/*.test.ts", "test/**/*.test.ts"],
     // DB tests share one database; run files one at a time.
     fileParallelism: false,
+    globalSetup: ["test/global-setup.ts"],
     setupFiles: ["test/setup.ts"],
   },
 });

@@ -14,8 +14,18 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["apps/*/src", "apps/*/test", "packages/*/src", "packages/*/test", "evals/src", "test", "*.config.ts"],
+  "include": [
+    "apps/*/src",
+    "apps/*/test",
+    "apps/*/scripts",
+    "packages/*/src",
+    "packages/*/test",
+    "evals/src",
+    "test",
+    "*.config.ts"
+  ],
   "exclude": ["node_modules", "**/dist"]
 }

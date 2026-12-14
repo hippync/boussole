@@ -1,0 +1,28 @@
+import type { Sql } from "@boussole/db";
+import type { Hono } from "hono";
+import { hashToken, newToken } from "../src/auth/crypto.ts";
+import type { AppEnv } from "../src/auth/session.ts";
+
+export async function invite(
+  owner: Sql,
+  { email, course, role = "student" }: { email: string; course: string; role?: "student" | "prof" },
+): Promise<string> {
+  const token = newToken();
+  await owner`
+    INSERT INTO invitations (token_hash, email, course_id, role, expires_at)
+    VALUES (${hashToken(token)}, ${email}, ${course}, ${role}, now() + interval '1 day')`;
+  return token;
+}
+
+export function post(app: Hono<AppEnv>, path: string, body: unknown, cookie?: string): Promise<Response> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (cookie) headers.cookie = cookie;
+  return Promise.resolve(app.request(path, { method: "POST", headers, body: JSON.stringify(body) }));
+}
+
+/** The `name=value` part of the session cookie the response sets. */
+export function sessionCookie(res: Response): string {
+  const header = res.headers.get("set-cookie");
+  if (!header) throw new Error("Response set no cookie.");
+  return header.split(";")[0] ?? "";
+}

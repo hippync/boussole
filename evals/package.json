@@ -1,0 +1,8 @@
+{
+  "name": "@boussole/evals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "evals": "tsx src/run.ts"
+  }
+}
