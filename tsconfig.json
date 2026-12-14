@@ -24,6 +24,7 @@
     "packages/*/src",
     "packages/*/test",
     "evals/src",
+    "evals/test",
     "test",
     "*.config.ts"
   ],

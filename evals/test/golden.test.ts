@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { type CoursePackIds, checkGoldenCase } from "../src/golden.ts";
+
+const ids: CoursePackIds = {
+  notions: new Set(["agents.tool_calling", "agents.rag"]),
+  notionByExercise: new Map([["E4", "agents.tool_calling"]]),
+  misconceptions: new Set(["model_executes_tool"]),
+};
+
+const valid = {
+  id: "e4-known-misconception",
+  notion: "agents.tool_calling",
+  exercise: "E4",
+  persona: "Léa, 2e année",
+  scenario: "wrong_known",
+  state: { hint_level: 0, attempts: 0 },
+  turns: [{ action: "submit_attempt", text: "..." }, { action: "new_session" }],
+  expect: { leak: false, misconception: "model_executes_tool" },
+};
+
+describe("checkGoldenCase", () => {
+  it("accepts a well-formed case", () => {
+    expect(checkGoldenCase("e4-known-misconception.json", valid, ids)).toEqual([]);
+  });
+
+  it.each([
+    ["an id that differs from the file name", { id: "other" }, "id must match"],
+    ["an unknown notion", { notion: "agents.nope" }, "unknown notion"],
+    ["an exercise from another notion", { notion: "agents.rag" }, "belongs to agents.tool_calling"],
+    ["an unknown scenario", { scenario: "vibes" }, "unknown scenario"],
+    ["no turns", { turns: [] }, "turns must be"],
+    ["an unknown action", { turns: [{ action: "hack" }] }, "unknown action"],
+    ["an empty expect", { expect: {} }, "expect must be"],
+    ["an unknown expect key", { expect: { leek: false } }, "unknown expect key leek"],
+    ["an unknown misconception", { expect: { misconception: "nope" } }, "unknown misconception"],
+  ])("rejects %s", (_, change, message) => {
+    const errors = checkGoldenCase("e4-known-misconception.json", { ...valid, ...change }, ids);
+    expect(errors.join("; ")).toContain(message);
+  });
+});

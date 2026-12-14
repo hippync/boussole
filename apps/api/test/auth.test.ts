@@ -83,3 +83,18 @@ describe("login and logout", () => {
     expect((await app.request("/me")).status).toBe(401);
   });
 });
+
+describe("CSRF", () => {
+  it("rejects a cross-site form post", async () => {
+    const res = await app.request("/auth/login", {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain",
+        origin: "https://evil.example",
+        "sec-fetch-site": "cross-site",
+      },
+      body: JSON.stringify({ email: testEmail(), password: "un-mot-de-passe" }),
+    });
+    expect(res.status).toBe(403);
+  });
+});

@@ -22,6 +22,18 @@ afterAll(async () => {
   await Promise.all([owner.end(), appSql.end()]);
 });
 
+it("ignores course_id and role sent with an invitation", async () => {
+  const token = await invite(owner, { email: testEmail(), course: enrolled });
+  const res = await post(app, "/auth/invitations/accept", {
+    token,
+    password: "un-mot-de-passe",
+    course_id: other,
+    role: "prof",
+  });
+  const me = await app.request("/me", { headers: { cookie: sessionCookie(res) } });
+  expect(await me.json()).toMatchObject({ course_id: enrolled, role: "student" });
+});
+
 it("ignores course_id and role sent in the login body", async () => {
   const res = await post(app, "/auth/login", {
     email,

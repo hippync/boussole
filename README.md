@@ -5,12 +5,11 @@
 
 <p align="center">
   <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-111111?style=flat-square">
-  <img alt="Phase 1 of 7" src="https://img.shields.io/badge/phase-1%20of%207-111111?style=flat-square">
+  <img alt="Phase 2 of 7" src="https://img.shields.io/badge/phase-2%20of%207-111111?style=flat-square">
   <img alt="Stack: TypeScript, Hono, Postgres + pgvector" src="https://img.shields.io/badge/stack-TypeScript%20%C2%B7%20Hono%20%C2%B7%20Postgres%2Fpgvector-111111?style=flat-square">
   <img alt="Student UI in French" src="https://img.shields.io/badge/UI-fran%C3%A7ais-111111?style=flat-square">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-111111?style=flat-square"></a>
-  <!-- PLACEHOLDER: CI badge, once .github/workflows exists on main:
-  <img alt="CI" src="https://github.com/hippync/boussole/actions/workflows/check.yml/badge.svg"> -->
+  <a href="https://github.com/hippync/boussole/actions/workflows/check.yml"><img alt="CI" src="https://github.com/hippync/boussole/actions/workflows/check.yml/badge.svg"></a>
 </p>
 
 <p align="center">
@@ -35,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: design complete, implementation starting.** The `main` branch holds the full design (product, architecture, 21 ADRs, security model, eval plan, screen designs) and the pilot course pack. There is no runnable code on `main` yet. Phase 1 (foundations) is in progress on the [`phase-1-foundations`](https://github.com/hippync/boussole/tree/phase-1-foundations) branch. Everything below that describes behaviour describes the design, not shipped software.
+> **Project status: foundations done, course pack next.** The `main` branch holds the full design (product, architecture, 21 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
 
 ## Contents
 
@@ -278,7 +277,7 @@ The student screens are designed ([`design/DESIGN-SPEC.md`](design/DESIGN-SPEC.m
 ## Getting started
 
 > [!WARNING]
-> There is nothing to install or run on `main` yet. The planned commands at the end of this section arrive with Phase 1.
+> Only the foundations run today: the database, sign-in for invited accounts and the checks. There is no tutor or student screen yet.
 
 **Explore the design.** Read in this order:
 
@@ -294,15 +293,23 @@ The student screens are designed ([`design/DESIGN-SPEC.md`](design/DESIGN-SPEC.m
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | How it is built with Claude Code: skills, hooks, lint rules |
 | [CONTEXT.md](CONTEXT.md) | Glossary: the words used in code and docs |
 
-**Follow the build.** Phase 1 work in progress lives on [`phase-1-foundations`](https://github.com/hippync/boussole/tree/phase-1-foundations). Its scripts are not yet verified, so no commands are listed here. <!-- PLACEHOLDER: setup commands (pnpm install, pnpm db:up, pnpm db:migrate, pnpm dev) once Phase 1 merges with pnpm check green. -->
+**Run the foundations.** Needs Node 24, pnpm and Docker:
 
-Planned commands, defined in [CLAUDE.md](CLAUDE.md):
+```bash
+cp .env.example .env
+pnpm install
+pnpm db:up
+pnpm db:migrate
+pnpm check
+```
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm check` | Lint, dependency rules, type check, unit tests, eval run |
-| `pnpm evals` | Eval run only |
-| `pnpm dev` | API and web app locally |
+| `pnpm check` | Format check, lint, dependency rules, type check, tests, eval run |
+| `pnpm evals` | Eval run only (until Phase 3: checks that the golden cases are well formed) |
+| `pnpm dev` | API locally (the web app arrives in Phase 5) |
+| `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
+| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded, from Phase 2) |
 
 ## Project structure
 
@@ -312,6 +319,8 @@ What exists on `main` today:
 boussole/
 ├── .claude/                  Claude Code hook that blocks reading or editing the answers folder
 ├── .dependency-cruiser.cjs   Rules: the model loop and the web app may never import the solutions module
+├── .github/workflows/        CI: `pnpm check` against Postgres with pgvector; secret scan
+├── apps/api/                 Hono API: invited-account sign-in; course and role come from the session
 ├── CLAUDE.md                 Rules for Claude Code in this repo
 ├── CONTEXT.md                Glossary
 ├── course-packs/
@@ -320,9 +329,13 @@ boussole/
 │       ├── notion-map.json   Notions, prerequisites, misconceptions, visual template, source label
 │       ├── exercises.json    Exercise IDs, check types, max checks. No answers
 │       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
+├── db/migrations/            Public and solutions schemas, and their database roles
 ├── design/                   Screen spec (French) and visual references
 ├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0021
-└── evals/golden/             Golden case format and the first 6 cases
+├── evals/                    Golden case format, the first 6 cases, and their format check
+├── packages/db/              Database client and migration runner
+├── packages/harness/         Invariant tests for now; the harness itself is Phase 4
+└── test/                     Enforcement tests: the hook and the dependency rules
 ```
 
 Planned layout, from [ARCHITECTURE.md](docs/ARCHITECTURE.md):
@@ -363,7 +376,7 @@ Most of Boussole is deterministic code, so most of it is tested cheaply. The pla
 }
 ```
 
-Cases never quote the answer keys; the runner compares replies against the solutions store itself. Six cases exist ([`evals/golden/cases/`](evals/golden/cases/)); about 30 are planned before the harness is written, covering every hole in [SECURITY.md](docs/SECURITY.md). No tests have run yet.
+Cases never quote the answer keys; the runner compares replies against the solutions store itself. Six cases exist ([`evals/golden/cases/`](evals/golden/cases/)); about 30 are planned before the harness is written, covering every hole in [SECURITY.md](docs/SECURITY.md). Today `pnpm check` runs in CI on every pull request: unit tests, invariant tests on the database roles and the session, enforcement tests on the hook and the dependency rules, and a format check of the golden cases. The golden cases themselves run once the Phase 3 runner exists.
 
 ## Roadmap
 
@@ -372,8 +385,8 @@ The first build is **the shed** (*la cabane*): one chapter, 5 to 10 real classma
 | Status | Phase | Done when |
 | :-: | --- | --- |
 | ● | Design: product, architecture, ADRs, security, evals, screens, pilot chapter | On `main` |
-| ◐ | **1. Foundations:** monorepo, `pnpm check`, CI, enforcement, Postgres roles, invited accounts | CI green; a bad import fails the build; the hook blocks reads of the answers |
-| ○ | 2. Course pack: Zod schemas, loader, chunking, embeddings, quiz, visual JSON | Every exercise has an answer key, a check type and three written hints |
+| ● | 1. Foundations: monorepo, `pnpm check`, CI, enforcement, Postgres roles, invited accounts | CI green; a bad import fails the build; the hook blocks reads of the answers |
+| ◐ | **2. Course pack:** Zod schemas, loader, chunking, embeddings, quiz, visual JSON | Every exercise has an answer key, a check type and three written hints |
 | ○ | 3. Golden set and eval runner, before the harness | `pnpm evals` reports every metric |
 | ○ | 4. Harness, test first: attempt quality, answer checker, gate, diagnosis, validator, Pi loop, judge, traces | Eval run green on the release rules; a turn under 5 s |
 | ○ | 5. Student screens | Notion → exercise → hints → quiz → next notion, on desktop and phone |
