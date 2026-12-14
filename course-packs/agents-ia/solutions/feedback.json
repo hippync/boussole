@@ -1,0 +1,35 @@
+{
+  "_warning": "Hidden store. Served by code when an attempt matches a known misconception. Written at authoring time, approved by the prof.",
+  "feedback": {
+    "agent_is_model": {
+      "notion": "agents.model_vs_agent",
+      "patterns": ["le modèle appelle l'API", "le modèle exécute", "le LLM fait l'appel"],
+      "text": "Ta réponse suppose que le modèle agit lui-même. Le modèle ne produit que du texte : c'est le harness qui transforme ce texte en action. Regarde qui fait chaque appel réseau."
+    },
+    "plans_everything_upfront": {
+      "notion": "agents.loop",
+      "patterns": ["dès le début", "planifie toutes", "tous les appels d'un coup"],
+      "text": "Tu décris un agent qui prévoit toutes les étapes au départ. Dans la boucle, le modèle décide une étape à la fois, après avoir vu le résultat de la précédente."
+    },
+    "model_executes_tool": {
+      "notion": "agents.tool_calling",
+      "patterns": ["le modèle exécute get_weather", "l'outil comprendra", "le modèle renvoie le résultat"],
+      "text": "Ta réponse fait exécuter l'outil par le modèle. Le modèle demande l'outil avec un bloc tool_use; c'est l'application qui l'exécute et renvoie un tool_result."
+    },
+    "reads_context_uniformly": {
+      "notion": "agents.context_window",
+      "patterns": ["prendre un modèle plus grand", "il lit tout pareil", "la position ne compte pas"],
+      "text": "Ta correction suppose que le modèle utilise tout son contexte aussi bien. La position compte, et une fenêtre plus grande ne règle pas un budget mal réparti."
+    },
+    "model_remembers_sessions": {
+      "notion": "agents.memory",
+      "patterns": ["bogue du modèle", "il devrait se souvenir", "le modèle garde l'historique"],
+      "text": "Tu supposes que le modèle garde la mémoire d'une session à l'autre. L'API est stateless : ce qui n'est pas renvoyé dans la requête n'existe pas pour le modèle."
+    },
+    "rag_trains_model": {
+      "notion": "agents.rag",
+      "patterns": ["le modèle a appris", "il connaît maintenant", "le RAG entraîne"],
+      "text": "Ta réponse suppose que le RAG change le modèle. Le RAG ajoute des passages au contexte d'une requête; à la requête suivante, il faut les récupérer de nouveau."
+    }
+  }
+}

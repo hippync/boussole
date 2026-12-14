@@ -12,8 +12,6 @@ The shed's only course. Written for Boussole from openly licensed and official s
 | `solutions/feedback.json` | Prewritten diagnostic feedback and match patterns per misconception | Diagnosis step only |
 | `solutions/solutions-PROF-ONLY.md` | Human-readable answer table (source of the JSON files) | The prof |
 
-The `solutions/` files are not in the public repository. They are gitignored and kept locally; ask the maintainer for them.
-
 Rules:
 
 - Nothing under `solutions/` is ever chunked, embedded or sent to a model as context. The Claude Code hook blocks reading it during development.

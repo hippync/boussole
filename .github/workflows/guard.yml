@@ -19,9 +19,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: No answer keys or env files are tracked
+      # Pilot answer keys are test data and stay in the repo until students use Boussole.
+      - name: No env files are tracked
         run: |
-          bad=$(git ls-files | grep -E '^course-packs/[^/]+/solutions/|(^|/)\.env(\.[^/]+)?$' | grep -vE '(^|/)\.env\.example$' || true)
+          bad=$(git ls-files | grep -E '(^|/)\.env(\.[^/]+)?$' | grep -vE '(^|/)\.env\.example$' || true)
           if [ -n "$bad" ]; then
             echo "::error::These files must not be committed:"
             echo "$bad"

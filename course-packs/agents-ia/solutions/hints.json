@@ -1,0 +1,55 @@
+{
+  "_warning": "Hidden store. Served only by the effort gate at the allowed level. Never indexed.",
+  "hints": {
+    "E1": {
+      "1": "Qui peut faire un appel réseau ?",
+      "2": "Le modèle produit du texte; qui transforme ce texte en action ?",
+      "3": "Dans S2, qui choisit le prochain outil ?"
+    },
+    "E2": {
+      "1": "L'API garde-t-elle l'historique ?",
+      "2": "Que doit contenir la requête pour que le modèle sache que Québec est fait ?",
+      "3": "Comptez les messages produits avant l'étape 3"
+    },
+    "E3": {
+      "1": "Quelle valeur signifie « je demande un outil » ?",
+      "2": "Qui fixe le maximum d'itérations ?",
+      "3": "Seul `tool_use` relance, sauf si une limite du harness s'applique"
+    },
+    "E4": {
+      "1": "Quels champs le schéma demande-t-il ?",
+      "2": "Regardez les valeurs permises pour `unit`",
+      "3": "Une `enum` n'accepte que ses valeurs exactes"
+    },
+    "E5": {
+      "1": "Qu'est-ce qui doit exister avant que le modèle puisse demander un outil ?",
+      "2": "Qui peut exécuter `get_weather` ?",
+      "3": "Le modèle parle deux fois : une demande, puis la réponse"
+    },
+    "E6": {
+      "1": "Comparez les identifiants",
+      "2": "Qui produit le résultat : le modèle ou l'application ?",
+      "3": "Le résultat vient de l'application, donc du côté user"
+    },
+    "E7": {
+      "1": "Additionnez les cinq postes",
+      "2": "Les passages : 8 × 1 200 = 9 600",
+      "3": "Quel poste peut-on réduire sans perdre l'essentiel ?"
+    },
+    "E8": {
+      "1": "La position compte-t-elle ?",
+      "2": "Relisez « Lost in the Middle »",
+      "3": "Où l'information est-elle le mieux utilisée ?"
+    },
+    "E9": {
+      "1": "Où vit l'historique d'hier ?",
+      "2": "Que reçoit le modèle à la première requête d'aujourd'hui ?",
+      "3": "Distinguez poids, contexte et mémoire externe"
+    },
+    "E10": {
+      "1": "Quels passages parlent d'annulation ?",
+      "2": "Le RAG change-t-il le modèle ?",
+      "3": "Que contient le contexte de la requête suivante ?"
+    }
+  }
+}

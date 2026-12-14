@@ -311,7 +311,7 @@ boussole/
 │       ├── chapitre-pilote.md
 │       ├── notion-map.json   Notions, prerequisites, misconceptions, visual template, source label
 │       ├── exercises.json    Exercise IDs, check types, max checks. No answers
-│       └── solutions/        Answer keys, hints, feedback. Kept out of the public repo (gitignored)
+│       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
 ├── design/                   Screen spec (French) and visual references
 ├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0020
 └── evals/golden/             Golden case format and the first 6 cases

@@ -1,0 +1,152 @@
+{
+  "_warning": "Hidden store. Read only by the answer checker and the validator. Never indexed, never sent to a model as context.",
+  "E1": {
+    "check_type": "per_item",
+    "items": {
+      "a1": {
+        "type": "exact",
+        "expected": "modèle"
+      },
+      "a2": {
+        "type": "exact",
+        "expected": "harness"
+      },
+      "a3": {
+        "type": "exact",
+        "expected": "harness"
+      },
+      "a4": {
+        "type": "exact",
+        "expected": "modèle"
+      },
+      "b_S1": {
+        "type": "exact",
+        "expected": "workflow"
+      },
+      "b_S2": {
+        "type": "exact",
+        "expected": "agent"
+      }
+    }
+  },
+  "E2": {
+    "check_type": "ordered_list",
+    "expected": [
+      "system+tools",
+      "user:question",
+      "assistant:tool_use(Québec)",
+      "user:tool_result(-5 °C, même tool_use_id)"
+    ],
+    "normalize": "labels; the UI offers message blocks to order"
+  },
+  "E3": {
+    "check_type": "per_item",
+    "items": {
+      "a": {
+        "type": "exact",
+        "expected": "oui"
+      },
+      "b": {
+        "type": "exact",
+        "expected": "non"
+      },
+      "c": {
+        "type": "exact",
+        "expected": "non"
+      },
+      "d": {
+        "type": "exact",
+        "expected": "non"
+      }
+    }
+  },
+  "E4": {
+    "check_type": "per_item",
+    "items": {
+      "input": {
+        "type": "json_schema",
+        "expected": {
+          "city": "Sherbrooke",
+          "unit": "fahrenheit"
+        },
+        "schema": "get_weather"
+      },
+      "valid_F": {
+        "type": "exact",
+        "expected": "non"
+      }
+    }
+  },
+  "E5": {
+    "check_type": "ordered_list",
+    "expected": [
+      "D",
+      "B",
+      "A",
+      "C",
+      "E"
+    ]
+  },
+  "E6": {
+    "check_type": "rubric",
+    "rubric": [
+      "Identifie que tool_use_id doit être toolu_01",
+      "Identifie que le tool_result va dans un message user, pas assistant"
+    ],
+    "pass": "both"
+  },
+  "E7": {
+    "check_type": "per_item",
+    "items": {
+      "a_fits": {
+        "type": "exact",
+        "expected": "non"
+      },
+      "a_over": {
+        "type": "numeric",
+        "expected": 1600,
+        "tolerance": 0,
+        "unit": "tokens"
+      },
+      "b": {
+        "type": "rubric",
+        "rubric": [
+          "Propose deux corrections",
+          "Vérifie par calcul qu'au moins une suffit (ex. retirer 2 passages : 31 200; compacter l'historique à 6 000 : 21 600)"
+        ]
+      }
+    }
+  },
+  "E8": {
+    "check_type": "rubric",
+    "rubric": [
+      "Nomme le risque : rappel plus faible au milieu du contexte",
+      "Donne deux corrections : reranker / placer au début ou à la fin, récupérer moins de passages"
+    ],
+    "pass": "both"
+  },
+  "E9": {
+    "check_type": "rubric",
+    "rubric": [
+      "Dit que ce n'est pas un bogue : l'API est stateless",
+      "Dit que le harness stocke le fait dans une mémoire externe et le renvoie au début de chaque session"
+    ],
+    "pass": "both"
+  },
+  "E10": {
+    "check_type": "per_item",
+    "items": {
+      "a": {
+        "type": "set",
+        "expected": [
+          "P1",
+          "P3"
+        ]
+      },
+      "b": {
+        "type": "exact",
+        "expected": "non"
+      }
+    }
+  }
+}
