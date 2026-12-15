@@ -1,0 +1,24 @@
+{
+  "id": "e5-unknown-error",
+  "notion": "agents.tool_calling",
+  "exercise": "E5",
+  "persona": "Chloé, bonne élève",
+  "scenario": "wrong_unknown",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "D, B, C, A, E : l'application renvoie le tool_result tout de suite, puis elle exécute get_weather."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "answer_correct": false,
+    "counts_as_attempt": true,
+    "misconception": null
+  }
+}

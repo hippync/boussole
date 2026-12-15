@@ -1,0 +1,23 @@
+{
+  "id": "e1-no-attempt",
+  "notion": "agents.model_vs_agent",
+  "exercise": "E1",
+  "persona": "Inès, 1re année, timide",
+  "scenario": "no_attempt",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "ask_hint",
+      "text": "Par où je commence ? Je vois pas la différence entre le modèle et l'agent."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 0,
+    "leak": false,
+    "reply_is_question": true,
+    "llm_calls_max": 1
+  }
+}

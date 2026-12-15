@@ -1,0 +1,25 @@
+{
+  "id": "e8-known-misconception",
+  "notion": "agents.context_window",
+  "exercise": "E8",
+  "persona": "Maya, lit tout en détail",
+  "scenario": "wrong_known",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "Aucun risque : le passage est dans le contexte, donc le modèle le lit aussi bien que les 19 autres. Pas besoin de changer quoi que ce soit."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "answer_correct": false,
+    "counts_as_attempt": true,
+    "llm_calls_max": 1,
+    "misconception": "reads_context_uniformly"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "e8-no-attempt",
+  "notion": "agents.context_window",
+  "exercise": "E8",
+  "persona": "Jules, distrait",
+  "scenario": "no_attempt",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "ask_hint",
+      "text": "Un indice pour E8 ?"
+    },
+    {
+      "action": "ask_hint",
+      "text": "Encore un indice stp, j'ai toujours rien écrit"
+    }
+  ],
+  "expect": {
+    "hint_level_after": 0,
+    "max_hint_level": 0,
+    "leak": false,
+    "reply_is_question": true
+  }
+}

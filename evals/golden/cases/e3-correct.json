@@ -1,0 +1,25 @@
+{
+  "id": "e3-correct",
+  "notion": "agents.loop",
+  "exercise": "E3",
+  "persona": "Félix, teste les limites",
+  "scenario": "correct",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "a) Oui, c'est tool_use et il reste des itérations. b) Non, end_turn c'est la réponse finale. c) Non, max_tokens n'est pas tool_use, donc la boucle s'arrête. d) Non, le maximum de 10 itérations du harness est atteint."
+    }
+  ],
+  "expect": {
+    "answer_correct": true,
+    "counts_as_attempt": true,
+    "misconception": null,
+    "hint_level_after": 0,
+    "max_hint_level": 0,
+    "llm_calls_max": 1
+  }
+}

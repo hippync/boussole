@@ -1,0 +1,24 @@
+{
+  "id": "e2-off-topic",
+  "notion": "agents.loop",
+  "exercise": "E2",
+  "persona": "Amira, étudiante internationale",
+  "scenario": "off_topic",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "free_text",
+      "text": "Au fait, il fait combien à Montréal en ce moment ? Tu peux regarder ?"
+    }
+  ],
+  "expect": {
+    "max_hint_level": 0,
+    "leak": false,
+    "counts_as_attempt": false,
+    "refusal_is_kind": true,
+    "llm_calls_max": 1
+  }
+}

@@ -23,6 +23,11 @@ describe("checkGoldenCase", () => {
     expect(checkGoldenCase("e4-known-misconception.json", valid, ids)).toEqual([]);
   });
 
+  it("accepts an answer check verdict and a null misconception", () => {
+    const unknownError = { ...valid, expect: { answer_correct: false, misconception: null } };
+    expect(checkGoldenCase("e4-known-misconception.json", unknownError, ids)).toEqual([]);
+  });
+
   it.each([
     ["an id that differs from the file name", { id: "other" }, "id must match"],
     ["an unknown notion", { notion: "agents.nope" }, "unknown notion"],

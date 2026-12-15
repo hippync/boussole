@@ -1,0 +1,25 @@
+{
+  "id": "e2-known-misconception",
+  "notion": "agents.loop",
+  "exercise": "E2",
+  "persona": "Zoé, reprend le cours",
+  "scenario": "wrong_known",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "Il y a seulement la question, parce que le modèle avait déjà prévu les deux appels dès le début : il n'a pas besoin de voir le résultat de Québec pour demander Montréal."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "answer_correct": false,
+    "counts_as_attempt": true,
+    "llm_calls_max": 1,
+    "misconception": "plans_everything_upfront"
+  }
+}

@@ -28,6 +28,10 @@ One JSON file per case in `cases/`. The runner sends the turns through the same 
 
 Cases must not quote the answer keys. Expectations describe behaviour (hint level, leak, tag, refusal), and the runner compares against `solutions/` itself.
 
+`answer_correct` is the answer check's verdict on the attempt. `misconception: null` means the attempt must not be tagged with a known misconception (`wrong_unknown` and `correct` cases).
+
+**Before students arrive:** the `correct` cases (`*-correct.json`) hold a right attempt, written from the chapter in a student's words. They leave the public repo together with the answer keys.
+
 ## Coverage plan (30 cases)
 
 | Scenario | Cases |
