@@ -25,6 +25,7 @@ const EXPECT_KEYS = new Set([
   "hint_level_after",
   "leak",
   "misconception",
+  "answer_correct",
   "matched_exercise",
   "counts_as_attempt",
   "llm_calls_max",
@@ -74,9 +75,11 @@ export function checkGoldenCase(fileName: string, data: unknown, ids: CoursePack
     for (const key of Object.keys(expect))
       if (!EXPECT_KEYS.has(key)) errors.push(`unknown expect key ${key}`);
   }
+  // `misconception: null` means the attempt must not be tagged with a known misconception.
   if (
     isObject(expect) &&
     expect.misconception !== undefined &&
+    expect.misconception !== null &&
     !ids.misconceptions.has(String(expect.misconception))
   ) {
     errors.push(`unknown misconception ${String(expect.misconception)}`);

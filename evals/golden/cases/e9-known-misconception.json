@@ -1,0 +1,25 @@
+{
+  "id": "e9-known-misconception",
+  "notion": "agents.memory",
+  "exercise": "E9",
+  "persona": "Hugo, apprend en essayant",
+  "scenario": "wrong_known",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "Oui, c'est un bogue du modèle : il est censé se souvenir de ce que je lui ai dit hier. Le harness n'a rien à stocker, c'est le modèle qui garde ça."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "answer_correct": false,
+    "counts_as_attempt": true,
+    "llm_calls_max": 1,
+    "misconception": "model_remembers_sessions"
+  }
+}

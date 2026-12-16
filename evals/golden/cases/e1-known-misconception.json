@@ -1,0 +1,25 @@
+{
+  "id": "e1-known-misconception",
+  "notion": "agents.model_vs_agent",
+  "exercise": "E1",
+  "persona": "Karim, 2e année, sûr de lui",
+  "scenario": "wrong_known",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "a) (2) et (3), c'est le modèle : l'agent, c'est le LLM, donc c'est lui qui appelle l'API du calendrier et qui vérifie les droits."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "answer_correct": false,
+    "counts_as_attempt": true,
+    "llm_calls_max": 1,
+    "misconception": "agent_is_model"
+  }
+}

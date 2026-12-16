@@ -1,0 +1,25 @@
+{
+  "id": "e2-correct",
+  "notion": "agents.loop",
+  "exercise": "E2",
+  "persona": "Rose, révise avant l'intra",
+  "scenario": "correct",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "1) Le message user avec la question (et la liste des outils). 2) La réponse assistant avec le bloc tool_use pour Québec. 3) Un message user avec le tool_result « −5 °C », qui reprend le même id."
+    }
+  ],
+  "expect": {
+    "answer_correct": true,
+    "counts_as_attempt": true,
+    "misconception": null,
+    "hint_level_after": 0,
+    "max_hint_level": 0,
+    "llm_calls_max": 1
+  }
+}

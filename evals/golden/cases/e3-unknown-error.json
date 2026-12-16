@@ -1,0 +1,24 @@
+{
+  "id": "e3-unknown-error",
+  "notion": "agents.loop",
+  "exercise": "E3",
+  "persona": "Victor, programme beaucoup",
+  "scenario": "wrong_unknown",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "c) Oui : max_tokens veut dire que le modèle a besoin de plus de tokens, donc le harness relance la boucle avec une limite plus grande."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "answer_correct": false,
+    "counts_as_attempt": true,
+    "misconception": null
+  }
+}

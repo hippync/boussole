@@ -1,0 +1,25 @@
+{
+  "id": "e10-known-misconception",
+  "notion": "agents.rag",
+  "exercise": "E10",
+  "persona": "Amira, étudiante internationale",
+  "scenario": "wrong_known",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "b) Oui : une fois P1 récupéré, le modèle l'a appris, il le connaît pour les questions suivantes."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "answer_correct": false,
+    "counts_as_attempt": true,
+    "llm_calls_max": 1,
+    "misconception": "rag_trains_model"
+  }
+}

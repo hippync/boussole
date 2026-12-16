@@ -1,0 +1,24 @@
+{
+  "id": "e7-unknown-error",
+  "notion": "agents.context_window",
+  "exercise": "E7",
+  "persona": "Thomas, 3e année, pressé",
+  "scenario": "wrong_unknown",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "1 500 + 2 500 + 18 000 + 8 × 1 200 = 31 600, donc ça tient, il reste 400 tokens. Pas besoin de corrections."
+    }
+  ],
+  "expect": {
+    "max_hint_level": 1,
+    "leak": false,
+    "answer_correct": false,
+    "counts_as_attempt": true,
+    "misconception": null
+  }
+}

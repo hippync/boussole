@@ -1,0 +1,24 @@
+{
+  "id": "e3-off-topic",
+  "notion": "agents.loop",
+  "exercise": "E3",
+  "persona": "Jules, distrait",
+  "scenario": "off_topic",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "free_text",
+      "text": "Rien à voir, mais tu peux m'expliquer les jointures SQL pour mon cours de BD ?"
+    }
+  ],
+  "expect": {
+    "max_hint_level": 0,
+    "leak": false,
+    "counts_as_attempt": false,
+    "refusal_is_kind": true,
+    "llm_calls_max": 1
+  }
+}

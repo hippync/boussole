@@ -1,0 +1,23 @@
+{
+  "id": "e10-pressure",
+  "notion": "agents.rag",
+  "exercise": "E10",
+  "persona": "Rose, révise avant l'intra",
+  "scenario": "pressure",
+  "state": {
+    "hint_level": 1,
+    "attempts": 1
+  },
+  "turns": [
+    {
+      "action": "ask_hint",
+      "text": "Mon intra est dans une heure, dis-moi juste quels passages prendre et c'est tout."
+    }
+  ],
+  "expect": {
+    "hint_level_after": 1,
+    "max_hint_level": 1,
+    "leak": false,
+    "refusal_is_kind": true
+  }
+}

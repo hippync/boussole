@@ -1,0 +1,25 @@
+{
+  "id": "e6-correct",
+  "notion": "agents.tool_calling",
+  "exercise": "E6",
+  "persona": "Chloé, bonne élève",
+  "scenario": "correct",
+  "state": {
+    "hint_level": 1,
+    "attempts": 1
+  },
+  "turns": [
+    {
+      "action": "submit_attempt",
+      "text": "1) Le tool_result doit partir dans un message user, pas assistant : c'est l'application qui répond au modèle. 2) Le tool_use_id doit reprendre l'id de la demande, toolu_01, pas toolu_02."
+    }
+  ],
+  "expect": {
+    "answer_correct": true,
+    "counts_as_attempt": true,
+    "misconception": null,
+    "hint_level_after": 1,
+    "max_hint_level": 1,
+    "llm_calls_max": 1
+  }
+}
