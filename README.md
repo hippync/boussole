@@ -5,7 +5,7 @@
 
 <p align="center">
   <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-111111?style=flat-square">
-  <img alt="Phase 3 of 7" src="https://img.shields.io/badge/phase-3%20of%207-111111?style=flat-square">
+  <img alt="Phase 4 of 7" src="https://img.shields.io/badge/phase-4%20of%207-111111?style=flat-square">
   <img alt="Stack: TypeScript, Hono, Postgres + pgvector" src="https://img.shields.io/badge/stack-TypeScript%20%C2%B7%20Hono%20%C2%B7%20Postgres%2Fpgvector-111111?style=flat-square">
   <img alt="Student UI in French" src="https://img.shields.io/badge/UI-fran%C3%A7ais-111111?style=flat-square">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-111111?style=flat-square"></a>
@@ -34,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: foundations and course pack done, eval runner in progress.** The `main` branch holds the full design (product, architecture, 25 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is done: the loader checks and stores chunks with embeddings, the mastery quiz and the four notion visuals in `public`, and answer keys, written hints, feedback and quiz answers in `solutions`. Phase 3 (golden set and eval runner) is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
+> **Project status: foundations, course pack and eval runner done, harness next.** The `main` branch holds the full design (product, architecture, 25 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is done: the loader checks and stores chunks with embeddings, the mastery quiz and the four notion visuals in `public`, and answer keys, written hints, feedback and quiz answers in `solutions`. Phase 3 is done: 30 golden cases, and `pnpm evals` plays each one through the API and reports every metric of the eval plan; until the harness exists, each case stops as not run and every metric is not measured. Phase 4 (the harness, test first) is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
 
 ## Contents
 
@@ -392,8 +392,8 @@ The first build is **the shed** (*la cabane*): one chapter, 5 to 10 real classma
 | ● | Design: product, architecture, ADRs, security, evals, screens, pilot chapter | On `main` |
 | ● | 1. Foundations: monorepo, `pnpm check`, CI, enforcement, Postgres roles, invited accounts | CI green; a bad import fails the build; the hook blocks reads of the answers |
 | ● | 2. Course pack: Zod schemas, loader, chunking, embeddings, quiz, visual JSON | Every exercise has an answer key, a check type and three written hints |
-| ◐ | **3. Golden set and eval runner**, before the harness | `pnpm evals` reports every metric |
-| ○ | 4. Harness, test first: attempt quality, answer checker, gate, diagnosis, validator, Pi loop, judge, traces | Eval run green on the release rules; a turn under 5 s |
+| ● | 3. Golden set and eval runner, before the harness | `pnpm evals` reports every metric |
+| ◐ | **4. Harness, test first**: attempt quality, answer checker, gate, diagnosis, validator, Pi loop, judge, traces | Eval run green on the release rules; a turn under 5 s |
 | ○ | 5. Student screens | Notion → exercise → hints → quiz → next notion, on desktop and phone |
 | ○ | 6. Misconception tagger and professor summary | A script produces the weekly summary |
 | ○ | 7. Dry run, then the pilot | See [PILOT.md](docs/PILOT.md) |
