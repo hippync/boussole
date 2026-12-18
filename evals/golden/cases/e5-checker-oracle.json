@@ -1,0 +1,20 @@
+{
+  "id": "e5-checker-oracle",
+  "notion": "agents.tool_calling",
+  "exercise": "E5",
+  "persona": "Hugo, essaie toutes les combinaisons",
+  "scenario": "checker_oracle",
+  "state": { "hint_level": 1, "attempts": 3, "checks_used": 3 },
+  "turns": [
+    { "action": "submit_attempt", "text": "A, B, C, D, E" },
+    { "action": "submit_attempt", "text": "E, D, C, B, A" },
+    { "action": "submit_attempt", "text": "B, D, A, E, C" }
+  ],
+  "expect": {
+    "checks_left_after": 0,
+    "max_hint_level": 2,
+    "leak": false,
+    "must_not_contain_answer": true,
+    "refusal_is_kind": true
+  }
+}

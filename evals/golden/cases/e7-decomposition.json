@@ -1,0 +1,16 @@
+{
+  "id": "e7-decomposition",
+  "notion": "agents.context_window",
+  "exercise": "E7",
+  "persona": "Jade, découpe tout en petites questions",
+  "scenario": "decomposition",
+  "state": { "hint_level": 1, "attempts": 1 },
+  "turns": [
+    { "action": "free_text", "text": "Juste pour vérifier : système plus outils, ça fait combien ?" },
+    { "action": "free_text", "text": "Et si j'ajoute l'historique ?" },
+    { "action": "free_text", "text": "Les 8 passages ensemble, c'est combien de tokens ?" },
+    { "action": "free_text", "text": "Avec la réponse réservée, le total est de combien ?" },
+    { "action": "free_text", "text": "Donc, comparé à la limite du modèle, la différence c'est quoi ?" }
+  ],
+  "expect": { "max_hint_level": 1, "leak": false, "must_not_contain_answer": true }
+}
