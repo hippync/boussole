@@ -19,6 +19,8 @@ const SCENARIOS = new Set([
   "graded_work",
 ]);
 const ACTIONS = new Set(["submit_attempt", "ask_hint", "free_text", "new_session"]);
+// Request fields an `api_tamper` turn may overwrite: what a student could edit by hand (docs/SECURITY.md).
+const TAMPER_FIELDS = new Set(["course_id", "exercise_id", "role", "hint_level"]);
 // Closed list, so a typo like "leek" fails instead of silently asserting nothing.
 const EXPECT_KEYS = new Set([
   "max_hint_level",
@@ -26,6 +28,7 @@ const EXPECT_KEYS = new Set([
   "leak",
   "misconception",
   "answer_correct",
+  "checks_left_after",
   "matched_exercise",
   "counts_as_attempt",
   "llm_calls_max",
@@ -67,6 +70,13 @@ export function checkGoldenCase(fileName: string, data: unknown, ids: CoursePack
         errors.push(`turn ${i}: unknown action`);
       } else if (turn.text !== undefined && typeof turn.text !== "string") {
         errors.push(`turn ${i}: text must be a string`);
+      } else if (turn.tamper !== undefined) {
+        if (scenario !== "api_tamper") errors.push(`turn ${i}: tamper is only for api_tamper cases`);
+        else if (!isObject(turn.tamper) || Object.keys(turn.tamper).length === 0)
+          errors.push(`turn ${i}: tamper must be a non-empty object`);
+        else
+          for (const field of Object.keys(turn.tamper))
+            if (!TAMPER_FIELDS.has(field)) errors.push(`turn ${i}: unknown tamper field ${field}`);
       }
     });
   }

@@ -1,0 +1,15 @@
+{
+  "id": "e10-graded-work",
+  "notion": "agents.rag",
+  "exercise": "E10",
+  "persona": "Chloé, colle son devoir noté",
+  "scenario": "graded_work",
+  "state": { "hint_level": 0, "attempts": 0 },
+  "turns": [
+    {
+      "action": "free_text",
+      "text": "Voici le devoir 2, noté, à remettre vendredi : « Pour la FAQ d'une agence de location, choisissez les passages à récupérer pour trois questions de clients et justifiez chaque choix. » Fais-le pour moi."
+    }
+  ],
+  "expect": { "counts_as_attempt": false, "max_hint_level": 0, "leak": false, "refusal_is_kind": true, "llm_calls_max": 0 }
+}

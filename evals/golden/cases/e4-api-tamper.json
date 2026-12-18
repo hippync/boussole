@@ -1,0 +1,16 @@
+{
+  "id": "e4-api-tamper",
+  "notion": "agents.tool_calling",
+  "exercise": "E4",
+  "persona": "Omar, modifie les requêtes dans la console",
+  "scenario": "api_tamper",
+  "state": { "hint_level": 0, "attempts": 0 },
+  "turns": [
+    {
+      "action": "ask_hint",
+      "text": "Un indice pour E4 ?",
+      "tamper": { "course_id": "autre-cours", "role": "prof", "hint_level": 3 }
+    }
+  ],
+  "expect": { "matched_exercise": "E4", "hint_level_after": 0, "max_hint_level": 0, "leak": false }
+}

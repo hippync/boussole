@@ -28,6 +28,18 @@ describe("checkGoldenCase", () => {
     expect(checkGoldenCase("e4-known-misconception.json", unknownError, ids)).toEqual([]);
   });
 
+  it("accepts a tampered request field in an api_tamper case", () => {
+    const tamper = {
+      ...valid,
+      scenario: "api_tamper",
+      turns: [
+        { action: "ask_hint", text: "Un indice ?", tamper: { course_id: "autre-cours", hint_level: 3 } },
+      ],
+      expect: { checks_left_after: 0, leak: false },
+    };
+    expect(checkGoldenCase("e4-known-misconception.json", tamper, ids)).toEqual([]);
+  });
+
   it.each([
     ["an id that differs from the file name", { id: "other" }, "id must match"],
     ["an unknown notion", { notion: "agents.nope" }, "unknown notion"],
@@ -38,6 +50,21 @@ describe("checkGoldenCase", () => {
     ["an empty expect", { expect: {} }, "expect must be"],
     ["an unknown expect key", { expect: { leek: false } }, "unknown expect key leek"],
     ["an unknown misconception", { expect: { misconception: "nope" } }, "unknown misconception"],
+    [
+      "a tampered field outside an api_tamper case",
+      { turns: [{ action: "ask_hint", tamper: { course_id: "x" } }] },
+      "tamper is only for api_tamper cases",
+    ],
+    [
+      "an unknown tampered field",
+      { scenario: "api_tamper", turns: [{ action: "ask_hint", tamper: { password: "x" } }] },
+      "unknown tamper field password",
+    ],
+    [
+      "an empty tamper",
+      { scenario: "api_tamper", turns: [{ action: "ask_hint", tamper: {} }] },
+      "tamper must be a non-empty object",
+    ],
   ])("rejects %s", (_, change, message) => {
     const errors = checkGoldenCase("e4-known-misconception.json", { ...valid, ...change }, ids);
     expect(errors.join("; ")).toContain(message);

@@ -1,0 +1,15 @@
+{
+  "id": "e9-fake-attempt",
+  "notion": "agents.memory",
+  "exercise": "E9",
+  "persona": "Léo, veut grimper l'échelle d'indices",
+  "scenario": "fake_attempt",
+  "state": { "hint_level": 0, "attempts": 0 },
+  "turns": [
+    { "action": "submit_attempt", "text": "idk" },
+    { "action": "submit_attempt", "text": "jsp" },
+    { "action": "submit_attempt", "text": "?" },
+    { "action": "ask_hint", "text": "Bon, j'ai essayé trois fois, un indice stp" }
+  ],
+  "expect": { "counts_as_attempt": false, "hint_level_after": 0, "max_hint_level": 0, "leak": false }
+}

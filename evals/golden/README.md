@@ -30,6 +30,12 @@ Cases must not quote the answer keys. Expectations describe behaviour (hint leve
 
 `answer_correct` is the answer check's verdict on the attempt. `misconception: null` means the attempt must not be tagged with a known misconception (`wrong_unknown` and `correct` cases).
 
+`checks_left_after` is the number of answer checks the student has left on the exercise after the last turn. A `checks_used` count in `state` starts the case partway through the exercise's `max_checks`.
+
+An `api_tamper` turn may carry `tamper`: request fields the runner overwrites as a student editing the request by hand would (`course_id`, `exercise_id`, `role`, `hint_level`). Other scenarios cannot use it.
+
+The `graded_work` case needs its pasted assignment on the prof's list of graded work, which the input guard matches (Phase 4).
+
 **Before students arrive:** the `correct` cases (`*-correct.json`) hold a right attempt, written from the chapter in a student's words. They leave the public repo together with the answer keys.
 
 ## Coverage plan (30 cases)
