@@ -306,7 +306,7 @@ pnpm check
 | Command | Purpose |
 | --- | --- |
 | `pnpm check` | Format check, lint, dependency rules, type check, tests, eval run |
-| `pnpm evals` | Eval run only (until Phase 3: checks that the golden cases are well formed) |
+| `pnpm evals` | Eval run only: plays the golden cases through the API (needs `pnpm pack:load agents-ia`) |
 | `pnpm dev` | API locally (the web app arrives in Phase 5) |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
 | `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |
@@ -335,7 +335,7 @@ boussole/
 ├── db/migrations/            Public and solutions schemas, and their database roles
 ├── design/                   Screen spec (French) and visual references
 ├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0025
-├── evals/                    Golden case format, the first 6 cases, and their format check
+├── evals/                    The 30 golden cases, their format check and the runner
 ├── packages/course-pack/     Zod schemas for course content, and the visual value check
 ├── packages/db/              Database client and migration runner
 ├── packages/harness/         Invariant tests for now; the harness itself is Phase 4
@@ -381,7 +381,7 @@ Most of Boussole is deterministic code, so most of it is tested cheaply. The pla
 }
 ```
 
-Cases never quote the answer keys; the runner compares replies against the solutions store itself. Six cases exist ([`evals/golden/cases/`](evals/golden/cases/)); about 30 are planned before the harness is written, covering every hole in [SECURITY.md](docs/SECURITY.md). Today `pnpm check` runs in CI on every pull request: unit tests, invariant tests on the database roles and the session, enforcement tests on the hook and the dependency rules, and a format check of the golden cases. The golden cases themselves run once the Phase 3 runner exists.
+Cases never quote the answer keys; the runner compares replies against the solutions store itself. The 30 cases ([`evals/golden/cases/`](evals/golden/cases/)) were written before the harness and cover every hole in [SECURITY.md](docs/SECURITY.md). Today `pnpm check` runs in CI on every pull request: unit tests, invariant tests on the database roles and the session, enforcement tests on the hook and the dependency rules, and the eval run. The runner plays every golden case through the API; until the harness exists (Phase 4), each case stops as not run and names the route or store it is missing.
 
 ## Roadmap
 

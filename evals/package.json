@@ -4,5 +4,8 @@
   "type": "module",
   "scripts": {
     "evals": "tsx src/run.ts"
+  },
+  "dependencies": {
+    "@boussole/db": "workspace:*"
   }
 }
