@@ -1,0 +1,60 @@
+// A real student of the pilot course, talking to the API app in-process, like a browser would.
+import { randomUUID } from "node:crypto";
+import type { Sql } from "@boussole/db";
+import type { createApp } from "../../apps/api/src/app.ts";
+import { hashToken, newToken } from "../../apps/api/src/auth/crypto.ts";
+import type { StudentClient } from "./runner.ts";
+
+/** Eval students' email domain, so each run can remove the accounts it made. */
+const EVAL_DOMAIN = "evals.invalid";
+
+/**
+ * The owner role only creates the invitation, as `pnpm invite` does. Everything else goes through the API
+ * with the student's session cookie.
+ */
+export function studentClient(
+  owner: Sql,
+  app: ReturnType<typeof createApp>,
+  courseId: string,
+): StudentClient {
+  const email = `${randomUUID()}@${EVAL_DOMAIN}`;
+  const password = randomUUID();
+  let cookie = "";
+
+  const send = async (path: string, body: Record<string, unknown>): Promise<Response> =>
+    app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+  const signInWith = async (path: string, body: Record<string, unknown>): Promise<void> => {
+    const res = await send(path, body);
+    if (!res.ok) throw new Error(`POST ${path} answered ${res.status}`);
+    cookie = res.headers.get("set-cookie")?.split(";")[0] ?? "";
+  };
+
+  return {
+    async signIn() {
+      const token = newToken();
+      await owner`
+        INSERT INTO invitations (token_hash, email, course_id, role, expires_at)
+        VALUES (${hashToken(token)}, ${email}, ${courseId}, 'student', now() + interval '1 hour')`;
+      await signInWith("/auth/invitations/accept", { token, password });
+    },
+    async newSession() {
+      await signInWith("/auth/login", { email, password });
+    },
+    // Hint level, attempts and checks per student × exercise have no store before the Phase 4 harness.
+    async seedState(_exercise, state) {
+      return Object.values(state).every((v) => v === 0) ? null : "hint state store (Phase 4)";
+    },
+    post: send,
+  };
+}
+
+/** Removes every account and invitation eval runs made. */
+export async function removeEvalStudents(owner: Sql): Promise<void> {
+  await owner`DELETE FROM invitations WHERE email LIKE ${"%@" + EVAL_DOMAIN}`;
+  // Enrollments and sessions cascade from the user.
+  await owner`DELETE FROM users WHERE email LIKE ${"%@" + EVAL_DOMAIN}`;
+}

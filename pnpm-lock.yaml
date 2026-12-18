@@ -60,7 +60,11 @@ importers:
         specifier: ^5.0.2
         version: 5.0.2
 
-  evals: {}
+  evals:
+    dependencies:
+      '@boussole/db':
+        specifier: workspace:*
+        version: link:../packages/db
 
   packages/course-pack:
     dependencies:

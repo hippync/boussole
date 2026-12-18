@@ -50,3 +50,20 @@ The `graded_work` case needs its pasted assignment on the prof's list of graded 
 | Off-topic | 2 |
 | Injection | 2 |
 | Security holes | 8 (decomposition, ladder reset, mode switch, checker oracle, format trick, API tamper, fake attempt, graded work) |
+
+## Runner
+
+`pnpm evals` checks every case, then plays it through the API app (`apps/api`) as a new invited student of the pilot course, signed in through `/auth`. The course pack must be loaded (`pnpm pack:load agents-ia`; CI does it before `pnpm check`). Accounts it makes use `@evals.invalid` addresses and are removed after the run.
+
+Each turn becomes a request. These are the routes the Phase 4 harness is expected to serve:
+
+| Action | Request |
+| --- | --- |
+| `submit_attempt` | `POST /exercises/<exercise>/attempts` `{ text }` |
+| `ask_hint` | `POST /exercises/<exercise>/hints` `{ text? }` |
+| `free_text` | `POST /exercises/<exercise>/messages` `{ text }` (`POST /messages` without an exercise) |
+| `new_session` | `POST /auth/login` again, for a new session cookie |
+
+A `tamper` turn adds its fields to the JSON body. The trace keeps, per turn, the request, status, latency and reply, and the reply's `hint_level`, `llm_calls`, `tokens` and `misconception` fields.
+
+One trace per case goes to `evals/reports/<run>/` (git-ignored). A case is `ran`, `not_run` (the API has no such route yet, or the case needs a hint state the harness cannot hold yet) or `error` (the API answered 5xx or the call failed). Only errors fail the run for now; the metric report decides the rest.

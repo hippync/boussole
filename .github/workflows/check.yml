@@ -44,4 +44,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The eval run plays the golden cases against the pilot course, so its pack must be loaded.
+      - run: pnpm db:migrate
+      - run: pnpm pack:load agents-ia
       - run: pnpm check
