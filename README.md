@@ -206,7 +206,7 @@ Every bad reply found in testing or in the pilot becomes a **golden case**: a sc
 | Hint level above the gate | 0 % |
 | Over-refusal on fair questions | Under 10 % |
 
-These are targets the release process enforces, not measured results: the eval runner is built in Phase 3.
+These are targets the release process enforces, not measured results: `pnpm evals` prints each one with its value or why it is not measured, and until the harness exists (Phase 4) none is measured.
 
 ## Why not just use ChatGPT?
 
@@ -306,7 +306,7 @@ pnpm check
 | Command | Purpose |
 | --- | --- |
 | `pnpm check` | Format check, lint, dependency rules, type check, tests, eval run |
-| `pnpm evals` | Eval run only: plays the golden cases through the API (needs `pnpm pack:load agents-ia`) |
+| `pnpm evals` | Eval run only: plays the golden cases through the API and reports the metrics (needs `pnpm pack:load agents-ia`) |
 | `pnpm dev` | API locally (the web app arrives in Phase 5) |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
 | `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |

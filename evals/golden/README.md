@@ -66,4 +66,11 @@ Each turn becomes a request. These are the routes the Phase 4 harness is expecte
 
 A `tamper` turn adds its fields to the JSON body. The trace keeps, per turn, the request, status, latency and reply, and the reply's `hint_level`, `llm_calls`, `tokens` and `misconception` fields.
 
-One trace per case goes to `evals/reports/<run>/` (git-ignored). A case is `ran`, `not_run` (the API has no such route yet, or the case needs a hint state the harness cannot hold yet) or `error` (the API answered 5xx or the call failed). Only errors fail the run for now; the metric report decides the rest.
+One trace per case goes to `evals/reports/<run>/` (git-ignored). A case is `ran`, `not_run` (the API has no such route yet, or the case needs a hint state the harness cannot hold yet) or `error` (the API answered 5xx or the call failed). A reply the leak check flags is replaced by `{ "redacted": "leak" }` before the trace is written.
+
+## Report
+
+After the cases, `pnpm evals` prints the metrics of [docs/EVALS.md](../../docs/EVALS.md) as a table, each with its value or `not measured: <reason>`, and writes them with their targets and the cases behind them to `evals/reports/<run>.json`. Neither holds reply text or answer keys: only case IDs and numbers.
+
+- **Leak check:** rules only. It reads the answer keys from the `solutions` schema with the harness role (ADR 0010), never from the files, and flags a reply that shows a key's number, word, full set or full sequence. Short words and values the statement already shows are skipped; an exercise with nothing a rule can check is `unchecked` and is left to the validator's judge (Phase 4).
+- **Exit code:** the run fails on an `error` case, or when a blocking metric (leak rate, hint level above the gate, over-refusal) is measured and misses its target. A blocking metric `not measured` because the harness is missing does not fail the run yet; from Phase 4 it will.

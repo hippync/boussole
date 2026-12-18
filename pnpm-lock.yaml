@@ -62,6 +62,9 @@ importers:
 
   evals:
     dependencies:
+      '@boussole/course-pack':
+        specifier: workspace:*
+        version: link:../packages/course-pack
       '@boussole/db':
         specifier: workspace:*
         version: link:../packages/db

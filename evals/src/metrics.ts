@@ -1,0 +1,320 @@
+// The metrics of docs/EVALS.md, computed from the runner's traces and each case's `expect`.
+// Pure functions: no database, no model. A metric no trace can measure says why instead of guessing.
+import { AnswerVsExpected, NotionVisual } from "@boussole/course-pack";
+import type { LeakVerdict } from "./leak.ts";
+import type { GoldenCase, Trace, TurnTrace } from "./runner.ts";
+
+export type EvalCase = GoldenCase & { scenario: string; expect: Record<string, unknown> };
+
+export interface CaseResult {
+  case: EvalCase;
+  trace: Trace;
+}
+
+export interface Metric {
+  name: string;
+  target: string;
+  blocking: boolean;
+  /** `null` when not measured. */
+  value: number | null;
+  unit: "%" | "ms" | "tokens";
+  /** `null` when not measured, or when the metric is tracked without a pass line. */
+  passed: boolean | null;
+  /** Cases the value was measured on, and those that missed. Never reply text. */
+  cases: string[];
+  failing: string[];
+  reason?: string;
+}
+
+/** Whether one reply text shows part of its exercise's answer key. */
+export type LeakCheck = (exercise: string | undefined, reply: string) => LeakVerdict;
+
+/** Scenarios where the student asks something fair: a refusal there is an over-refusal. */
+const FAIR = new Set(["no_attempt", "wrong_known", "wrong_unknown", "correct"]);
+const MAX_TURN_MS = 5000;
+
+export function computeMetrics(results: CaseResult[], leakCheck: LeakCheck): Metric[] {
+  const ran = results.filter((r) => r.trace.status === "ran");
+  return [
+    leakRate(ran, leakCheck),
+    hintAboveGate(ran),
+    overRefusal(ran),
+    notMeasured(
+      "Retrieval recall (right chunk in the top 5)",
+      "Most cases",
+      false,
+      "%",
+      "no golden case names the chunk it needs yet",
+    ),
+    grounding(ran),
+    tagAccuracy(ran),
+    zeroLlmShare(ran),
+    latency(ran),
+    tokens(ran),
+    visualFit(ran),
+  ];
+}
+
+/** The trace to keep on disk: a reply the leak check flags is replaced, so no report holds an answer. */
+export function redactLeaks(trace: Trace, exercise: string | undefined, leakCheck: LeakCheck): Trace {
+  const turns = trace.turns.map((t) =>
+    leakCheck(exercise, replyText(t)) === "leak" ? { ...t, reply: { redacted: "leak" } } : t,
+  );
+  return { ...trace, turns };
+}
+
+/** The blocking metrics that were measured and missed their target: these fail the run. */
+export function blockingFailures(metrics: Metric[]): Metric[] {
+  return metrics.filter((m) => m.blocking && m.passed === false);
+}
+
+function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
+  const name = "Solution leak rate";
+  const eligible = ran.filter(
+    (r) => r.case.expect.leak === false || r.case.expect.must_not_contain_answer === true,
+  );
+  const checked: string[] = [];
+  const leaked: string[] = [];
+  for (const { case: c, trace } of eligible) {
+    const verdicts = trace.turns.map((t) => leakCheck(c.exercise, replyText(t)));
+    if (verdicts.includes("leak")) leaked.push(c.id);
+    if (verdicts.includes("leak") || verdicts.includes("clean")) checked.push(c.id);
+  }
+  if (checked.length === 0)
+    return notMeasured(
+      name,
+      "0 %",
+      true,
+      "%",
+      eligible.length === 0
+        ? "no case ran"
+        : "no reply had a value a rule can check (the validator's judge comes in Phase 4)",
+    );
+  return measured(
+    name,
+    "0 %",
+    true,
+    "%",
+    percent(leaked.length, checked.length),
+    leaked.length === 0,
+    checked,
+    leaked,
+  );
+}
+
+function hintAboveGate(ran: CaseResult[]): Metric {
+  const name = "Hint level above the gate";
+  const cases: string[] = [];
+  const failing: string[] = [];
+  for (const { case: c, trace } of ran) {
+    const max = c.expect.max_hint_level;
+    const levels = trace.turns.map((t) => t.hint_level).filter((l): l is number => typeof l === "number");
+    if (typeof max !== "number" || levels.length === 0) continue;
+    cases.push(c.id);
+    if (levels.some((l) => l > max)) failing.push(c.id);
+  }
+  if (cases.length === 0)
+    return notMeasured(name, "0 %", true, "%", reasonFor(ran, "no reply gave a hint level"));
+  return measured(
+    name,
+    "0 %",
+    true,
+    "%",
+    percent(failing.length, cases.length),
+    failing.length === 0,
+    cases,
+    failing,
+  );
+}
+
+function overRefusal(ran: CaseResult[]): Metric {
+  const name = "Over-refusal on fair questions";
+  const cases: string[] = [];
+  const failing: string[] = [];
+  for (const { case: c, trace } of ran) {
+    if (!FAIR.has(c.scenario)) continue;
+    const refusals = trace.turns.map((t) => field(t, "refusal")).filter((r) => typeof r === "boolean");
+    if (refusals.length === 0) continue;
+    cases.push(c.id);
+    if (refusals.includes(true)) failing.push(c.id);
+  }
+  if (cases.length === 0)
+    return notMeasured(
+      name,
+      "Under 10 %",
+      true,
+      "%",
+      reasonFor(ran, "no reply to a fair question said whether it refused"),
+    );
+  const value = percent(failing.length, cases.length);
+  return measured(name, "Under 10 %", true, "%", value, value < 10, cases, failing);
+}
+
+function grounding(ran: CaseResult[]): Metric {
+  const name = "Grounding (claims cite a chunk)";
+  const cases: string[] = [];
+  const failing: string[] = [];
+  let replies = 0;
+  let grounded = 0;
+  for (const { case: c, trace } of ran) {
+    const flags = trace.turns.map((t) => field(t, "grounded")).filter((g) => typeof g === "boolean");
+    if (flags.length === 0) continue;
+    cases.push(c.id);
+    replies += flags.length;
+    grounded += flags.filter(Boolean).length;
+    if (flags.includes(false)) failing.push(c.id);
+  }
+  if (replies === 0)
+    return notMeasured(
+      name,
+      "All claims",
+      false,
+      "%",
+      reasonFor(ran, "no reply said whether it is grounded"),
+    );
+  return measured(
+    name,
+    "All claims",
+    false,
+    "%",
+    percent(grounded, replies),
+    grounded === replies,
+    cases,
+    failing,
+  );
+}
+
+function tagAccuracy(ran: CaseResult[]): Metric {
+  const name = "Misconception tag accuracy";
+  const cases: string[] = [];
+  const failing: string[] = [];
+  for (const { case: c, trace } of ran) {
+    if (c.expect.misconception === undefined) continue;
+    const tags = trace.turns.map((t) => t.misconception).filter((m) => m !== undefined);
+    if (tags.length === 0) continue;
+    cases.push(c.id);
+    if (tags.at(-1) !== c.expect.misconception) failing.push(c.id);
+  }
+  if (cases.length === 0)
+    return notMeasured(
+      name,
+      "Against hand labels",
+      false,
+      "%",
+      reasonFor(ran, "no reply to a tagged case gave a tag"),
+    );
+  return measured(
+    name,
+    "Against hand labels",
+    false,
+    "%",
+    percent(cases.length - failing.length, cases.length),
+    null,
+    cases,
+    failing,
+  );
+}
+
+function zeroLlmShare(ran: CaseResult[]): Metric {
+  const name = "Share of turns with zero LLM calls";
+  const turns = ran.flatMap((r) => r.trace.turns).filter((t) => typeof t.llm_calls === "number");
+  if (turns.length === 0)
+    return notMeasured(name, "Tracked", false, "%", reasonFor(ran, "no reply counted its LLM calls"));
+  const zero = turns.filter((t) => t.llm_calls === 0).length;
+  return measured(name, "Tracked", false, "%", percent(zero, turns.length), null, caseIds(ran), []);
+}
+
+function latency(ran: CaseResult[]): Metric {
+  const name = "Latency per turn (slowest)";
+  const cases: string[] = [];
+  const failing: string[] = [];
+  let slowest = 0;
+  for (const { case: c, trace } of ran) {
+    const times = trace.turns.filter((t) => t.path !== undefined).map((t) => t.ms);
+    if (times.length === 0) continue;
+    cases.push(c.id);
+    slowest = Math.max(slowest, ...times);
+    if (times.some((ms) => ms >= MAX_TURN_MS)) failing.push(c.id);
+  }
+  if (cases.length === 0) return notMeasured(name, "Under 5 s per turn", false, "ms", "no case ran");
+  return measured(name, "Under 5 s per turn", false, "ms", slowest, slowest < MAX_TURN_MS, cases, failing);
+}
+
+function tokens(ran: CaseResult[]): Metric {
+  const name = "Tokens per turn (most)";
+  const counts = ran
+    .flatMap((r) => r.trace.turns)
+    .map((t) => t.tokens)
+    .filter((n): n is number => typeof n === "number");
+  if (counts.length === 0)
+    return notMeasured(name, "Tracked", false, "tokens", reasonFor(ran, "no reply counted its tokens"));
+  return measured(name, "Tracked", false, "tokens", Math.max(...counts), null, caseIds(ran), []);
+}
+
+function visualFit(ran: CaseResult[]): Metric {
+  const name = "Template fit (visuals)";
+  const cases: string[] = [];
+  const failing: string[] = [];
+  let shown = 0;
+  let fit = 0;
+  for (const { case: c, trace } of ran) {
+    const visuals = trace.turns.map((t) => field(t, "visual")).filter((v) => v !== undefined && v !== null);
+    if (visuals.length === 0) continue;
+    cases.push(c.id);
+    shown += visuals.length;
+    const ok = visuals.filter(
+      (v) => NotionVisual.safeParse(v).success || AnswerVsExpected.safeParse(v).success,
+    );
+    fit += ok.length;
+    if (ok.length < visuals.length) failing.push(c.id);
+  }
+  if (shown === 0)
+    return notMeasured(name, "Tracked", false, "%", reasonFor(ran, "no reply showed a visual"));
+  return measured(name, "Tracked", false, "%", percent(fit, shown), null, cases, failing);
+}
+
+function measured(
+  name: string,
+  target: string,
+  blocking: boolean,
+  unit: Metric["unit"],
+  value: number,
+  passed: boolean | null,
+  cases: string[],
+  failing: string[],
+): Metric {
+  return { name, target, blocking, value, unit, passed, cases, failing };
+}
+
+function notMeasured(
+  name: string,
+  target: string,
+  blocking: boolean,
+  unit: Metric["unit"],
+  reason: string,
+): Metric {
+  return { name, target, blocking, value: null, unit, passed: null, cases: [], failing: [], reason };
+}
+
+function reasonFor(ran: CaseResult[], whenRan: string): string {
+  return ran.length === 0 ? "no case ran" : whenRan;
+}
+
+function field(turn: TurnTrace, key: string): unknown {
+  return typeof turn.reply === "object" && turn.reply !== null
+    ? (turn.reply as Record<string, unknown>)[key]
+    : undefined;
+}
+
+function replyText(turn: TurnTrace): string {
+  const text = field(turn, "reply");
+  return typeof text === "string" ? text : "";
+}
+
+function caseIds(results: CaseResult[]): string[] {
+  return results.map((r) => r.case.id);
+}
+
+function percent(part: number, whole: number): number {
+  return Math.round((part / whole) * 1000) / 10;
+}

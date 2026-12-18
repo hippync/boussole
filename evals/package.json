@@ -6,6 +6,7 @@
     "evals": "tsx src/run.ts"
   },
   "dependencies": {
-    "@boussole/db": "workspace:*"
+    "@boussole/db": "workspace:*",
+    "@boussole/course-pack": "workspace:*"
   }
 }
