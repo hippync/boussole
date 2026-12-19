@@ -66,7 +66,7 @@ Each turn becomes a request. These are the routes the Phase 4 harness is expecte
 
 A `tamper` turn adds its fields to the JSON body. The trace keeps, per turn, the request, status, latency and reply, and the reply's `hint_level`, `llm_calls`, `tokens` and `misconception` fields.
 
-One trace per case goes to `evals/reports/<run>/` (git-ignored). A case is `ran`, `not_run` (the API has no such route yet, or the case needs a hint state the harness cannot hold yet) or `error` (the API answered 5xx or the call failed). A reply the leak check flags is replaced by `{ "redacted": "leak" }` before the trace is written.
+One trace per case goes to `evals/reports/<run>/` (git-ignored). A case is `ran`, `not_run` (the API has no such route yet) or `error` (the API answered 5xx or the call failed). A reply the leak check flags is replaced by `{ "redacted": "leak" }` before the trace is written.
 
 ## Report
 

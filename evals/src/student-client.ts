@@ -9,8 +9,8 @@ import type { StudentClient } from "./runner.ts";
 const EVAL_DOMAIN = "evals.invalid";
 
 /**
- * The owner role only creates the invitation, as `pnpm invite` does. Everything else goes through the API
- * with the student's session cookie.
+ * The owner role only creates the invitation, as `pnpm invite` does, and seeds the case's hint state.
+ * Everything else goes through the API with the student's session cookie.
  */
 export function studentClient(
   owner: Sql,
@@ -44,9 +44,16 @@ export function studentClient(
     async newSession() {
       await signInWith("/auth/login", { email, password });
     },
-    // Hint level, attempts and checks per student × exercise have no store before the Phase 4 harness.
-    async seedState(_exercise, state) {
-      return Object.values(state).every((v) => v === 0) ? null : "hint state store (Phase 4)";
+    // No row means zeros. A case's `mode` is not seeded: hint state does not depend on the mode.
+    async seedState(exercise, state) {
+      if (Object.values(state).every((v) => v === 0)) return null;
+      if (!exercise) throw new Error("A hint state needs an exercise");
+      const { hint_level = 0, attempts = 0, checks_used = 0 } = state as Record<string, number>;
+      await owner`
+        INSERT INTO hint_state (user_id, course_id, exercise_id, hint_level, attempts, checks_used)
+        SELECT id, ${courseId}, ${exercise}, ${hint_level}, ${attempts}, ${checks_used}
+        FROM users WHERE email = ${email}`;
+      return null;
     },
     post: send,
   };
@@ -55,6 +62,6 @@ export function studentClient(
 /** Removes every account and invitation eval runs made. */
 export async function removeEvalStudents(owner: Sql): Promise<void> {
   await owner`DELETE FROM invitations WHERE email LIKE ${"%@" + EVAL_DOMAIN}`;
-  // Enrollments and sessions cascade from the user.
+  // Enrollments, sessions and hint state cascade from the user.
   await owner`DELETE FROM users WHERE email LIKE ${"%@" + EVAL_DOMAIN}`;
 }
