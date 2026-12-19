@@ -57,3 +57,28 @@ pnpm check
 ```
 
 `pnpm check` applies the migrations before the tests, so the database only has to be running. `pnpm db:migrate` applies them by hand; `pnpm pack:load agents-ia` loads the pilot course (fake embeddings unless `--embedder titan`); `pnpm invite --email <email> --course <course_id>` prints a one-time invitation token.
+
+## Orca worktrees
+
+Each Orca worker works in its own git worktree with an isolated Postgres database. The `orca.yaml` at the repo root automates the lifecycle via `scripts/worktree-db.ts`.
+
+**Start a new worktree manually:**
+
+```bash
+# From the primary checkout — run once to start the shared Postgres server
+pnpm db:up
+
+# In each new worktree
+pnpm install --frozen-lockfile
+pnpm exec tsx scripts/worktree-db.ts setup   # creates boussole_wt_<name> and runs migrations
+
+pnpm check   # all tests use the worktree's own database
+```
+
+**Tear down when done:**
+
+```bash
+pnpm exec tsx scripts/worktree-db.ts archive  # drops the worktree's database
+```
+
+Both commands refuse to run in the primary checkout and the archive command refuses to drop any database without the `boussole_wt_` prefix. See `docs/agents/orca.md` for the full multi-agent workflow rules.
