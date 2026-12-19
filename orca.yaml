@@ -1,0 +1,5 @@
+setupAgentStartupPolicy: wait-for-setup
+
+setup: pnpm install --frozen-lockfile && pnpm exec tsx scripts/worktree-db.ts setup
+
+archive: pnpm exec tsx scripts/worktree-db.ts archive

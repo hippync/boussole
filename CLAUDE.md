@@ -94,6 +94,10 @@ These override "simplicity first". If a task seems to require breaking one, stop
 
 ## 5. Agent skills
 
+### Orca worktrees
+
+Multi-agent workflow, isolated databases per worktree, setup/archive lifecycle. See `docs/agents/orca.md`.
+
 ### Issue tracker
 
 GitHub Issues on `hippync/boussole`, one milestone per roadmap phase. See `docs/agents/issue-tracker.md`.
