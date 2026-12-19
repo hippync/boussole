@@ -1,7 +1,7 @@
 import { connect, env } from "@boussole/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../apps/api/src/app.ts";
-import { createCourse, dropCourse } from "../../test/fixtures.ts";
+import { createCourse, createExercise, dropCourse } from "../../test/fixtures.ts";
 import { type GoldenCase, runCase } from "../src/runner.ts";
 import { removeEvalStudents, studentClient } from "../src/student-client.ts";
 
@@ -12,6 +12,7 @@ let course: string;
 
 beforeAll(async () => {
   course = await createCourse(owner);
+  await createExercise(owner, course, "E4");
 });
 afterAll(async () => {
   await removeEvalStudents(owner);
@@ -39,12 +40,18 @@ describe("studentClient against the API", () => {
     expect(await evalStudents()).toEqual([{ role: "student", sessions: 2 }]);
   });
 
-  it("does not run a case that needs a hint state, before the harness has a store for it", async () => {
+  it("puts the case's hint state in place, and keeps it through a new session", async () => {
     const trace = await runCase(
-      { ...fresh, state: { hint_level: 2, attempts: 2 } },
+      { ...fresh, state: { hint_level: 2, attempts: 3, checks_used: 1, mode: "learn" } },
       studentClient(owner, app, course),
     );
-    expect(trace).toMatchObject({ status: "not_run", reason: "harness missing: hint state store (Phase 4)" });
+    expect(trace).toMatchObject({ status: "not_run", reason: "harness missing: POST /exercises/E4/hints" });
+    const rows = await owner`
+      SELECT exercise_id, hint_level, attempts, checks_used, last_hint_at
+      FROM hint_state WHERE course_id = ${course}`;
+    expect([...rows]).toEqual([
+      { exercise_id: "E4", hint_level: 2, attempts: 3, checks_used: 1, last_hint_at: null },
+    ]);
   });
 
   it("removes the accounts it made", async () => {
