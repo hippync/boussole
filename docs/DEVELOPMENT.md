@@ -60,7 +60,7 @@ pnpm check
 
 ## Orca worktrees
 
-Each Orca worker works in its own git worktree with an isolated Postgres database. The `orca.yaml` at the repo root automates the lifecycle via `scripts/worktree-db.ts`.
+Each Orca worker works in its own git worktree with an isolated Postgres database. The `orca.yaml` at the repo root automates the lifecycle via `scripts/worktree-db.ts`, but only if the project is set in Orca to use the repo's `orca.yaml` (see `docs/agents/orca.md`). Before the first `pnpm check`, check that `.env` names a `boussole_wt_` database.
 
 **Start a new worktree manually:**
 
