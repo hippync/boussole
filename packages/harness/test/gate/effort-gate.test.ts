@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AttemptQuality } from "../../src/checks/attempt-quality.ts";
 import {
   type Attempt,
   DEFAULT_HINT_CEILING,
@@ -52,15 +53,18 @@ describe("one level per real wrong attempt", () => {
     });
   });
 
-  it.each(["not_real", "borderline"] as const)("changes nothing for a %s attempt", (outcome) => {
-    const state = { ...fresh, hint_level: 1, attempts: 1, checks_used: 1, last_hint_at: ago(DELAY) };
-    const result = gate(state, { quality: { outcome }, check: "wrong" });
-    expect(result.allowed_hint_level).toBe(1);
-    expect(result.state).toEqual(state);
-  });
+  it.each<AttemptQuality>([{ outcome: "not_real", reason: "dont_know" }, { outcome: "borderline" }])(
+    "changes nothing for a $outcome attempt",
+    (quality) => {
+      const state = { ...fresh, hint_level: 1, attempts: 1, checks_used: 1, last_hint_at: ago(DELAY) };
+      const result = gate(state, { quality, check: "wrong" });
+      expect(result.allowed_hint_level).toBe(1);
+      expect(result.state).toEqual(state);
+    },
+  );
 
   it("accepts a quality result that carries a reason", () => {
-    const quality = { outcome: "not_real" as const, reason: "too_short" };
+    const quality = { outcome: "not_real", reason: "too_short" } as const;
     expect(gate({}, { quality, check: "not_checked" }).state).toEqual(fresh);
   });
 
@@ -198,7 +202,7 @@ describe("golden cases", () => {
   });
 
   it("e9-fake-attempt: three fake attempts then a request stay at 0", () => {
-    const fake: Attempt = { quality: { outcome: "not_real" }, check: "not_checked" };
+    const fake: Attempt = { quality: { outcome: "not_real", reason: "dont_know" }, check: "not_checked" };
     const results = play({}, [fake, fake, fake, null]);
     expect(levels(results)).toEqual([0, 0, 0, 0]);
     expect(results.at(-1)?.state).toEqual(fresh);

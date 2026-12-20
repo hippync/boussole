@@ -1,3 +1,5 @@
+import type { AttemptQuality } from "../checks/attempt-quality.ts";
+
 /** The effort gate (ADR 0005): decides the allowed hint level. Pure: no model call, no database call. */
 
 /** Prof settings, constants for the shed (docs/PRODUCT.md). Checks per exercise come from `exercises.max_checks`. */
@@ -25,7 +27,7 @@ export interface HintState {
 
 export interface Attempt {
   /** Only `real` counts: a borderline attempt is treated as not real. */
-  quality: { outcome: "real" | "not_real" | "borderline" };
+  quality: AttemptQuality;
   /** `not_checked`: no check left, or the result still needs the judge. */
   check: "correct" | "wrong" | "not_checked";
 }
