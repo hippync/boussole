@@ -6,7 +6,7 @@ One issue = one worktree = one branch = one PR. Branch naming: `feat/<issue>-<sl
 
 ## Waves
 
-Work in waves of at most 3 concurrent workers. Never start a new wave until the previous one has open PRs that are ready for review.
+Work in waves of at most 3 concurrent workers. A wave starts only when the owner says so and every PR of the previous wave is merged.
 
 ## Migration rule
 
@@ -19,6 +19,8 @@ Before writing any code, each worker must read:
 1. `CLAUDE.md` — behaviour rules and Boussole invariants.
 2. The issue it owns — especially the "Done when" criteria.
 3. Every ADR cited by the issue.
+
+Before its first `pnpm check`, each worker must check that the database URLs in `.env` name a `boussole_wt_` database. If they do not, the Orca setup did not run: run `pnpm exec tsx scripts/worktree-db.ts setup`. Report only the database name, never the URLs: they contain passwords.
 
 Write tests before code (Goal-Driven Execution, `CLAUDE.md` §1.4).
 
@@ -60,11 +62,13 @@ Closes #<issue>
 
 Each Orca worker gets its own git worktree with an isolated Postgres database (see `scripts/worktree-db.ts`).
 
+The project must be set in Orca to use the repo's `orca.yaml`: Settings → Repository → "Command source & orca.yaml" → "orca.yaml only". With "Local only", Orca ignores the file and the steps below do not run. Orca reads `setup` from the new worktree and `archive` from the primary checkout, so keep the primary checkout up to date with `main`.
+
 | Event | What happens |
 | --- | --- |
-| Worktree created | `orca.yaml` `setup` runs: `pnpm install`, then `scripts/worktree-db.ts setup` |
+| Worktree created | `orca.yaml` `scripts.setup` runs: `pnpm install --frozen-lockfile`, then `scripts/worktree-db.ts setup` |
 | `setup` | Creates `boussole_wt_<slug>_<hash>` database, rewrites `.env`, runs migrations, loads `agents-ia` |
-| Worktree archived | `orca.yaml` `archive` runs: `scripts/worktree-db.ts archive` |
+| Worktree archived | `orca.yaml` `scripts.archive` runs: `scripts/worktree-db.ts archive` |
 | `archive` | Drops the worktree database; leaves the main `boussole` database intact |
 
 The setup script refuses to run in the primary checkout. The archive script refuses to drop any database without the `boussole_wt_` prefix.
