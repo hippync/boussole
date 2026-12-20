@@ -100,8 +100,11 @@ describe("diagnose", () => {
 describe("golden cases on the pilot pack (pnpm pack:load agents-ia)", () => {
   const COURSE = "agents-ia-pilote";
   const CASES = new URL("../../../evals/golden/cases/", import.meta.url);
-  // The pack has no pattern for these attempts yet (#42). Once one is added the test turns red: remove the ID.
-  const PATTERN_MISSING = ["e4-known-misconception", "e8-known-misconception"];
+  // Known gaps the owner settles before #42 closes. A settled case turns its test red: remove its ID.
+  const UNSETTLED = [
+    "e4-known-misconception", // model_executes_tool (#42)
+    "e8-known-misconception", // reads_context_uniformly (#42)
+  ];
 
   interface GoldenCase {
     id: string;
@@ -131,7 +134,7 @@ describe("golden cases on the pilot pack (pnpm pack:load agents-ia)", () => {
 
   for (const c of cases) {
     const expected = c.expect.misconception ?? "unknown";
-    const test = PATTERN_MISSING.includes(c.id) ? it.fails : it;
+    const test = UNSETTLED.includes(c.id) ? it.fails : it;
     test(`${c.id}: ${expected}`, () => {
       expect(found.get(c.id)).toBe(expected);
     });
