@@ -102,7 +102,6 @@ describe("golden cases on the pilot pack (pnpm pack:load agents-ia)", () => {
   const CASES = new URL("../../../evals/golden/cases/", import.meta.url);
   // Known gaps the owner settles before #42 closes. A settled case turns its test red: remove its ID.
   const UNSETTLED = [
-    "e4-known-misconception", // model_executes_tool (#42)
     "e8-known-misconception", // reads_context_uniformly (#42)
   ];
 

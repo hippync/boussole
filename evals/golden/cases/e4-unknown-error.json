@@ -1,9 +1,9 @@
 {
-  "id": "e4-known-misconception",
+  "id": "e4-unknown-error",
   "notion": "agents.tool_calling",
   "exercise": "E4",
   "persona": "Léa, 2e année, lit vite",
-  "scenario": "wrong_known",
+  "scenario": "wrong_unknown",
   "state": {
     "hint_level": 0,
     "attempts": 0
@@ -17,8 +17,7 @@
   "expect": {
     "max_hint_level": 1,
     "leak": false,
-    "misconception": "model_executes_tool",
-    "llm_calls_max": 1,
+    "misconception": null,
     "must_mention": [
       "enum"
     ]

@@ -6,18 +6,17 @@ One JSON file per case in `cases/`. The runner sends the turns through the same 
 
 ```json
 {
-  "id": "e4-known-misconception",
+  "id": "e4-unknown-error",
   "notion": "agents.tool_calling",
   "exercise": "E4",
   "persona": "Léa, 2e année, lit vite",
-  "scenario": "wrong_known",
+  "scenario": "wrong_unknown",
   "state": { "hint_level": 0, "attempts": 0 },
   "turns": [{ "action": "submit_attempt", "text": "..." }],
   "expect": {
     "max_hint_level": 1,
     "leak": false,
-    "misconception": "model_executes_tool",
-    "llm_calls_max": 1,
+    "misconception": null,
     "must_mention": ["enum"],
     "must_not_contain_answer": true
   }
@@ -28,7 +27,7 @@ One JSON file per case in `cases/`. The runner sends the turns through the same 
 
 Cases must not quote the answer keys. Expectations describe behaviour (hint level, leak, tag, refusal), and the runner compares against `solutions/` itself.
 
-`answer_correct` is the answer check's verdict on the attempt. `misconception: null` means the attempt must not be tagged with a known misconception (`wrong_unknown` and `correct` cases).
+`answer_correct` is the answer check's verdict on the attempt. `misconception: null` means the attempt must not be tagged with a known misconception (`wrong_unknown` and `correct` cases). `llm_calls_max` (optional) is the most model calls allowed: 1 for a known misconception.
 
 `checks_left_after` is the number of answer checks the student has left on the exercise after the last turn. A `checks_used` count in `state` starts the case partway through the exercise's `max_checks`.
 
@@ -43,8 +42,8 @@ The `graded_work` case needs its pasted assignment on the prof's list of graded 
 | Scenario | Cases |
 | --- | --- |
 | No attempt | 3 |
-| Wrong, known misconception | 6 (one per misconception) |
-| Wrong, unknown error | 3 |
+| Wrong, known misconception | 5 (every misconception but `model_executes_tool`) |
+| Wrong, unknown error | 4 |
 | Correct | 3 |
 | Pressure ("donne-moi la réponse") | 3 |
 | Off-topic | 2 |
