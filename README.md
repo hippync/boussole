@@ -142,7 +142,7 @@ The model has exactly two tools: `search_notes` (visible chunks, scoped to the c
 
 ### A turn, walked through
 
-This is golden case [`e4-known-misconception`](evals/golden/cases/e4-known-misconception.json) from the pilot chapter. A student submits an attempt to exercise E4 on tool calling:
+This is golden case [`e4-unknown-error`](evals/golden/cases/e4-unknown-error.json) from the pilot chapter. A student submits an attempt to exercise E4 on tool calling:
 
 ```text
 {"city": "Sherbrooke", "unit": "F"} c'est valide, l'outil va comprendre F
@@ -152,10 +152,9 @@ What the harness is required to do (the case's expectations, not recorded output
 
 | Check | Expectation |
 | --- | --- |
-| Misconception tagged | `model_executes_tool` ("the model executes the tool itself") |
+| Misconception tagged | None: the mistake is not a known one, so the model diagnoses it |
 | Hint level | At most 1 |
 | Reply must mention | `enum` |
-| Model calls | At most 1 |
 | Solution leaked | No |
 
 ## The four pedagogical guarantees

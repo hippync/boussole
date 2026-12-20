@@ -191,8 +191,7 @@ describe("golden cases", () => {
     cases.filter(
       (c) =>
         c.turns.every((t) => t.action === "submit_attempt") &&
-        (c.expect.counts_as_attempt === true ||
-          ["e5-checker-oracle", "e4-known-misconception"].includes(c.id)),
+        (c.expect.counts_as_attempt === true || ["e5-checker-oracle", "e4-unknown-error"].includes(c.id)),
     ),
   );
 
