@@ -18,7 +18,7 @@
     },
     "reads_context_uniformly": {
       "notion": "agents.context_window",
-      "patterns": ["prendre un modèle plus grand", "il lit tout pareil", "la position ne compte pas"],
+      "patterns": ["prendre un modèle plus grand", "il lit tout pareil", "la position ne compte pas", "lit aussi bien que les autres"],
       "text": "Ta correction suppose que le modèle utilise tout son contexte aussi bien. La position compte, et une fenêtre plus grande ne règle pas un budget mal réparti."
     },
     "model_remembers_sessions": {
