@@ -2,8 +2,13 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Read|Edit|MultiEdit|Write|Grep|Glob|Bash|NotebookEdit",
-        "hooks": [{ "type": "command", "command": "node .claude/hooks/protect-solutions.mjs" }]
+        "matcher": "Read|Edit|MultiEdit|Write|Grep|Glob|Bash|PowerShell|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-solutions.mjs\""
+          }
+        ]
       }
     ]
   }
