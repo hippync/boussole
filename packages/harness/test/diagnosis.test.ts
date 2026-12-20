@@ -100,10 +100,6 @@ describe("diagnose", () => {
 describe("golden cases on the pilot pack (pnpm pack:load agents-ia)", () => {
   const COURSE = "agents-ia-pilote";
   const CASES = new URL("../../../evals/golden/cases/", import.meta.url);
-  // Known gaps the owner settles before #42 closes. A settled case turns its test red: remove its ID.
-  const UNSETTLED = [
-    "e8-known-misconception", // reads_context_uniformly (#42)
-  ];
 
   interface GoldenCase {
     id: string;
@@ -115,7 +111,7 @@ describe("golden cases on the pilot pack (pnpm pack:load agents-ia)", () => {
     .map((file) => JSON.parse(readFileSync(new URL(file, CASES), "utf8")) as GoldenCase)
     .filter((c) => c.expect.misconception !== undefined);
 
-  /** Case ID → the misconception diagnosed. Filled here so a database error fails every test, `fails` ones included. */
+  /** Case ID → the misconception diagnosed. Filled here so a database error fails every test. */
   const found = new Map<string, string>();
   beforeAll(async () => {
     const [pack] = await harness`SELECT 1 FROM solutions.feedback WHERE course_id = ${COURSE} LIMIT 1`;
@@ -133,8 +129,7 @@ describe("golden cases on the pilot pack (pnpm pack:load agents-ia)", () => {
 
   for (const c of cases) {
     const expected = c.expect.misconception ?? "unknown";
-    const test = UNSETTLED.includes(c.id) ? it.fails : it;
-    test(`${c.id}: ${expected}`, () => {
+    it(`${c.id}: ${expected}`, () => {
       expect(found.get(c.id)).toBe(expected);
     });
   }
