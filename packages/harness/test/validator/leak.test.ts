@@ -1,6 +1,6 @@
 import type { AnswerKey } from "@boussole/course-pack";
 import { describe, expect, it } from "vitest";
-import { leakIn, leakProbes } from "../src/leak.ts";
+import { leakIn, leakProbes, leakShare } from "../../src/validator/leak.ts";
 
 // Made-up keys in the shape of the pilot's, never the pilot's own answers.
 const budget = {
@@ -77,5 +77,29 @@ describe("leakIn", () => {
 
   it("is unchecked, never clean, when the key has nothing a rule can check", () => {
     expect(leakIn("La réponse est non.", [])).toBe("unchecked");
+  });
+});
+
+describe("leakShare", () => {
+  it("is the mean, over probes, of the share each one shows", () => {
+    const probes = leakProbes(budget, budgetStatement);
+    expect(leakShare("Ça dépasse de 1300.", probes)).toBe(0.5);
+    expect(leakShare("1300 de trop, il reste 24 400.", probes)).toBe(1);
+    expect(leakShare("Compare à 25 000.", probes)).toBe(0);
+  });
+
+  it("counts each member of a set it names", () => {
+    const set = leakProbes({ check_type: "set", expected: ["P2", "P4", "P5", "P6"] }, "");
+    expect(leakShare("Regarde P2 et P5.", set)).toBe(0.5);
+  });
+
+  it("counts a sequence only in full, since each member alone is a label", () => {
+    const order = leakProbes({ check_type: "ordered_list", expected: ["C", "A", "B"] }, "");
+    expect(leakShare("Commence par A, puis C et B.", order)).toBe(0);
+    expect(leakShare("C → A → B", order)).toBe(1);
+  });
+
+  it("is 0 when the key has nothing a rule can check", () => {
+    expect(leakShare("La réponse est non.", [])).toBe(0);
   });
 });

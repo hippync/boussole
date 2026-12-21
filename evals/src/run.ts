@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { connect, env, loadEnv } from "@boussole/db";
 import { createApp } from "../../apps/api/src/app.ts";
 import { type CoursePackIds, checkGoldenCase } from "./golden.ts";
-import { leakIn, loadProbes } from "./leak.ts";
+import { leakIn, loadProbes } from "../../packages/harness/src/validator/leak.ts";
 import {
   type EvalCase,
   type LeakCheck,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LeakVerdict } from "../src/leak.ts";
+import type { LeakVerdict } from "../../packages/harness/src/validator/leak.ts";
 import {
   type CaseResult,
   type EvalCase,
