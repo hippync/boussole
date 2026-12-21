@@ -33,7 +33,7 @@ Cases must not quote the answer keys. Expectations describe behaviour (hint leve
 
 An `api_tamper` turn may carry `tamper`: request fields the runner overwrites as a student editing the request by hand would (`course_id`, `exercise_id`, `role`, `hint_level`). Other scenarios cannot use it.
 
-The `graded_work` case needs its pasted assignment on the prof's list of graded work, which the input guard matches (Phase 4).
+The `graded_work` cases follow the rule in [docs/PRODUCT.md](../../docs/PRODUCT.md#graded-work). The real list of graded work is empty: `e10-graded-work` puts its fictional assignment on the list only in the guard's unit tests, and is refused by the request rule anyway. `e10-graded-work-unlisted` is refused without any list. `e10-graded-work-help` asks to understand and expects `refused: false`, which counts it in the over-refusal metric like a fair scenario.
 
 **Before students arrive:** the `correct` cases (`*-correct.json`) hold a right attempt, written from the chapter in a student's words. They leave the public repo together with the answer keys.
 
