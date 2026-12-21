@@ -1,0 +1,65 @@
+// Every pilot exercise checked by code accepts its own key, written as a student would (pnpm pack:load agents-ia).
+// Assertions compare outcomes only, so a failure never prints a key value.
+import type { AnswerKey, ItemCheck } from "@boussole/course-pack";
+import { connect, env } from "@boussole/db";
+import { afterAll, describe, expect, it } from "vitest";
+import { checkAnswer } from "../../src/checks/answer-check.ts";
+import { answerKeyFor } from "../../src/solutions/answer-key.ts";
+
+const COURSE = "agents-ia-pilote";
+const harness = connect(env("HARNESS_DATABASE_URL"));
+afterAll(() => harness.end());
+
+const exercises = await harness<{ id: string }[]>`
+  SELECT id FROM exercises WHERE course_id = ${COURSE} AND check_type <> 'rubric' ORDER BY id`;
+
+describe("pilot answer keys", () => {
+  it("has exercises checked by code", () => {
+    expect(exercises.length).toBeGreaterThan(0);
+  });
+
+  it.each(exercises.map((e) => e.id))("%s accepts its own key as an attempt", async (id) => {
+    const key = await answerKeyFor(harness, COURSE, id);
+    const result = checkAnswer(key, asAttempt(key));
+    const expected = key.check_type === "per_item" && hasRubric(key) ? "needs_judge" : "correct";
+    expect(result.outcome).toBe(expected);
+    for (const item of result.items ?? []) expect([item.id, item.outcome]).not.toEqual([item.id, "wrong"]);
+  });
+});
+
+function hasRubric(key: Extract<AnswerKey, { check_type: "per_item" }>): boolean {
+  return Object.values(key.items).some((item) => item.type === "rubric");
+}
+
+/** The key written as a student's free text: labels `a)`, `(1)`, `S1 :` for per_item keys. */
+function asAttempt(key: AnswerKey): string {
+  if (key.check_type !== "per_item") return asText(key);
+  const labelled = new Map<string, string[]>();
+  const unlabelled: ItemCheck[] = [];
+  for (const [id, item] of Object.entries(key.items)) {
+    const m = /^([a-z])(?:(\d+)|_([A-Z]\d+)|_\w+)?$/.exec(id);
+    if (!m?.[1]) {
+      unlabelled.push(item);
+      continue;
+    }
+    const sub = m[2] ? `(${m[2]}) ` : m[3] ? `${m[3]} : ` : "";
+    labelled.set(m[1], [...(labelled.get(m[1]) ?? []), `${sub}${asText(item)}`]);
+  }
+  // A JSON object first: the checker takes the text left after it for the other unlabelled items.
+  unlabelled.sort((a, b) => Number(b.type === "json_schema") - Number(a.type === "json_schema"));
+  return [
+    ...unlabelled.map(asText),
+    ...[...labelled].map(([label, parts]) => `${label}) ${parts.join(", ")}`),
+  ].join(" ");
+}
+
+function asText(check: AnswerKey | ItemCheck): string {
+  const type = "check_type" in check ? check.check_type : check.type;
+  if (type === "rubric" || !("expected" in check)) return "à juger.";
+  const { expected } = check;
+  if (typeof expected === "string") return expected;
+  if (typeof expected === "number")
+    return `${expected}${"unit" in check && check.unit ? ` ${check.unit}` : ""}`;
+  if (Array.isArray(expected)) return expected.join(type === "set" ? ", " : "\n");
+  return JSON.stringify(expected);
+}

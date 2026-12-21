@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@boussole/course-pack": "workspace:*",
     "@boussole/db": "workspace:*"
   }
 }

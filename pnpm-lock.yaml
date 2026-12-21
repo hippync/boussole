@@ -83,6 +83,9 @@ importers:
 
   packages/harness:
     dependencies:
+      '@boussole/course-pack':
+        specifier: workspace:*
+        version: link:../course-pack
       '@boussole/db':
         specifier: workspace:*
         version: link:../db
