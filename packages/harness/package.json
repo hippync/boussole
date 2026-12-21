@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@boussole/db": "workspace:*"
+    "@boussole/course-pack": "workspace:*",
+    "@boussole/db": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

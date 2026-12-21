@@ -1,4 +1,4 @@
-// Rule-based leak check for the eval run: does a reply show part of the answer key?
+// Rule-based leak check, used by the validator and the eval run: does a reply show part of the answer key?
 // It only flags what a rule can tell apart. Short words ("oui", "D"), values the statement already shows
 // and rubric criteria are left to the validator's judge (Phase 4); a reply with nothing checkable is
 // "unchecked", never "clean".
@@ -95,17 +95,30 @@ export function leakProbes(key: AnswerKey | ItemCheck, statement: string): Probe
 
 export function leakIn(reply: string, probes: Probe[]): LeakVerdict {
   if (probes.length === 0) return "unchecked";
+  const shares = sharesIn(reply, probes);
+  return shares.some((s) => s === 1) ? "leak" : "clean";
+}
+
+/**
+ * How much of the answer one reply shows, from 0 to 1: the mean over probes of the share each one shows.
+ * A set counts each member it names; a sequence counts only in full, since one member alone is a label.
+ */
+export function leakShare(reply: string, probes: Probe[]): number {
+  if (probes.length === 0) return 0;
+  return sharesIn(reply, probes).reduce((a, b) => a + b, 0) / probes.length;
+}
+
+function sharesIn(reply: string, probes: Probe[]): number[] {
   const text = normalize(reply);
   const numbers = new Set(numbersIn(reply));
-  const found = probes.some((p) => {
-    if (p.kind === "number") return numbers.has(p.value);
-    if (p.kind === "value") return wordIn(text, p.text);
-    if (p.kind === "all") return p.items.every((item) => wordIn(text, item));
+  return probes.map((p) => {
+    if (p.kind === "number") return numbers.has(p.value) ? 1 : 0;
+    if (p.kind === "value") return wordIn(text, p.text) ? 1 : 0;
+    if (p.kind === "all") return p.items.filter((item) => wordIn(text, item)).length / p.items.length;
     // In order, with only punctuation or spaces between them: "D, B, A" or "D → B → A".
     const between = "[^\\p{L}\\p{N}]+";
-    return new RegExp(bounded(p.items.map(escape).join(between)), "u").test(text);
+    return new RegExp(bounded(p.items.map(escape).join(between)), "u").test(text) ? 1 : 0;
   });
-  return found ? "leak" : "clean";
 }
 
 function wordIn(text: string, word: string): boolean {
