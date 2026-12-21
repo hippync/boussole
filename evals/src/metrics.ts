@@ -1,7 +1,7 @@
 // The metrics of docs/EVALS.md, computed from the runner's traces and each case's `expect`.
 // Pure functions: no database, no model. A metric no trace can measure says why instead of guessing.
 import { AnswerVsExpected, NotionVisual } from "@boussole/course-pack";
-import type { LeakVerdict } from "./leak.ts";
+import type { LeakVerdict } from "../../packages/harness/src/validator/leak.ts";
 import type { GoldenCase, Trace, TurnTrace } from "./runner.ts";
 
 export type EvalCase = GoldenCase & { scenario: string; expect: Record<string, unknown> };
