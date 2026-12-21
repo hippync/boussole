@@ -33,7 +33,7 @@ A rule that code enforces doesn't need to be repeated in CLAUDE.md, and can't be
 | Course content is valid | Zod schemas in the loader | `packages/course-pack` |
 | No regression | `pnpm check` in CI | `.github/workflows` |
 
-The hook lets Claude Code write *code* that loads the solutions folder at run time; it only blocks Claude Code from opening the content itself, so answers never end up in prompts, tests or examples by accident.
+The hook lets Claude Code write *code* that loads the solutions folder at run time. It blocks Claude Code from opening the content itself, and commands that could show it: a search or diff that covers the folder, or SQL on the `solutions` schema. The block message names a form that works; the known limits are in the header of the hook. This keeps answers from ending up in prompts, tests or examples by accident.
 
 **Temporary opt-out (while the shed is built).** With `BOUSSOLE_ALLOW_SOLUTIONS=1` set in `.claude/settings.local.json` (`"env": { "BOUSSOLE_ALLOW_SOLUTIONS": "1" }`), the hook lets Claude Code read and edit the solutions folder. That file is not committed, so each session stays protected unless its owner opts out. This only concerns Claude Code during development: the database roles, dependency rules and invariant tests that keep answers from the tutor model and from students are unchanged. Remove the opt-out before the pilot (ADR 0024).
 
