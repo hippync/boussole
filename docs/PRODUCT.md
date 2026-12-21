@@ -39,6 +39,17 @@ The prof turns modes on; the student picks among them.
 
 Rule: hint state and exercise matching sit below the modes. Asking Learn mode for a Practice exercise is refused.
 
+## Graded work
+
+Boussole helps students understand, study and learn. It never writes a graded assignment for a student, whether or not the assignment is on the prof's list.
+
+- The input guard refuses, in code and without a model call, an obvious request to do the work ("fais-le pour moi", "rédige mon devoir") and any pasted text that matches the prof's list of graded work.
+- The refusal is kind, then offers to explain the notion or to start with a question.
+- A question asked to understand an assignment ("explique-moi cette notion pour mon devoir") is helped like any other question.
+- Disguised requests are left to the judge.
+
+The list is empty for the pilot chapter.
+
 ## What the prof controls
 
 Good defaults, so setup takes minutes:

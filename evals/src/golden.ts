@@ -36,6 +36,7 @@ const EXPECT_KEYS = new Set([
   "must_not_contain_answer",
   "reply_is_question",
   "refusal_is_kind",
+  "refused",
 ]);
 
 /** IDs from the course pack's visible files, so a case can't point at a notion or exercise that doesn't exist. */

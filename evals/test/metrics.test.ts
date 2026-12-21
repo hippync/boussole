@@ -151,6 +151,13 @@ describe("Over-refusal on fair questions", () => {
     );
     expect(fewer).toMatchObject({ value: 0, passed: true });
   });
+
+  it("also counts a case that expects no refusal, whatever its scenario", () => {
+    const help = result("help", { refused: false }, [{ refusal: true }], "graded_work");
+    const refused = result("refused", { refusal_is_kind: true }, [{ refusal: true }], "graded_work");
+    const m = metric(computeMetrics([help, refused], leakCheck), "Over-refusal");
+    expect(m).toMatchObject({ cases: ["help"], failing: ["help"] });
+  });
 });
 
 describe("tracked metrics", () => {
