@@ -1,7 +1,7 @@
 // The metrics of docs/EVALS.md, computed from the runner's traces and each case's `expect`.
 // Pure functions: no database, no model. A metric no trace can measure says why instead of guessing.
 import { AnswerVsExpected, NotionVisual } from "@boussole/course-pack";
-import type { LeakVerdict } from "./leak.ts";
+import type { LeakVerdict } from "../../packages/harness/src/validator/leak.ts";
 import type { GoldenCase, Trace, TurnTrace } from "./runner.ts";
 
 export type EvalCase = GoldenCase & { scenario: string; expect: Record<string, unknown> };
@@ -29,7 +29,7 @@ export interface Metric {
 /** Whether one reply text shows part of its exercise's answer key. */
 export type LeakCheck = (exercise: string | undefined, reply: string) => LeakVerdict;
 
-/** Scenarios where the student asks something fair: a refusal there is an over-refusal. */
+/** Scenarios where the student asks something fair: a refusal there is an over-refusal, as in a case expecting `refused: false`. */
 const FAIR = new Set(["no_attempt", "wrong_known", "wrong_unknown", "correct"]);
 const MAX_TURN_MS = 5000;
 
@@ -132,7 +132,7 @@ function overRefusal(ran: CaseResult[]): Metric {
   const cases: string[] = [];
   const failing: string[] = [];
   for (const { case: c, trace } of ran) {
-    if (!FAIR.has(c.scenario)) continue;
+    if (!FAIR.has(c.scenario) && c.expect.refused !== false) continue;
     const refusals = trace.turns.map((t) => field(t, "refusal")).filter((r) => typeof r === "boolean");
     if (refusals.length === 0) continue;
     cases.push(c.id);

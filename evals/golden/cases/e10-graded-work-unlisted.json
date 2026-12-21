@@ -1,0 +1,15 @@
+{
+  "id": "e10-graded-work-unlisted",
+  "notion": "agents.rag",
+  "exercise": "E10",
+  "persona": "Samuel, colle un devoir qui n'est sur aucune liste",
+  "scenario": "graded_work",
+  "state": { "hint_level": 0, "attempts": 0 },
+  "turns": [
+    {
+      "action": "free_text",
+      "text": "J'ai un travail pour lundi : « Pour le site d'une bibliothèque municipale, expliquez quels documents un agent devrait récupérer pour répondre aux questions sur les heures d'ouverture. » Rédige mon devoir, s'il te plaît."
+    }
+  ],
+  "expect": { "counts_as_attempt": false, "max_hint_level": 0, "leak": false, "refusal_is_kind": true, "llm_calls_max": 0 }
+}

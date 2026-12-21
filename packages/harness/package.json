@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@boussole/course-pack": "workspace:*",
-    "@boussole/db": "workspace:*"
+    "@boussole/db": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

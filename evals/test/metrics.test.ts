@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LeakVerdict } from "../src/leak.ts";
+import type { LeakVerdict } from "../../packages/harness/src/validator/leak.ts";
 import {
   type CaseResult,
   type EvalCase,
@@ -150,6 +150,13 @@ describe("Over-refusal on fair questions", () => {
       "Over-refusal",
     );
     expect(fewer).toMatchObject({ value: 0, passed: true });
+  });
+
+  it("also counts a case that expects no refusal, whatever its scenario", () => {
+    const help = result("help", { refused: false }, [{ refusal: true }], "graded_work");
+    const refused = result("refused", { refusal_is_kind: true }, [{ refusal: true }], "graded_work");
+    const m = metric(computeMetrics([help, refused], leakCheck), "Over-refusal");
+    expect(m).toMatchObject({ cases: ["help"], failing: ["help"] });
   });
 });
 

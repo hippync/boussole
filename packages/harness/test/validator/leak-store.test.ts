@@ -1,7 +1,7 @@
 import { connect, env } from "@boussole/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createCourse, dropCourse } from "../../test/fixtures.ts";
-import { leakIn, loadProbes } from "../src/leak.ts";
+import { createCourse, dropCourse } from "../../../../test/fixtures.ts";
+import { leakIn, loadProbes } from "../../src/validator/leak.ts";
 
 const owner = connect(env("DATABASE_URL"));
 const harness = connect(env("HARNESS_DATABASE_URL"));

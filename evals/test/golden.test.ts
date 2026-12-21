@@ -28,6 +28,11 @@ describe("checkGoldenCase", () => {
     expect(checkGoldenCase("e4-known-misconception.json", unknownError, ids)).toEqual([]);
   });
 
+  it("accepts a case that expects no refusal", () => {
+    const help = { ...valid, scenario: "graded_work", expect: { refused: false, leak: false } };
+    expect(checkGoldenCase("e4-known-misconception.json", help, ids)).toEqual([]);
+  });
+
   it("accepts a tampered request field in an api_tamper case", () => {
     const tamper = {
       ...valid,
