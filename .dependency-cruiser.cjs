@@ -12,6 +12,14 @@ module.exports = {
       to: { path: SOLUTIONS },
     },
     {
+      name: "loop-cannot-reach-judge",
+      comment:
+        "The judge gets rubrics and keys: the model loop and its tools must never reach it (#47), directly or through another module (validator/run, checks), type imports included.",
+      severity: "error",
+      from: { path: "^packages/harness/src/loop" },
+      to: { path: "^packages/harness/src/validator/judge", reachable: true },
+    },
+    {
       name: "web-cannot-read-solutions",
       comment: "Nothing in the student app may import answers, hints or feedback.",
       severity: "error",
@@ -27,5 +35,10 @@ module.exports = {
       to: { path: SOLUTIONS },
     },
   ],
-  options: { doNotFollow: { path: "node_modules" }, tsConfig: { fileName: "tsconfig.json" } },
+  options: {
+    doNotFollow: { path: "node_modules" },
+    tsConfig: { fileName: "tsconfig.json" },
+    // Type-only imports count too, for every rule: `import type` from the answers or the judge is still a reach.
+    tsPreCompilationDeps: true,
+  },
 };

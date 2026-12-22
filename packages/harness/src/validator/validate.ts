@@ -27,7 +27,16 @@ export interface ValidatorContext {
 }
 
 export type CheckName =
-  "schema" | "chunks" | "written_hint" | "later_hint" | "code_block" | "answer_key" | "visual" | "leak_score";
+  | "schema"
+  | "chunks"
+  | "written_hint"
+  | "later_hint"
+  | "code_block"
+  | "answer_key"
+  | "visual"
+  | "leak_score"
+  /** The judge blocked the reply, or failed (#47). Set by validateWithRetry. */
+  | "judge";
 
 export type Verdict = { ok: true; reply: Reply; leakShare: number } | { ok: false; failed: CheckName[] };
 

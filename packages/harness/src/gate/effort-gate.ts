@@ -26,9 +26,9 @@ export interface HintState {
 }
 
 export interface Attempt {
-  /** Only `real` counts: a borderline attempt is treated as not real. */
+  /** Only `real` counts: a borderline attempt the judge did not decide is treated as not real. */
   quality: AttemptQuality;
-  /** `not_checked`: no check left, or the result still needs the judge. */
+  /** `not_checked`: not real, no check left, or the judge failed. */
   check: "correct" | "wrong" | "not_checked";
 }
 

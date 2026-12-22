@@ -28,17 +28,25 @@ const IN_CANADA = [
   "zai",
 ];
 
+/** The loop's model: BEDROCK_MODEL_ID. */
 export function bedrockProvider(env: Record<string, string | undefined> = process.env): ModelProvider {
-  const modelId = env.BEDROCK_MODEL_ID;
-  if (!modelId) throw new Error("Missing BEDROCK_MODEL_ID: set the Bedrock model ID to use (no default).");
+  return bedrockProviderFrom("BEDROCK_MODEL_ID", env);
+}
+
+/** The small judge's model (#47): BEDROCK_JUDGE_MODEL_ID, chosen by the owner (#49). Never the loop's by default. */
+export function judgeBedrockProvider(env: Record<string, string | undefined> = process.env): ModelProvider {
+  return bedrockProviderFrom("BEDROCK_JUDGE_MODEL_ID", env);
+}
+
+function bedrockProviderFrom(name: string, env: Record<string, string | undefined>): ModelProvider {
+  const modelId = env[name];
+  if (!modelId) throw new Error(`Missing ${name}: set the Bedrock model ID to use (no default).`);
   const [prefix, rest] = modelId.split(/\.(.*)/s);
   if (!rest || !IN_CANADA.includes(prefix ?? ""))
-    throw new Error(
-      `BEDROCK_MODEL_ID ${modelId} may route outside Canada: use a base model ID or a ca. profile.`,
-    );
+    throw new Error(`${name} ${modelId} may route outside Canada: use a base model ID or a ca. profile.`);
   const provider = amazonBedrockProvider();
   const model = provider.getModels().find((m) => m.id === modelId);
-  if (!model) throw new Error(`BEDROCK_MODEL_ID ${modelId} is not in the pi-ai Bedrock catalog.`);
+  if (!model) throw new Error(`${name} ${modelId} is not in the pi-ai Bedrock catalog.`);
   // pi-ai's streamSimple drops a `region` option but keeps `env`, which it reads before process.env.
   return piProvider(provider, model, { env: { AWS_REGION: BEDROCK_REGION } });
 }

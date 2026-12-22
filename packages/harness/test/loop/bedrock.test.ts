@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { amazonBedrockProvider } from "@earendil-works/pi-ai/providers/amazon-bedrock";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { BEDROCK_REGION, bedrockProvider } from "../../src/loop/bedrock.ts";
+import { BEDROCK_REGION, bedrockProvider, judgeBedrockProvider } from "../../src/loop/bedrock.ts";
 import { type ModelProvider, piProvider } from "../../src/loop/provider.ts";
 
 const LOCAL = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -173,4 +173,26 @@ describe("bedrockProvider", () => {
       expect(new Set(asked)).toEqual(new Set([`bedrock-runtime.${BEDROCK_REGION}.amazonaws.com:443`]));
     },
   );
+});
+
+describe("judgeBedrockProvider", () => {
+  it("needs BEDROCK_JUDGE_MODEL_ID and has no default model, not even the loop's", () => {
+    expect(() => judgeBedrockProvider({})).toThrow(/BEDROCK_JUDGE_MODEL_ID/);
+    expect(() => judgeBedrockProvider({ BEDROCK_MODEL_ID: "ca.anthropic.claude-haiku-5-5" })).toThrow(
+      /BEDROCK_JUDGE_MODEL_ID/,
+    );
+  });
+
+  it.each([
+    "us.anthropic.claude-sonnet-5-5",
+    "global.anthropic.claude-sonnet-5-5",
+    "zz.anthropic.claude-sonnet-5-5",
+  ])("refuses %s: the same Canada rule as the loop (ADR 0014)", (id) => {
+    expect(() => judgeBedrockProvider({ BEDROCK_JUDGE_MODEL_ID: id })).toThrow(/Canada/);
+  });
+
+  it("accepts a Canada profile", () => {
+    const id = "ca.anthropic.claude-haiku-5-5";
+    expect(judgeBedrockProvider({ BEDROCK_JUDGE_MODEL_ID: id }).modelId).toBe(id);
+  });
 });
