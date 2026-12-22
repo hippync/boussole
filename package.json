@@ -21,7 +21,8 @@
     "db:migrate": "pnpm --filter @boussole/db run migrate",
     "invite": "pnpm --filter @boussole/api run invite",
     "pack:chunks": "tsx scripts/propose-chunks.ts",
-    "pack:load": "tsx scripts/load-pack.ts"
+    "pack:load": "tsx scripts/load-pack.ts",
+    "loop:turn": "tsx scripts/loop-one-turn.ts"
   },
   "devDependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
