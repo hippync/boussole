@@ -1,6 +1,6 @@
 # 0026. In the pilot, code builds the reply when it knows what to say
 
-Status: proposed (December 2026). Narrows ADR 0008 for the pilot.
+Status: accepted (December 2026). Narrows ADR 0008 for the pilot.
 
 ## Context
 
