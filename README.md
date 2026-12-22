@@ -311,6 +311,7 @@ pnpm check
 | `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |
 | `pnpm pack:load agents-ia` | Load the course, notions, exercises, chunks, and the answers, hints and feedback into `solutions` (fake embeddings; `--embedder titan` for real ones, with AWS credentials) |
 | `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded with `pnpm pack:load`) |
+| `pnpm loop:turn [--notion <id>]` | One hint phrasing turn on Bedrock, by hand: needs `BEDROCK_MODEL_ID` and AWS credentials (never run by `pnpm check`) |
 
 ## Project structure
 

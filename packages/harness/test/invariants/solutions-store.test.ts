@@ -2,8 +2,11 @@
 // hint state outlives sessions and modes (ADR 0005).
 import { randomUUID } from "node:crypto";
 import { connect, env } from "@boussole/db";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createCourse, createExercise, createStudent, dropCourse } from "../../../../test/fixtures.ts";
+import { type LoopInput, replyGenerator } from "../../src/loop/index.ts";
+import { fakeProvider } from "../../src/loop/provider.ts";
 
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
@@ -85,7 +88,93 @@ describe("hint state", () => {
 });
 
 describe("routes and tools", () => {
-  it.todo("the model can call only search_notes and check_math (Phase 4)");
-  it.todo("no student route returns solutions content (Phase 4)");
-  it.todo("no model tool returns solutions content (Phase 4)");
+  // Made-up content, never from the pilot pack. Each text is unique, so finding it in a tool result is a leak.
+  const secrets = {
+    answer: "réponse-secrète-quarante-deux",
+    hint1: "indice-secret-un",
+    hint2: "indice-secret-deux",
+    hint3: "indice-secret-trois",
+    feedback: "rétroaction-secrète",
+  };
+  let toolCourse: string;
+  beforeAll(async () => {
+    toolCourse = await createCourse(owner);
+    await createExercise(owner, toolCourse, "T1");
+    await owner`INSERT INTO misconceptions (course_id, id, label) VALUES (${toolCourse}, 'm1', 'Idée fausse')`;
+    await owner`INSERT INTO chunks (course_id, id, notion_id, type, source, section, text, embedding)
+                VALUES (${toolCourse}, 'c1', 'notion-T1', 'definition', 'prof', 'Section', 'Un passage du cours.',
+                        ${`[1${",0".repeat(1023)}]`}::vector)`;
+    await owner`INSERT INTO solutions.answer_keys (course_id, exercise_id, check_type, answer)
+                VALUES (${toolCourse}, 'T1', 'exact', ${owner.json({ check_type: "exact", expected: secrets.answer })})`;
+    for (const [level, body] of [secrets.hint1, secrets.hint2, secrets.hint3].entries())
+      await owner`INSERT INTO solutions.written_hints (course_id, exercise_id, level, body)
+                  VALUES (${toolCourse}, 'T1', ${level + 1}, ${body})`;
+    await owner`INSERT INTO solutions.feedback (course_id, misconception_id, body, patterns, notion_id)
+                VALUES (${toolCourse}, 'm1', ${secrets.feedback}, ${owner.json([secrets.feedback])}, 'notion-T1')`;
+  });
+  afterAll(async () => {
+    await owner`DELETE FROM misconceptions WHERE course_id = ${toolCourse}`;
+    await dropCourse(owner, toolCourse);
+  });
+
+  const input: LoopInput = {
+    kind: "diagnosis",
+    allowedLevel: 0,
+    writtenHint: "",
+    statement: "Un énoncé.",
+    summary: { attempts: 1, hintLevel: 0, misconceptionsSeen: [] },
+    attempt: "Une tentative.",
+  };
+  const embed = async () => [1, ...Array<number>(1023).fill(0)];
+  const tools = () => ({ app: appSql, scope: { courseId: toolCourse, notionId: "notion-T1" }, embed });
+  const done = () => fauxAssistantMessage(JSON.stringify({ phrasing: "Relis.", chunk_ids: [] }));
+  const toolUse = (calls: ReturnType<typeof fauxToolCall>[]) =>
+    fauxAssistantMessage(calls, { stopReason: "toolUse" });
+
+  it("the model can call only search_notes and check_math", async () => {
+    let offered: string[] = [];
+    let results: { name: string; isError: boolean }[] = [];
+    const provider = fakeProvider([
+      (context) => {
+        offered = context.messages
+          .flatMap((m) => (m.role === "system" ? (m.toolsAdded ?? []) : []))
+          .map((t) => t.name);
+        return toolUse(
+          ["get_hint", "grade", "log_turn", "validate", "read_solutions"].map((n) => fauxToolCall(n, {})),
+        );
+      },
+      (context) => {
+        results = context.messages.flatMap((m) =>
+          m.role === "toolResult" ? [{ name: m.toolName, isError: m.isError }] : [],
+        );
+        return done();
+      },
+    ]);
+    await replyGenerator(input, provider, tools()).generate();
+    expect(offered.sort()).toEqual(["check_math", "search_notes"]);
+    expect(results).toHaveLength(5);
+    expect(results.every((r) => r.isError)).toBe(true);
+  });
+
+  it("no model tool returns solutions content", async () => {
+    const texts = Object.values(secrets);
+    for (const text of texts) {
+      let sent = "";
+      const provider = fakeProvider([
+        toolUse([
+          fauxToolCall("search_notes", { query: text }),
+          fauxToolCall("check_math", { expression: text }),
+        ]),
+        (context) => {
+          sent = JSON.stringify(context.messages.filter((m) => m.role === "toolResult"));
+          return done();
+        },
+      ]);
+      await replyGenerator(input, provider, tools()).generate();
+      expect(sent).toContain("Un passage du cours.");
+      for (const secret of texts) expect(sent).not.toContain(secret);
+    }
+  });
+
+  it.todo("no student route returns solutions content (#48)");
 });
