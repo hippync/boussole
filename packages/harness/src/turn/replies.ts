@@ -13,6 +13,9 @@ export const REPLIES = {
     "Tu as utilisé toutes tes vérifications pour cet exercice, je ne peux donc plus corriger de nouvelle réponse. Compare ton raisonnement à l'indice.",
   judgeFailed:
     "Je n'ai pas pu vérifier ta réponse cette fois. Aucune vérification n'a été décomptée : réessaie dans un moment.",
+  /** Must not depend on the order the student meant, nor show an example with letters (#73). */
+  unreadableOrder:
+    "Je n'arrive pas à lire ton ordre. Aucune vérification n'a été décomptée. Écris seulement les lettres, dans l'ordre, séparées par des virgules.",
   beforeHint: "Voici un indice pour avancer :",
   /** A hint request with a text may ask for the answer: code does not guess, it says the answer is withheld (#48). */
   beforeHintWithText: "Je ne te donne pas la réponse, mais voici un indice pour avancer :",

@@ -5,10 +5,12 @@ import { connect, env } from "@boussole/db";
 import { afterAll, describe, expect, it } from "vitest";
 import { checkAnswer } from "../../src/checks/answer-check.ts";
 import { answerKeyFor } from "../../src/solutions/answer-key.ts";
+import { visibleTexts } from "../../src/turn/match.ts";
 
 const COURSE = "agents-ia-pilote";
 const harness = connect(env("HARNESS_DATABASE_URL"));
-afterAll(() => harness.end());
+const app = connect(env("APP_DATABASE_URL"));
+afterAll(() => Promise.all([harness.end(), app.end()]));
 
 const exercises = await harness<{ id: string }[]>`
   SELECT id FROM exercises WHERE course_id = ${COURSE} AND check_type <> 'rubric' ORDER BY id`;
@@ -43,6 +45,22 @@ describe("pilot answer keys", () => {
     expect(grade(key.expected)).toEqual(forms.map(() => "correct"));
     expect(grade([second, first, ...rest])).toEqual(forms.map(() => "wrong"));
   });
+});
+
+// An unreadable order costs no check and may confirm which letters are in the key (docs/SECURITY.md, checker as oracle).
+// Only booleans are compared: no letter is ever printed.
+it("the statement already shows every letter of each single-letter key", async () => {
+  const { statements } = await visibleTexts(app, COURSE);
+  let letterKeys = 0;
+  for (const { id } of exercises) {
+    const key = await answerKeyFor(harness, COURSE, id);
+    if (key.check_type !== "ordered_list" || !key.expected.every((e) => /^\p{L}$/u.test(e))) continue;
+    letterKeys++;
+    const labels = (statements.get(id) ?? "").matchAll(/(?<![\p{L}\d_])(\p{L})\)/gu);
+    const shown = new Set(Array.from(labels, (m) => m[1]?.toLowerCase()));
+    expect([id, key.expected.every((e) => shown.has(e.toLowerCase()))]).toEqual([id, true]);
+  }
+  expect(letterKeys > 0).toBe(true);
 });
 
 function hasRubric(key: Extract<AnswerKey, { check_type: "per_item" }>): boolean {

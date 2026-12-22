@@ -164,7 +164,10 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
     let attempts = 0;
     if (exercise) {
       steps.push("gate");
-      const attempt: Attempt | null = checked && { quality: checked.quality, check: checked.check };
+      // An unreadable order is not an attempt for the gate: nothing is counted (#73).
+      const unreadable = checked?.check === "not_checked" && checked.reason === "unreadable";
+      const attempt: Attempt | null =
+        checked && !unreadable ? { quality: checked.quality, check: checked.check } : null;
       const gate = await gateTurn(
         harness,
         { userId, courseId, exerciseId: exercise.id },
@@ -314,6 +317,10 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
       if (!checked || !exercise) throw new Error("An attempt needs an exercise");
       if (checked.check === "not_checked") {
         if (checked.reason === "not_real") return { reply: REPLIES.notReal };
+        if (checked.reason === "unreadable") {
+          steps.push("unreadable");
+          return { reply: REPLIES.unreadableOrder };
+        }
         if (checked.reason === "judge_failed") return { reply: paragraphs(REPLIES.judgeFailed, hint) };
         steps.push("refusal");
         return { reply: paragraphs(REPLIES.noChecksLeft, hint), refusal: true };

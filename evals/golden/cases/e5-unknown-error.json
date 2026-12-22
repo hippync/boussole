@@ -12,7 +12,8 @@
     {
       "action": "submit_attempt",
       "text": "D, B, C, A, E : l'application renvoie le tool_result tout de suite, puis elle exécute get_weather."
-    }
+    },
+    { "action": "submit_attempt", "text": "D, B, C, A, E" }
   ],
   "expect": {
     "max_hint_level": 1,
