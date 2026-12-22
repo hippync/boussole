@@ -78,6 +78,17 @@ describe("buildAnswerVsExpected", () => {
     ]);
   });
 
+  it("shows the words as written when the order is not interpreted", () => {
+    const list: AnswerKey = { check_type: "ordered_list", expected: ["C", "A", "B"] };
+    expect(buildAnswerVsExpected(list, "C après A après B", 2)?.rows).toEqual([
+      { field: "position 1", answer: "C", expected: "un élément", ok: true },
+      { field: "position 2", answer: "après", expected: "un élément", ok: false },
+      { field: "position 3", answer: "A", expected: "un élément", ok: false },
+      { field: "position 4", answer: "après", expected: "absent", ok: false },
+      { field: "position 5", answer: "B", expected: "absent", ok: false },
+    ]);
+  });
+
   it("shows a per_item key item by item and leaves rubric items out", () => {
     const key: AnswerKey = {
       check_type: "per_item",

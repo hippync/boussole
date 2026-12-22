@@ -214,19 +214,18 @@ export function listElements(attempt: string, expected: string[]): string[] {
   return orderedLetters(attempt, expected) ?? written;
 }
 
-/** The only words that may surround a letter order: the letters are read in the order written. */
-const LINK_WORDS =
-  /(?<![\p{L}'])(?:puis|et|ensuite|enfin|d'abord|c'est|l'ordre est|(?:dans )?l'ordre|(?:(?:ma|la) )?réponse(?: est)?|je pense que|je dirais|then|and)(?![\p{L}'])/giu;
-
 /** A letter on its own: not the `d` of `d'abord`. */
 const LETTER = "(?<![\\p{L}'])[a-z](?![\\p{L}'])";
 /**
- * Words whose place may mean another order than the one written: `d'abord` after a letter (`C, d'abord A`), `enfin`
- * before two letters or more (`Enfin B, C, A`), or one that goes with the letter before it (`B ensuite, C, A`).
+ * The only words that may surround a letter order. Out of place, four of them may mean another order (`C, d'abord A`,
+ * `Enfin B, C, A`, `B ensuite, C, A`): `d'abord` counts before the first letter, the others right before a letter,
+ * the last one for `enfin`.
  */
-const MISPLACED = new RegExp(
-  `${LETTER}.*d'abord|enfin.*${LETTER}.*${LETTER}|${LETTER}\\)? (?:ensuite|enfin|then) ?[^\\p{L}\\d\\s(].*${LETTER}`,
-  "iu",
+const LINK_WORDS = new RegExp(
+  `(?<![\\p{L}'])(?:puis|et|and|c'est|voici|je pense que|je dirais|(?:dans )?(?:l'|le bon )ordre(?: est)?` +
+    `|(?:(?:ma|la) )?r[ée]ponse(?: est)?|(?<!${LETTER}.*)d'abord|(?:ensuite|then)(?= ${LETTER})` +
+    `|enfin(?= ${LETTER}(?!.*${LETTER})))(?![\\p{L}'])`,
+  "gisu",
 );
 
 /**
@@ -237,21 +236,17 @@ function orderedLetters(attempt: string, expected: string[]): string[] | undefin
   const text = attempt
     .normalize("NFC")
     .replace(/[’‘]/g, "'")
-    .replace(/\s*\n\s*/g, "; ")
-    .replace(/\s+/g, " ");
-  if (MISPLACED.test(text)) return undefined;
+    .replace(/[^\S\n]+/g, " ");
   const tokens = text
     .replace(LINK_WORDS, " ")
-    .replace(/[-=]?>|[→,;:.!?()/"«»`–—-]/g, " ")
+    .replace(/[-=]?>|[→,;:.!?()/"«»`*•–—-]/g, " ")
     .trim()
     .split(/\s+/);
   const [word = ""] = tokens;
-  const compact = word.length === expected.length && expected.every((e) => word.includes(e.toUpperCase()));
-  if (tokens.length === 1 && compact) return [...word];
+  if (tokens.length === 1 && expected.every((e) => word.includes(e.toUpperCase()))) return [...word];
   const letters = tokens.filter((t) => /^[A-Za-z]$/.test(t));
   const numbered = letters.flatMap((l, i) => [`${i + 1}`, l]);
-  const readable = [letters, numbered].some((order) => order.join(" ") === tokens.join(" "));
-  return readable && letters.length > 0 ? letters : undefined;
+  return [letters, numbered].some((order) => order.join(" ") === tokens.join(" ")) ? letters : undefined;
 }
 
 /** The first `{...}` that parses as a JSON object, and where it is in the text. */
