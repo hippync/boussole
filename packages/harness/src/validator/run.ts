@@ -21,7 +21,7 @@ export interface ReplyReview {
 
 /** `judge` counts the judge's model calls, to add to the turn's. */
 export type ValidatedReply = (
-  | { fallback: false; reply: Reply; leakShare: number; otherShares: number[] }
+  | { fallback: false; reply: Reply; leakShare: number; otherShares: number[]; uncoveredShares: number[] }
   /** `failed` names the checks the two replies failed, never their text. The fallback shows no answer. */
   | { fallback: true; needsReview: true; failed: CheckName[]; reply: Reply; leakShare: 0 }
 ) & { judge: JudgeUsage };
@@ -65,8 +65,8 @@ export async function validateWithRetry(
     judge.tokens += judged.usage.tokens;
     // Fails closed: a judge failure, or a verdict that does not plainly pass, blocks the reply.
     if (judged.ok && !judged.verdict.bloquer && judged.verdict.motif === "aucun") {
-      const { reply, leakShare, otherShares } = verdict;
-      return { fallback: false, reply, leakShare, otherShares, judge };
+      const { reply, leakShare, otherShares, uncoveredShares } = verdict;
+      return { fallback: false, reply, leakShare, otherShares, uncoveredShares, judge };
     }
     fail(["judge"]);
   }
