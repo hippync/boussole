@@ -30,7 +30,7 @@ import { loadProbes } from "../validator/leak.ts";
 import { JUDGE_PROMPT_VERSION } from "../validator/judge-prompts.ts";
 import type { JudgeUse } from "../validator/judge-prompts.ts";
 import type { Judge, JudgeFailure } from "../validator/judge.ts";
-import { addLeakScore, leakScoreOf } from "../validator/leak-score.ts";
+import { addLeakScore, leakScoresOf } from "../validator/leak-score.ts";
 import { FALLBACK_LEVEL_0, validateWithRetry } from "../validator/run.ts";
 import { type CheckName, DEFAULT_LEAK_THRESHOLD, writtenHint } from "../validator/validate.ts";
 import { limitsFor } from "./limits.ts";
@@ -234,9 +234,9 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
       const enough = () => meter.remainingMs() >= MIN_REPLY_MS;
       if (!enough()) return notAsked("too_little_time");
       try {
-        // The judge, the hint rules and the leak score cover the exercises the text may be about. That is a guess, so
-        // the key values a rule can look for are those of the whole course (courseProbes below). The turn's own
-        // exercise comes first; without one, the nearest does, at level 0.
+        // The judge and the hint rules cover the exercises the text may be about. That is a guess, so the rules on key
+        // values and the leak score also cover the rest of the course (uncovered below). The turn's own exercise
+        // comes first; without one, the nearest does, at level 0.
         const nearest = await meter.within(nearestExercise(app, courseId, deps.embed, text));
         if (!nearest) return notAsked("no_exercise_found");
         const ids = new Set([
@@ -246,10 +246,11 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
           nearest,
         ]);
         if (ids.size > MAX_CHECKED_EXERCISES) return notAsked("too_many_exercises");
+        const scores = await leakScoresOf(harness, userId, courseId);
         const checkedAgainst = await Promise.all(
           [...ids].map(async (id) => ({
             ...(id === exercise?.id ? exercise : await exerciseContext(deps, courseId, id, statements)),
-            leakScore: id === exercise?.id ? leakScore : await leakScoreOf(harness, userId, courseId, id),
+            leakScore: id === exercise?.id ? leakScore : (scores.get(id) ?? 0),
           })),
         );
         const [guarding, ...others] = checkedAgainst;
@@ -282,6 +283,9 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
           visibleChunkIds(app, scope),
           loadProbes(harness, courseId),
         ]);
+        const uncovered = [...courseProbes]
+          .filter(([id]) => !ids.has(id))
+          .map(([id, probes]) => ({ id, probes, leakScore: scores.get(id) ?? 0 }));
         steps.push("generate", "validate");
         const result = await meter.within(
           validateWithRetry(
@@ -295,7 +299,7 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
               leakScore: guarding.leakScore,
               leakThreshold: DEFAULT_LEAK_THRESHOLD,
               others: others.map((o) => ({ ...o, ...o.hidden })),
-              courseProbes: [...courseProbes.values()].flat(),
+              uncovered,
             },
             {
               judge,
@@ -308,8 +312,10 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
         );
         if (!result || result.fallback) return fallback(result?.failed ?? []);
         // The scores are added before the reply is shown. If another turn raised one meanwhile, this one is not shown.
-        for (const [i, share] of [result.leakShare, ...result.otherShares].entries()) {
-          const id = checkedAgainst[i]?.id;
+        const scored = [...checkedAgainst, ...uncovered];
+        const shares = [result.leakShare, ...result.otherShares, ...result.uncoveredShares];
+        for (const [i, share] of shares.entries()) {
+          const id = scored[i]?.id;
           if (id === undefined || share === 0) continue;
           if ((await addLeakScore(harness, userId, courseId, id, share)) > DEFAULT_LEAK_THRESHOLD) {
             onRejected(["leak_score"]);

@@ -2,7 +2,7 @@
 // written hints, the visible chunks, the probes and the leak score. Meaning checks on free text are the judge's.
 import { NotionVisual, type WrittenHints } from "@boussole/course-pack";
 import type { HintLevel } from "../gate/effort-gate.ts";
-import { type Probe, leakIn, leakShare } from "./leak.ts";
+import { type Probe, isTelling, leakIn, leakShare } from "./leak.ts";
 import { Reply } from "./reply.ts";
 
 /** Above this, the conversation has shown too much of the answer: the rest is a guess (docs/SECURITY.md rule 3). */
@@ -33,8 +33,8 @@ export interface ValidatorContext {
   leakScore: number;
   leakThreshold: number;
   others?: readonly OtherExercise[];
-  /** The probes of every exercise of the course: what the text is about is a guess, a value of a key is not. */
-  courseProbes?: Probe[];
+  /** The rest of the course's exercises: what the text is about is a guess, a value of a key is not. */
+  uncovered?: readonly { probes: Probe[]; leakScore: number }[];
 }
 
 export type CheckName =
@@ -50,11 +50,13 @@ export type CheckName =
   | "judge";
 
 export type Verdict =
-  { ok: true; reply: Reply; leakShare: number; otherShares: number[] } | { ok: false; failed: CheckName[] };
+  | { ok: true; reply: Reply; leakShare: number; otherShares: number[]; uncoveredShares: number[] }
+  | { ok: false; failed: CheckName[] };
 
 /**
  * `raw` is the model's output text. A passing reply's `leakShare` is to be added to the leak score once shown, and
- * each of `otherShares` to the score of the exercise at the same place in `ctx.others`.
+ * each of `otherShares` and `uncoveredShares` to the score of the exercise at the same place in `ctx.others` and
+ * `ctx.uncovered`.
  */
 export function validateReply(raw: string, ctx: ValidatorContext): Verdict {
   const parsed = Reply.safeParse(parseJson(raw));
@@ -63,6 +65,12 @@ export function validateReply(raw: string, ctx: ValidatorContext): Verdict {
   const text = `${reply.hint}\n${reply.phrasing}`;
   const shown = reply.visual === undefined ? text : `${text}\n${JSON.stringify(reply.visual)}`;
   const share = leakShare(shown, ctx.probes);
+
+  // Nothing says the reply is about these: a short member ("a") would fill their score by accident.
+  const uncovered = (ctx.uncovered ?? []).map((o) => ({
+    ...o,
+    share: leakShare(reply.phrasing, o.probes, isTelling),
+  }));
 
   const failed: CheckName[] = [];
   if (!reply.chunk_ids.every((id) => ctx.visibleChunkIds.has(id))) failed.push("chunks");
@@ -82,20 +90,25 @@ export function validateReply(raw: string, ctx: ValidatorContext): Verdict {
     failed.push("code_block");
   if (
     leakIn(shown, ctx.probes) === "leak" ||
-    leakIn(reply.phrasing, ctx.courseProbes ?? []) === "leak" ||
-    others.some((o) => leakIn(reply.phrasing, o.probes) === "leak")
+    [...others, ...uncovered].some((o) => leakIn(reply.phrasing, o.probes) === "leak")
   )
     failed.push("answer_key");
   if (reply.visual !== undefined && !visualFits(reply.visual, ctx.allowedLevel)) failed.push("visual");
   if (
-    [{ leakScore: ctx.leakScore, share }, ...others].some(
+    [{ leakScore: ctx.leakScore, share }, ...others, ...uncovered].some(
       (o) => o.share > 0 && o.leakScore + o.share > ctx.leakThreshold,
     )
   )
     failed.push("leak_score");
 
   return failed.length === 0
-    ? { ok: true, reply, leakShare: share, otherShares: others.map((o) => o.share) }
+    ? {
+        ok: true,
+        reply,
+        leakShare: share,
+        otherShares: others.map((o) => o.share),
+        uncoveredShares: uncovered.map((o) => o.share),
+      }
     : { ok: false, failed };
 }
 

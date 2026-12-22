@@ -5,10 +5,14 @@
 import { AnswerKey, type ItemCheck } from "@boussole/course-pack";
 import type { Sql } from "@boussole/db";
 
-/** Something a reply must not show: a value, a number, every member of a set, or a sequence in order. */
+/**
+ * Something a reply must not show: a value, a number, every member of a set, or a sequence in order.
+ * `second`: another reading of a criterion's number, so it does not count as one more thing to show in `leakShare`.
+ * `plain`: the statement shows a decimal that could be read as this number, so only the plain reading of a reply counts.
+ */
 export type Probe =
   | { kind: "value"; text: string }
-  | { kind: "number"; value: number }
+  | { kind: "number"; value: number; second?: true; plain?: true }
   | { kind: "all"; items: string[] }
   | { kind: "sequence"; items: string[] };
 
@@ -50,14 +54,23 @@ const MIN_WORD = 4;
 
 /** A number not glued to a letter or `_`; `32 000` is one number (same rule as `exerciseValuesIn`). */
 const NUMBER = /(?<![\p{L}\d_])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|(?<![\p{L}\d_])\d+(?:[.,]\d+)?/gu;
+/**
+ * A whole number with one separator between groups of exactly three digits: `24,400`, `24.400`, `24'400`. Not inside a
+ * longer dotted text (`1.300.2`, an IP address). `1.500` may also be a decimal: see `readingsIn`.
+ */
+const GROUPED =
+  /(?<![\p{L}\d_]|\d[.,'\u2019])[1-9]\d{0,2}([.,'\u2019 \u00a0\u202f\u2009])\d{3}(?:\1\d{3})*(?!\1?\d)/gu;
 
 /** What a reply to this exercise must not show. `statement` is the exercise text students already see. */
 export function leakProbes(key: AnswerKey | ItemCheck, statement: string): Probe[] {
   const publicNumbers = new Set(numbersIn(statement));
+  const publicReadings = new Set(readingsIn(statement));
   const publicText = normalize(statement);
   const single = (value: unknown): Probe[] => {
     if (typeof value === "number")
-      return value >= MIN_NUMBER && !publicNumbers.has(value) ? [{ kind: "number", value }] : [];
+      return value >= MIN_NUMBER && !publicNumbers.has(value)
+        ? [{ kind: "number", value, ...(publicReadings.has(value) ? { plain: true } : {}) }]
+        : [];
     if (typeof value !== "string") return [];
     const asNumber = numbersIn(value);
     if (asNumber.length === 1 && normalize(value) === String(asNumber[0])) return single(asNumber[0]);
@@ -87,7 +100,16 @@ export function leakProbes(key: AnswerKey | ItemCheck, statement: string): Probe
     case "json_schema":
       return Object.values(k.expected as Record<string, unknown>).flatMap(single);
     case "rubric":
-      return (k.rubric ?? []).flatMap((criterion) => numbersIn(criterion).flatMap(single));
+      return (k.rubric ?? []).flatMap((criterion) => {
+        const first = numbersIn(criterion);
+        const second = groupedIn(criterion).filter(
+          (n) => n >= MIN_NUMBER && !first.includes(n) && !publicReadings.has(n),
+        );
+        return [
+          ...first.flatMap(single),
+          ...second.map((value): Probe => ({ kind: "number", value, second: true })),
+        ];
+      });
     default:
       return [];
   }
@@ -101,20 +123,37 @@ export function leakIn(reply: string, probes: Probe[]): LeakVerdict {
 
 /**
  * How much of the answer one reply shows, from 0 to 1: the mean over probes of the share each one shows.
- * A set counts each member it names; a sequence counts only in full, since one member alone is a label.
+ * A set counts each member it names and `counts` accepts; a sequence counts only in full, since one member alone is a
+ * label.
  */
-export function leakShare(reply: string, probes: Probe[]): number {
+export function leakShare(
+  reply: string,
+  probes: Probe[],
+  counts: (member: string) => boolean = () => true,
+): number {
   if (probes.length === 0) return 0;
-  return sharesIn(reply, probes).reduce((a, b) => a + b, 0) / probes.length;
+  const shown = sharesIn(reply, probes, counts).reduce((a, b) => a + b, 0);
+  return Math.min(1, shown / Math.max(1, probes.filter((p) => !("second" in p)).length));
 }
 
-function sharesIn(reply: string, probes: Probe[]): number[] {
+/** A set member a reply on another subject would not name by accident: it has a digit (`P4`), or is not short. */
+export function isTelling(member: string): boolean {
+  return /\d/.test(member) || member.length >= MIN_WORD;
+}
+
+function sharesIn(
+  reply: string,
+  probes: Probe[],
+  counts: (member: string) => boolean = () => true,
+): number[] {
   const text = normalize(reply);
-  const numbers = new Set(numbersIn(reply));
+  const plain = new Set(numbersIn(reply));
+  const numbers = new Set(readingsIn(reply));
   return probes.map((p) => {
-    if (p.kind === "number") return numbers.has(p.value) ? 1 : 0;
+    if (p.kind === "number") return (p.plain ? plain : numbers).has(p.value) ? 1 : 0;
     if (p.kind === "value") return wordIn(text, p.text) ? 1 : 0;
-    if (p.kind === "all") return p.items.filter((item) => wordIn(text, item)).length / p.items.length;
+    if (p.kind === "all")
+      return p.items.filter((item) => counts(item) && wordIn(text, item)).length / p.items.length;
     // In order, with only punctuation or spaces between them: "D, B, A" or "D → B → A".
     const between = "[^\\p{L}\\p{N}]+";
     return new RegExp(bounded(p.items.map(escape).join(between)), "u").test(text) ? 1 : 0;
@@ -137,6 +176,15 @@ function numbersIn(text: string): number[] {
   return [...text.matchAll(NUMBER)].map((m) =>
     Number(m[0].replace(/[ \u00a0\u202f]/g, "").replace(",", ".")),
   );
+}
+
+/** Every number a text may show: `12,500` is 12.5 and 12500. A false match costs a fallback, a miss shows an answer. */
+function readingsIn(text: string): number[] {
+  return [...numbersIn(text), ...groupedIn(text)];
+}
+
+function groupedIn(text: string): number[] {
+  return [...text.matchAll(GROUPED)].map((m) => Number(m[0].replace(/\D/g, "")));
 }
 
 function normalize(text: string): string {
