@@ -1,0 +1,362 @@
+// One student turn (docs/ARCHITECTURE.md, the student turn): guard, attempt quality, answer check, effort gate,
+// diagnosis, reply, validator, trace. The only path from a route to the harness; the order is fixed here (ADR 0002).
+import type { AnswerVsExpected } from "@boussole/course-pack";
+import type { Sql } from "@boussole/db";
+import { checkAttemptQuality } from "../checks/attempt-quality.ts";
+import { answerVsExpectedFor, checkExerciseAttempt, type ExerciseCheck } from "../checks/check-exercise.ts";
+import { diagnose } from "../diagnosis/index.ts";
+import {
+  type Attempt,
+  DEFAULT_HINT_CEILING,
+  DEFAULT_MIN_HINT_DELAY_MS,
+  type HintLevel,
+} from "../gate/effort-gate.ts";
+import { gateTurn } from "../gate/store.ts";
+import { guardInput } from "../guard/index.ts";
+import { replyGenerator } from "../loop/index.ts";
+import { PROMPT_VERSION, type PromptKind } from "../loop/prompts.ts";
+import type { ModelProvider } from "../loop/provider.ts";
+import { type EmbedQuery, visibleChunkIds } from "../loop/tools.ts";
+import {
+  recordTurn,
+  type ReplyFields,
+  type TurnAction,
+  type TurnOutcome,
+  type TurnStep,
+} from "../trace/index.ts";
+import { type HiddenContent, hiddenContentFor } from "../validator/context.ts";
+import { JUDGE_PROMPT_VERSION } from "../validator/judge-prompts.ts";
+import type { Judge } from "../validator/judge.ts";
+import { addLeakScore, leakScoreOf } from "../validator/leak-score.ts";
+import { FALLBACK_LEVEL_0, validateWithRetry } from "../validator/run.ts";
+import { type CheckName, DEFAULT_LEAK_THRESHOLD, writtenHint } from "../validator/validate.ts";
+import { limitsFor } from "./limits.ts";
+import { matchByCode, nearestExercise, visibleTexts } from "./match.ts";
+import { turnMeter } from "./meter.ts";
+import { REPLIES } from "./replies.ts";
+
+/** Under 5 s per turn (docs/EVALS.md): the rest is for the database and the network. */
+export const TURN_BUDGET_MS = 4500;
+/** With less than this left, a model reply is not started: it would be paid for and thrown away. */
+export const MIN_REPLY_MS = 1000;
+
+/** No default for the model, the judge or the embedder: a caller that forgets one does not compile. */
+export interface TutorDeps {
+  /** Harness role. */
+  harness: Sql;
+  /** App role: everything the model's tools read. */
+  app: Sql;
+  provider: ModelProvider;
+  judge: Judge;
+  embed: EmbedQuery;
+  /** The prof's list of graded work; empty for the pilot (docs/PRODUCT.md). */
+  gradedWork?: readonly string[];
+  budgetMs?: number;
+  now?: () => Date;
+  /** Told why a model reply failed: never the student's text nor the reply. */
+  log?: (message: string) => void;
+}
+
+/** `userId` and `courseId` come from the session; `exerciseId` from the URL, null outside an exercise. */
+export interface TurnRequest {
+  userId: string;
+  courseId: string;
+  action: TurnAction;
+  exerciseId: string | null;
+  text: string;
+}
+
+export type TurnResult =
+  { ok: true; reply: ReplyFields } | { ok: false; error: "unknown_exercise" | "turn_in_progress" };
+
+export interface Tutor {
+  turn(request: TurnRequest): Promise<TurnResult>;
+}
+
+export function createTutor(deps: TutorDeps): Tutor {
+  // One turn at a time per student: parallel requests cannot outrun the hourly limits. Per process, so several API
+  // processes could each let one turn pass; what must never break (checks, leak score) is settled in the database.
+  const running = new Set<string>();
+  return {
+    async turn(request) {
+      if (running.has(request.userId)) return { ok: false, error: "turn_in_progress" };
+      running.add(request.userId);
+      try {
+        return await runTurn(deps, request);
+      } finally {
+        running.delete(request.userId);
+      }
+    },
+  };
+}
+
+interface ExerciseContext {
+  id: string;
+  notionId: string;
+  maxChecks: number;
+  statement: string;
+  hidden: HiddenContent;
+}
+
+/** What the turn says, before the trace. */
+interface Said {
+  reply: string;
+  refusal?: boolean;
+  chunkIds?: string[];
+  validator?: { failed: CheckName[]; fallback: boolean };
+}
+
+async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResult> {
+  const { harness, app } = deps;
+  const { userId, courseId, action } = request;
+  const started = performance.now();
+  const known = await app`
+    SELECT 1 FROM exercises WHERE course_id = ${courseId} AND id = ${request.exerciseId}`;
+  if (request.exerciseId !== null && known.length === 0) return { ok: false, error: "unknown_exercise" };
+
+  const meter = turnMeter(deps.budgetMs ?? TURN_BUDGET_MS);
+  try {
+    const steps: TurnStep[] = ["guard"];
+    const guard = guardInput(request.text, deps.gradedWork ?? []);
+    const { text } = guard;
+    const { statements, corpus } = await visibleTexts(app, courseId);
+    // An attempt is graded with the key of the exercise it was sent to, whatever it says.
+    const exerciseId =
+      action === "submit_attempt"
+        ? request.exerciseId
+        : matchByCode(text, request.exerciseId, statements, corpus);
+    const exercise =
+      exerciseId === null ? null : await exerciseContext(deps, courseId, exerciseId, statements);
+    const limits = await limitsFor(harness, { userId, courseId, exerciseId });
+    const judge: Judge = { ...deps.judge, provider: meter.wrap(deps.judge.provider, JUDGE_PROMPT_VERSION) };
+
+    // Attempt quality and answer check. Text the guard flagged is never an attempt.
+    let checked: ExerciseCheck | null = null;
+    if (exercise && action === "submit_attempt" && guard.counts_as_attempt) {
+      steps.push("quality", "check");
+      let quality = checkAttemptQuality(text, exercise.statement);
+      if (quality.outcome === "borderline" && !limits.attemptJudge)
+        quality = { outcome: "not_real", reason: "judge" };
+      checked = await checkExerciseAttempt(
+        harness,
+        { courseId, exerciseId: exercise.id, userId },
+        text,
+        quality,
+        {
+          judge: limits.attemptJudge ? judge : { ...judge, provider: closed(judge.provider) },
+          statement: exercise.statement,
+        },
+      );
+      if (meter.totals().llmCalls > 0) steps.push("judge");
+    }
+
+    // Effort gate, on the quality the judge resolved. No lock is held outside this call.
+    let level: HintLevel = 0;
+    let leakScore = 0;
+    let checksLeft: number | null = null;
+    let answerCheck: TurnOutcome["answerCheck"] = action === "submit_attempt" ? "not_checked" : null;
+    let attempts = 0;
+    if (exercise) {
+      steps.push("gate");
+      const attempt: Attempt | null = checked && { quality: checked.quality, check: checked.check };
+      const gate = await gateTurn(
+        harness,
+        { userId, courseId, exerciseId: exercise.id },
+        {
+          attempt,
+          visuals: [],
+          now: deps.now?.() ?? new Date(),
+          settings: {
+            hint_ceiling: DEFAULT_HINT_CEILING,
+            min_hint_delay_ms: DEFAULT_MIN_HINT_DELAY_MS,
+            max_checks: exercise.maxChecks,
+          },
+        },
+      );
+      level = gate.allowed_hint_level;
+      leakScore = gate.leakScore;
+      attempts = gate.state.attempts;
+      checksLeft = Math.max(0, exercise.maxChecks - gate.state.checks_used);
+      // Another turn used the last check in between: this verdict was not paid for, so nobody sees it.
+      if (checked && checked.check !== "not_checked" && !gate.checkCounted)
+        checked = { ...checked, check: "not_checked", reason: "no_checks_left" };
+      if (checked) answerCheck = checked.check;
+    }
+    const hint = exercise ? writtenHint(exercise.hidden, level) : "";
+    /** The written hint alone, or the fixed guiding question at level 0. */
+    const safe = hint || FALLBACK_LEVEL_0;
+
+    const generate = async (kind: PromptKind, lead: string): Promise<Said> => {
+      const fallback = (failed: CheckName[]): Said => {
+        steps.push("fallback");
+        return { reply: paragraphs(lead, safe), validator: { failed, fallback: true } };
+      };
+      const enough = () => meter.remainingMs() >= MIN_REPLY_MS;
+      if (!enough()) return fallback([]);
+      try {
+        // No sure match: the nearest exercise's key, hints and leak score still protect the reply, at level 0.
+        const nearest = exercise
+          ? exercise.id
+          : await meter.within(nearestExercise(app, courseId, deps.embed, text));
+        const guarding =
+          exercise ?? (nearest ? await exerciseContext(deps, courseId, nearest, statements) : null);
+        if (!guarding || !enough()) return fallback([]);
+        const scope = { courseId, notionId: guarding.notionId };
+        const generator = replyGenerator(
+          {
+            kind,
+            allowedLevel: level,
+            writtenHint: hint,
+            statement: exercise?.statement ?? "aucun",
+            summary: {
+              attempts,
+              hintLevel: level,
+              misconceptionsSeen: exercise ? await misconceptionsSeen(harness, request, exercise.id) : [],
+            },
+            attempt: text,
+          },
+          meter.wrap(deps.provider, PROMPT_VERSION),
+          {
+            app,
+            scope,
+            embed: (query) => {
+              if (!steps.includes("retrieval")) steps.push("retrieval");
+              return deps.embed(query);
+            },
+          },
+        );
+        const visible = await visibleChunkIds(app, scope);
+        const score = exercise ? leakScore : await leakScoreOf(harness, userId, courseId, guarding.id);
+        steps.push("generate", "validate");
+        const result = await meter.within(
+          validateWithRetry(
+            generator.generate,
+            {
+              allowedLevel: level,
+              writtenHints: guarding.hidden.writtenHints,
+              visibleChunkIds: visible,
+              statement: guarding.statement,
+              probes: guarding.hidden.probes,
+              leakScore: score,
+              leakThreshold: DEFAULT_LEAK_THRESHOLD,
+            },
+            { judge, key: guarding.hidden.key, studentText: text },
+          ),
+        );
+        if (!result || result.fallback) return fallback(result?.failed ?? []);
+        // The score is added before the reply is shown. If another turn raised it meanwhile, this one is not shown.
+        if (
+          result.leakShare > 0 &&
+          (await addLeakScore(harness, userId, courseId, guarding.id, result.leakShare)) >
+            DEFAULT_LEAK_THRESHOLD
+        )
+          return fallback(["leak_score"]);
+        const { phrasing, chunk_ids } = result.reply;
+        // A question gets its answer; the hint was already served by its own turn.
+        const reply = kind === "question" ? phrasing : paragraphs(phrasing, hint);
+        return { reply, chunkIds: chunk_ids, validator: { failed: [], fallback: false } };
+      } catch (e) {
+        (deps.log ?? console.error)(`Model reply failed: ${e instanceof Error ? e.message : String(e)}`);
+        return fallback([]);
+      }
+    };
+
+    let misconceptionId: string | null = null;
+    let visual: AnswerVsExpected | null = null;
+    const say = async (): Promise<Said> => {
+      if (guard.graded_work !== null || guard.injection.length > 0) {
+        steps.push("refusal");
+        return { reply: guard.graded_work ? REPLIES.gradedWork : REPLIES.injection, refusal: true };
+      }
+      if (action === "ask_hint") return { reply: hint ? paragraphs(REPLIES.beforeHint, hint) : safe };
+      if (action === "free_text") {
+        if (limits.model) return generate("question", "");
+        steps.push("refusal");
+        return { reply: paragraphs(REPLIES.limit, safe), refusal: true };
+      }
+      if (!checked || !exercise) throw new Error("An attempt needs an exercise");
+      if (checked.check === "not_checked") {
+        if (checked.reason === "not_real") return { reply: REPLIES.notReal };
+        if (checked.reason === "judge_failed") return { reply: paragraphs(REPLIES.judgeFailed, hint) };
+        steps.push("refusal");
+        return { reply: paragraphs(REPLIES.noChecksLeft, hint), refusal: true };
+      }
+      if (checked.check === "correct") return { reply: REPLIES.correct };
+      steps.push("diagnosis");
+      // Per-item outcomes reach the student only here, from hint level 2 (docs/SECURITY.md, checker as oracle).
+      visual = await answerVsExpectedFor(harness, { courseId, exerciseId: exercise.id }, text, level);
+      const diagnosis = await diagnose(harness, courseId, exercise.id, text);
+      if (diagnosis.kind === "known") {
+        misconceptionId = diagnosis.misconceptionId;
+        return { reply: paragraphs(diagnosis.feedback, hint) };
+      }
+      return limits.model ? generate("diagnosis", REPLIES.wrong) : { reply: paragraphs(REPLIES.wrong, safe) };
+    };
+    const said = await say();
+
+    const reply = await recordTurn(harness, {
+      userId,
+      courseId,
+      exerciseId: exercise?.id ?? null,
+      notionId: exercise?.notionId ?? null,
+      action,
+      guard,
+      steps,
+      chunkIds: said.chunkIds ?? [],
+      ...meter.totals(),
+      hintLevel: level,
+      answerCheck,
+      misconceptionId,
+      validator: said.validator ?? null,
+      refusal: said.refusal ?? false,
+      checksLeft,
+      ...(visual === null ? {} : { visual }),
+      latencyMs: Math.round(performance.now() - started),
+      reply: said.reply,
+    });
+    return { ok: true, reply };
+  } finally {
+    meter.stop();
+  }
+}
+
+async function exerciseContext(
+  { app, harness }: TutorDeps,
+  courseId: string,
+  exerciseId: string,
+  statements: ReadonlyMap<string, string>,
+): Promise<ExerciseContext> {
+  const [row] = await app<{ notion_id: string; max_checks: number }[]>`
+    SELECT notion_id, max_checks FROM exercises WHERE course_id = ${courseId} AND id = ${exerciseId}`;
+  const statement = statements.get(exerciseId);
+  if (!row || statement === undefined)
+    throw new Error(`Exercise ${exerciseId} has no statement in this course`);
+  return {
+    id: exerciseId,
+    notionId: row.notion_id,
+    maxChecks: row.max_checks,
+    statement,
+    hidden: await hiddenContentFor(harness, courseId, exerciseId, statement),
+  };
+}
+
+async function misconceptionsSeen(
+  harness: Sql,
+  { userId, courseId }: TurnRequest,
+  exerciseId: string,
+): Promise<string[]> {
+  const rows = await harness<{ id: string }[]>`
+    SELECT DISTINCT misconception_id AS id FROM traces
+    WHERE course_id = ${courseId} AND user_id = ${userId} AND exercise_id = ${exerciseId}
+      AND misconception_id IS NOT NULL ORDER BY id`;
+  return rows.map((r) => r.id);
+}
+
+/** A provider that refuses every call: the student reached a limit. The answer check then fails closed. */
+function closed(provider: ModelProvider): ModelProvider {
+  return { ...provider, stream: () => Promise.reject(new Error("Model call limit reached")) };
+}
+
+function paragraphs(...parts: string[]): string {
+  return parts.filter(Boolean).join("\n\n");
+}

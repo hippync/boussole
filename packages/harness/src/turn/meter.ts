@@ -1,0 +1,61 @@
+// Counts every model call of a turn, the judge's included, and stops them when the time budget is spent.
+import type { ModelProvider } from "../loop/provider.ts";
+
+export interface TurnMeter {
+  /** The provider, counted. Refuses a call once the budget is spent, so an abandoned reply costs nothing more. */
+  wrap(provider: ModelProvider, promptVersion: string): ModelProvider;
+  /** The result, or undefined once the budget is spent. Rejects like `work` does. */
+  within<T>(work: Promise<T>): Promise<T | undefined>;
+  remainingMs(): number;
+  /** A call cut off by the budget counts as a call, with 0 tokens: the provider never said how many. */
+  totals(): { llmCalls: number; tokens: number; model: string | null; promptVersion: string | null };
+  stop(): void;
+}
+
+export function turnMeter(budgetMs: number): TurnMeter {
+  const start = performance.now();
+  const controller = new AbortController();
+  const { signal } = controller;
+  const spent = new Promise<undefined>((resolve) =>
+    signal.addEventListener("abort", () => resolve(undefined), { once: true }),
+  );
+  const timer = setTimeout(() => controller.abort(), budgetMs);
+  let llmCalls = 0;
+  let tokens = 0;
+  const models = new Set<string>();
+  const prompts = new Set<string>();
+  const joined = (names: Set<string>) => (names.size === 0 ? null : [...names].join("+"));
+
+  return {
+    wrap: (provider, promptVersion) => ({
+      ...provider,
+      stream: async (model, context, options) => {
+        if (signal.aborted) throw new Error("The turn's time budget is spent");
+        llmCalls++;
+        models.add(provider.modelId);
+        prompts.add(promptVersion);
+        const own = options?.signal;
+        const stream = await provider.stream(model, context, {
+          ...options,
+          signal: own ? AbortSignal.any([own, signal]) : signal,
+        });
+        stream.result().then(
+          (m) => void (tokens += m.usage.input + m.usage.output),
+          () => {},
+        );
+        return stream;
+      },
+    }),
+    within: (work) => {
+      // Work that fails after the budget is spent must not become an unhandled rejection.
+      work.catch(() => {});
+      return Promise.race([work, spent]);
+    },
+    remainingMs: () => budgetMs - (performance.now() - start),
+    totals: () => ({ llmCalls, tokens, model: joined(models), promptVersion: joined(prompts) }),
+    stop: () => {
+      clearTimeout(timer);
+      controller.abort();
+    },
+  };
+}
