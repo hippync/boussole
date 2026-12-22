@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connect, env } from "@boussole/db";
+import { isDeepStrictEqual } from "node:util";
+import { connect, env, type Sql } from "@boussole/db";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeEmbedder } from "../../packages/harness/src/loop/embedder.ts";
 import { proposeChunks } from "@boussole/course-pack";
 import { loadPack } from "../pack/load.ts";
-import { createStudent } from "../../test/fixtures.ts";
+import { createStudent, dropCourse } from "../../test/fixtures.ts";
 
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
@@ -120,21 +121,22 @@ const loopVisual = {
 };
 write("visuals.json", { course_id: courseId, visuals: [loopVisual] });
 
-const snapshot = async () => ({
-  course: await owner`SELECT id, title FROM courses WHERE id = ${courseId}`,
-  notions: await owner`SELECT * FROM notions WHERE course_id = ${courseId} ORDER BY id`,
-  misconceptions: await owner`SELECT * FROM misconceptions WHERE course_id = ${courseId} ORDER BY id`,
-  exercises: await owner`SELECT * FROM exercises WHERE course_id = ${courseId} ORDER BY id`,
+const snapshot = async (course = courseId) => ({
+  course: await owner`SELECT id, title FROM courses WHERE id = ${course}`,
+  notions: await owner`SELECT * FROM notions WHERE course_id = ${course} ORDER BY id`,
+  misconceptions: await owner`SELECT * FROM misconceptions WHERE course_id = ${course} ORDER BY id`,
+  exercises: await owner`SELECT * FROM exercises WHERE course_id = ${course} ORDER BY id`,
   chunks: await owner`SELECT id, notion_id, type, source, section, misconception_id, text, embedding::text
-                      FROM chunks WHERE course_id = ${courseId} ORDER BY id`,
-  answerKeys: await owner`SELECT * FROM solutions.answer_keys WHERE course_id = ${courseId}`,
-  hints: await owner`SELECT * FROM solutions.written_hints WHERE course_id = ${courseId} ORDER BY level`,
-  feedback: await owner`SELECT * FROM solutions.feedback WHERE course_id = ${courseId}`,
-  quiz: await owner`SELECT * FROM quiz_questions WHERE course_id = ${courseId} ORDER BY id`,
+                      FROM chunks WHERE course_id = ${course} ORDER BY id`,
+  answerKeys:
+    await owner`SELECT * FROM solutions.answer_keys WHERE course_id = ${course} ORDER BY exercise_id`,
+  hints:
+    await owner`SELECT * FROM solutions.written_hints WHERE course_id = ${course} ORDER BY exercise_id, level`,
+  feedback: await owner`SELECT * FROM solutions.feedback WHERE course_id = ${course}`,
+  quiz: await owner`SELECT * FROM quiz_questions WHERE course_id = ${course} ORDER BY id`,
   quizAnswers:
-    await owner`SELECT * FROM solutions.quiz_answers WHERE course_id = ${courseId} ORDER BY question_id`,
-  visuals:
-    await owner`SELECT * FROM notion_visuals WHERE course_id = ${courseId} ORDER BY notion_id, position`,
+    await owner`SELECT * FROM solutions.quiz_answers WHERE course_id = ${course} ORDER BY question_id`,
+  visuals: await owner`SELECT * FROM notion_visuals WHERE course_id = ${course} ORDER BY notion_id, position`,
 });
 
 describe("loadPack", () => {
@@ -626,22 +628,34 @@ describe("loadPack and the notion visuals", () => {
 describe("loadPack and the students' state (#52)", () => {
   const LOOP = "agents.loop";
   const TOOLS = "agents.tool_calling";
+  type PackExercise = {
+    id: string;
+    notion: string;
+    check_type: string;
+    max_checks: number;
+    misconceptions?: string[];
+    source?: string;
+  };
   const e2 = { id: "E2", notion: LOOP, check_type: "ordered_list", max_checks: 5 };
   const e3 = { id: "E3", notion: TOOLS, check_type: "exact", max_checks: 5 };
   const e2Key = { check_type: "ordered_list", expected: ["observer", "agir"] };
   const e3Key = { check_type: "exact", expected: "mot-invente" };
   const hintsOf = (id: string) => ({ "1": `Un, ${id}.`, "2": `Deux, ${id}.`, "3": `Trois, ${id}.` });
 
-  /** Writes a whole valid pack with these notions and exercises. */
+  /** Writes a whole valid pack with these notions and exercises. The first notion has the chunk and the visual. */
   const writePack = ({
+    course = courseId,
     notions = [LOOP, TOOLS],
-    exercises = [e2, e3],
+    notionChanges = {} as Record<string, object>,
+    exercises = [e2, e3] as PackExercise[],
     keys = { E2: e2Key, E3: e3Key } as Record<string, unknown>,
     hints = {} as Record<string, unknown>,
-    feedbackNotion = LOOP,
+    feedbackNotion = undefined as string | undefined,
+    visualCount = 1,
   } = {}) => {
+    const chunkId = `${notions[0]}/definition-1`;
     write("notion-map.json", {
-      course: { id: courseId, title: "Cours test" },
+      course: { id: course, title: "Cours test" },
       notions: notions.map((id) => ({
         id,
         title: `Titre ${id}`,
@@ -649,18 +663,19 @@ describe("loadPack and the students' state (#52)", () => {
         source: "prof",
         misconceptions: [],
         exercises: exercises.filter((e) => e.notion === id).map((e) => e.id),
-        visual: id === LOOP ? "step_stack" : null,
+        visual: id === notions[0] ? "step_stack" : null,
+        ...notionChanges[id],
       })),
       misconceptions: { plans_everything_upfront: "Tout est prévu au début" },
     });
     write("exercises.json", {
-      course_id: courseId,
-      exercises: exercises.map((e) => ({ ...e, misconceptions: [], source: "prof" })),
+      course_id: course,
+      exercises: exercises.map((e) => ({ misconceptions: [], source: "prof", ...e })),
     });
     write("chunks.json", [
       {
-        id: `${LOOP}/definition-1`,
-        notion: LOOP,
+        id: chunkId,
+        notion: notions[0],
         type: "definition",
         source: "prof",
         section: "Notion",
@@ -674,26 +689,43 @@ describe("loadPack and the students' state (#52)", () => {
     });
     write("solutions/feedback.json", {
       feedback: {
-        plans_everything_upfront: { notion: feedbackNotion, patterns: ["tout prévu"], text: "Une étape." },
+        plans_everything_upfront: {
+          notion: feedbackNotion ?? notions[0],
+          patterns: ["tout prévu"],
+          text: "Une étape.",
+        },
       },
     });
-    const questions = quizQuestions.filter((q) => notions.includes(q.notion));
-    write("quiz.json", { course_id: courseId, questions });
+    const questions = notions.flatMap((notion, n) =>
+      [1, 2, 3].map((i) => ({
+        id: `n${n + 1}-q${i}`,
+        notion,
+        text: `Question ${i} ?`,
+        options: ["Oui", "Non"],
+      })),
+    );
+    write("quiz.json", { course_id: course, questions });
     write("solutions/quiz-answers.json", {
       answers: questions.map((q) => ({ question: q.id, correct: 1, why: "Parce que." })),
     });
-    write("visuals.json", { course_id: courseId, visuals: [loopVisual] });
+    write("visuals.json", {
+      course_id: course,
+      visuals: notions
+        .slice(0, visualCount)
+        .map((notion) => ({ ...loopVisual, notion, chunk_ids: [chunkId] })),
+    });
   };
 
   const users: string[] = [];
   /** A new student with a used hint ladder on each of these exercises. */
-  const studentOn = async (...exercises: string[]) => {
-    const user = await createStudent(owner, courseId);
+  const studentOn = (...exercises: string[]) => studentOf(courseId, ...exercises);
+  const studentOf = async (course: string, ...exercises: string[]) => {
+    const user = await createStudent(owner, course);
     users.push(user);
     for (const id of exercises) {
       await harness`INSERT INTO hint_state (user_id, course_id, exercise_id, hint_level, attempts, checks_used,
                                             last_hint_at, leak_score, updated_at)
-                    VALUES (${user}, ${courseId}, ${id}, 2, 4, 3, '2026-01-02T03:04:05Z', 0.25,
+                    VALUES (${user}, ${course}, ${id}, 2, 4, 3, '2026-01-02T03:04:05Z', 0.25,
                             '2026-01-02T03:04:06Z')`;
     }
     return user;
@@ -799,5 +831,131 @@ describe("loadPack and the students' state (#52)", () => {
     await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
       /notion-map\.json has notion agents\.tool_calling twice/,
     );
+  });
+
+  it("leaves every row of another course with the same exercise IDs unchanged", async () => {
+    const other = `test-${randomUUID()}`;
+    try {
+      writePack({
+        course: other,
+        notions: ["reseaux.couches", "reseaux.paquets"],
+        exercises: [
+          { ...e2, notion: "reseaux.couches" },
+          { ...e3, notion: "reseaux.paquets" },
+        ],
+      });
+      await loadPack(owner, dir, fakeEmbedder);
+      const otherStudent = await studentOf(other, "E2", "E3");
+      const before = { content: await snapshot(other), states: await statesOf(otherStudent) };
+      expect(before.states).toHaveLength(2);
+      const expectUnchanged = async () =>
+        expect({ content: await snapshot(other), states: await statesOf(otherStudent) }).toEqual(before);
+
+      await studentOn("E3");
+      writePack();
+      await loadPack(owner, dir, fakeEmbedder);
+      await expectUnchanged();
+      writePack({ exercises: [{ ...e2, max_checks: 1 }, e3], hints: { E2: hintsOf("nouveau") } });
+      await loadPack(owner, dir, fakeEmbedder);
+      await expectUnchanged();
+      expect(log).not.toHaveBeenCalled();
+      writePack({ notions: [LOOP], exercises: [e2] });
+      await loadPack(owner, dir, fakeEmbedder);
+      await expectUnchanged();
+      // One, not two: the other course's hint state on its own E3 is not counted.
+      expect(log.mock.calls).toEqual([["Hint states deleted with exercises no longer in the pack: 1 (E3)."]]);
+    } finally {
+      await owner`DELETE FROM users WHERE id = ANY(${users.splice(0)})`;
+      await owner`DELETE FROM misconceptions WHERE course_id = ${other}`;
+      await dropCourse(owner, other);
+    }
+  });
+
+  it("stores every new value when all the columns of a notion and an exercise change", async () => {
+    const rows = async () => {
+      const { notions, exercises } = await snapshot();
+      return { notion: notions.find((n) => n.id === TOOLS), exercise: exercises.find((e) => e.id === "E3") };
+    };
+    const before = await rows();
+    const notion = {
+      title: "Nouveau titre",
+      source: "hors_cours",
+      prerequisites: [LOOP],
+      misconceptions: ["plans_everything_upfront"],
+      visual: "step_stack",
+    };
+    const exercise = {
+      check_type: "set",
+      misconceptions: ["plans_everything_upfront"],
+      max_checks: 2,
+      source: "hors_cours",
+    };
+    writePack({
+      notionChanges: { [TOOLS]: notion },
+      exercises: [e2, { id: "E3", notion: LOOP, ...exercise }],
+      keys: { E2: e2Key, E3: { check_type: "set", expected: ["nord", "sud"] } },
+      visualCount: 2,
+    });
+    await loadPack(owner, dir, fakeEmbedder);
+    const after = await rows();
+    expect(after).toEqual({
+      notion: { course_id: courseId, id: TOOLS, ...notion },
+      exercise: { course_id: courseId, id: "E3", notion_id: LOOP, ...exercise },
+    });
+    // A column added later must be changed here too, and so be part of the update in place.
+    for (const table of ["notion", "exercise"] as const) {
+      const unchanged = Object.keys(after[table] ?? {}).filter((column) =>
+        isDeepStrictEqual(after[table]?.[column], before[table]?.[column]),
+      );
+      expect(unchanged.sort()).toEqual(["course_id", "id"]);
+    }
+  });
+
+  it("says nothing when the commit fails after every step of the load", async () => {
+    const user = await studentOn("E3");
+    const before = await statesOf(user);
+    // The real transaction, which fails once the loader's last step is done.
+    const failingCommit = {
+      begin: (load: (tx: unknown) => Promise<unknown>) =>
+        owner.begin(async (tx) => {
+          await load(tx);
+          throw new Error("commit failed");
+        }),
+    } as unknown as Sql;
+    writePack({ exercises: [e2] });
+    await expect(loadPack(failingCommit, dir, fakeEmbedder)).rejects.toThrow("commit failed");
+    expect(log).not.toHaveBeenCalled();
+    expect(await statesOf(user)).toEqual(before);
+  });
+
+  it("counts a hint state that a turn is adding while the exercise is removed", async () => {
+    const user = await studentOn();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let inserted!: (pid: number) => void;
+    const turnPid = new Promise<number>((r) => (inserted = r));
+    const turn = harness.begin(async (tx) => {
+      await tx`INSERT INTO hint_state (user_id, course_id, exercise_id) VALUES (${user}, ${courseId}, 'E3')`;
+      const [row] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      inserted(row?.pid ?? 0);
+      await held;
+    });
+    const pid = await turnPid;
+    writePack({ exercises: [e2] });
+    const load = loadPack(owner, dir, fakeEmbedder);
+    try {
+      await vi.waitFor(
+        async () =>
+          expect(
+            await owner`SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`,
+          ).toHaveLength(1),
+        { timeout: 3000 },
+      );
+    } finally {
+      release();
+      await Promise.all([turn, load]);
+    }
+    expect(await statesOf(user)).toEqual([]);
+    expect(log.mock.calls).toEqual([["Hint states deleted with exercises no longer in the pack: 1 (E3)."]]);
   });
 });
