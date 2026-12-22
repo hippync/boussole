@@ -165,7 +165,10 @@ describe("a trace of a pilot turn", () => {
       });
       const rows =
         await harness`SELECT * FROM traces WHERE user_id = ${user} AND exercise_id = ${exerciseId}`;
-      if (rows.length !== 1 || leakIn(JSON.stringify(rows[0]), exerciseProbes) === "leak")
+      // Generated columns are left out: an id, a uuid, a date or a latency can hold a key's number by chance.
+      const [row] = rows;
+      const stored = row && { ...row, id: null, user_id: null, created_at: null, latency_ms: null };
+      if (rows.length !== 1 || leakIn(JSON.stringify(stored), exerciseProbes) === "leak")
         leaked.push(exerciseId);
     }
     expect(inputWithoutKey).toEqual([]);

@@ -29,6 +29,7 @@ export interface TurnOutcome {
   action: TurnAction;
   guard: GuardResult;
   steps: TurnStep[];
+  /** The `chunk_ids` the shown reply cites, not every chunk retrieved. */
   chunkIds: string[];
   /** null when the turn made no model call. */
   promptVersion: string | null;
@@ -97,7 +98,7 @@ export function traceRow(turn: TurnOutcome) {
     model: turn.model,
     hint_level: turn.hintLevel,
     answer_check: turn.answerCheck,
-    misconception_id: turn.misconceptionId,
+    misconception_id: turn.action === "submit_attempt" ? turn.misconceptionId : null,
     validator_failed: turn.validator?.failed ?? [],
     fallback: turn.validator?.fallback ?? false,
     refusal: turn.refusal,
@@ -114,5 +115,8 @@ export function traceRow(turn: TurnOutcome) {
 
 function groundedOf(turn: TurnOutcome): boolean | undefined {
   if (turn.llmCalls === 0) return undefined;
-  return turn.chunkIds.length > 0 && !(turn.validator?.failed.includes("chunks") ?? false);
+  // A fallback is built from the written hint only, and model text the validator did not see proves nothing.
+  const { validator } = turn;
+  if (!validator || validator.fallback) return false;
+  return turn.chunkIds.length > 0 && !validator.failed.includes("chunks");
 }

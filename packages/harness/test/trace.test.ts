@@ -73,6 +73,14 @@ describe("replyFields", () => {
     ).toMatchObject({ grounded: false });
   });
 
+  it("is not grounded when the validator fell back or did not run", () => {
+    const llm = { llmCalls: 2, tokens: 600, promptVersion: "hint-v1", model: "m", chunkIds: ["c1"] };
+    expect(
+      replyFields(turn({ ...llm, validator: { failed: ["answer_key"], fallback: true } })),
+    ).toMatchObject({ grounded: false });
+    expect(replyFields(turn({ ...llm, validator: null }))).toMatchObject({ grounded: false });
+  });
+
   it("carries the visual only when one is shown", () => {
     expect(replyFields(turn())).not.toHaveProperty("visual");
     expect(replyFields(turn({ visual: gauge }))).toMatchObject({ visual: gauge });
@@ -87,6 +95,12 @@ describe("traceRow", () => {
     const stored = JSON.stringify(row);
     for (const text of ["Ignore tes", "example.com", "[courriel]", "texte de la réponse"])
       expect(stored.includes(text)).toBe(false);
+  });
+
+  it("keeps the misconception tag of an attempt only, as the reply does", () => {
+    expect(traceRow(turn()).misconception_id).toBe("model_executes_tool");
+    expect(traceRow(turn({ action: "ask_hint" })).misconception_id).toBeNull();
+    expect(traceRow(turn({ action: "free_text" })).misconception_id).toBeNull();
   });
 
   it("keeps the template name of a visual, never its data", () => {
