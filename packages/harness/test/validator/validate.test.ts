@@ -43,6 +43,35 @@ describe("validateReply", () => {
     expect(validateReply(reply(), context())).toMatchObject({ ok: true, leakShare: 0 });
   });
 
+  describe("the other exercises the text may be about", () => {
+    const members = ["membre-nord", "membre-sud", "membre-est", "membre-ouest"];
+    const other = {
+      statement: "Quels sont les quatre points de repère du guide ?",
+      writtenHints: { "1": "Regarde la carte posée sur la grande table ronde.", "2": "deux", "3": "trois" },
+      probes: leakProbes({ check_type: "set", expected: members }, ""),
+      leakScore: 0,
+    };
+    const says = (phrasing: string, over = {}) =>
+      validateReply(reply({ phrasing }), context({ others: [{ ...other, ...over }] }));
+
+    it("refuses their answer, their leak score above the threshold, and any of their hints", () => {
+      expect(says(`Ce sont ${members.join(", ")}.`)).toMatchObject({ failed: ["answer_key", "leak_score"] });
+      expect(says("Pense à membre-nord.", { leakScore: 0.5 })).toMatchObject({ failed: ["leak_score"] });
+      expect(says("Regarde la carte posée sur la grande table ronde.")).toMatchObject({
+        failed: ["later_hint"],
+      });
+    });
+
+    it("counts each share apart: more exercises never make one leak look smaller", () => {
+      expect(says("Pense à membre-nord.")).toMatchObject({ ok: true, leakShare: 0, otherShares: [0.25] });
+    });
+
+    it("never blocks the written hint of the turn's own exercise", () => {
+      const probes = leakProbes({ check_type: "exact", expected: "outils déclarés" }, "");
+      expect(says("Relis bien.", { probes })).toMatchObject({ ok: true });
+    });
+  });
+
   describe("schema", () => {
     it("fails a reply that is not JSON", () => {
       expect(failed("Le harness exécute l'outil.")).toEqual(["schema"]);

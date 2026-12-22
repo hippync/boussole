@@ -2,6 +2,7 @@
 // net.Socket.prototype.connect, a Node built-in shared by every copy of the AWS SDK, which TLS and HTTP/2 use too.
 // On for every test (test/setup.ts) and for the eval run with the fake model, so neither can reach AWS even when
 // the machine has AWS credentials.
+// Not covered: child processes (they load their own Node), UDP sockets, and DNS lookups, which still leave the machine.
 import net from "node:net";
 
 const LOCAL = new Set(["127.0.0.1", "localhost", "::1"]);

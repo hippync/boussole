@@ -14,6 +14,8 @@ export const REPLIES = {
   judgeFailed:
     "Je n'ai pas pu vérifier ta réponse cette fois. Aucune vérification n'a été décomptée : réessaie dans un moment.",
   beforeHint: "Voici un indice pour avancer :",
+  /** A hint request with a text may ask for the answer: code does not guess, it says the answer is withheld (#48). */
+  beforeHintWithText: "Je ne te donne pas la réponse, mais voici un indice pour avancer :",
   limit:
     "Tu as envoyé beaucoup de messages en peu de temps. Je reprends les réponses détaillées un peu plus tard.",
 } as const;

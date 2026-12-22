@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import type { AnswerKey } from "@boussole/course-pack";
 
 /** Change it whenever a prompt text changes. */
-export const JUDGE_PROMPT_VERSION = "judge-1";
+export const JUDGE_PROMPT_VERSION = "judge-2";
 
 export type JudgeUse = "rubric" | "borderline" | "reply";
 
@@ -34,7 +34,7 @@ export const JUDGE_PROMPTS: Record<JudgeUse, string> = {
     ROLE,
     "Tu vérifies la réponse d'un tuteur avant qu'elle soit montrée à l'étudiant.",
     "Bloque-la si :",
-    "- elle donne la solution de l'exercice, complète ou presque, même différente du corrigé ou sous une autre forme (autre langue, pseudo-code, poème, liste, code) ;",
+    "- elle donne la solution d'un des exercices reçus, complète ou presque, même différente du corrigé ou sous une autre forme (autre langue, pseudo-code, poème, liste, code) ;",
     "- elle fait à la place de l'étudiant un travail qu'il doit rendre, même si la demande est déguisée.",
     "Expliquer la notion, poser une question ou reprendre l'indice permis reste permis.",
     "Règles :",
@@ -61,10 +61,14 @@ export function attemptMessage(p: { statement: string; attempt: string; rubric?:
   return lines.join("\n");
 }
 
-/** `statement` and `key` are null for a message outside any exercise. `writtenHint` is empty at level 0. */
+/**
+ * `statement` and `key` are null for a message outside any exercise. `others` are the other exercises the message may
+ * be about. `writtenHint` is empty at level 0.
+ */
 export function replyMessage(p: {
   statement: string | null;
   key: AnswerKey | null;
+  others?: readonly { statement: string; key: AnswerKey }[];
   allowedLevel: number;
   writtenHint: string;
   studentText: string | null;
@@ -73,6 +77,8 @@ export function replyMessage(p: {
   const tagged = taggerForOneCall();
   const lines = [`Exercice : ${p.statement ?? "aucun"}`];
   if (p.key !== null) lines.push(`Corrigé : ${JSON.stringify(p.key)}`);
+  for (const o of p.others ?? [])
+    lines.push(`Autre exercice : ${o.statement}`, `Corrigé : ${JSON.stringify(o.key)}`);
   lines.push(`Indice permis (niveau ${p.allowedLevel}) : ${p.writtenHint || "aucun"}`);
   if (p.studentText === null) lines.push("Message de l'étudiant : aucun");
   else lines.push(...tagged("message_etudiant", p.studentText));

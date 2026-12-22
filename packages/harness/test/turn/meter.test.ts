@@ -40,4 +40,22 @@ describe("turnMeter", () => {
     expect(reached).toBe(0);
     expect(meter.totals().llmCalls).toBe(0);
   });
+
+  it("cuts a call already sent when the budget is spent, with or without the caller's own signal", async () => {
+    const own = new AbortController();
+    for (const options of [{}, { signal: own.signal }]) {
+      const signals: (AbortSignal | undefined)[] = [];
+      const inner = answeringProvider(() => "a");
+      const meter = turnMeter(20);
+      const provider = meter.wrap(
+        { ...inner, stream: (m, c, o) => (signals.push(o?.signal), inner.stream(m, c, o)) },
+        "loop-9",
+      );
+      await provider.stream(provider.model, { messages: [] } as never, options);
+      expect(signals[0]?.aborted).toBe(false);
+      await meter.within(new Promise(() => {}));
+      expect(signals[0]?.aborted).toBe(true);
+      expect(own.signal.aborted).toBe(false);
+    }
+  });
 });

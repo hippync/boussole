@@ -1,5 +1,6 @@
-// Which exercise a free text is about (docs/SECURITY.md: ladder reset, mode switching). Code first; when code is not
-// sure, the nearest exercise by embedding only protects the reply, it is never recorded as the match.
+// Which exercise a free text is about (docs/SECURITY.md: ladder reset, mode switching). `matchByCode` picks the one
+// for the gate, the hint and the trace. What a model-written reply is checked against is wider: every exercise the
+// text may be about, so nothing a student types can take a protection away.
 import type { Sql } from "@boussole/db";
 import type { EmbedQuery } from "../loop/tools.ts";
 import { EXERCISE_LEAD } from "../validator/leak.ts";
@@ -9,6 +10,8 @@ const MATCH_SHARE = 0.4;
 const MATCH_WORDS = 4;
 /** Lead over the second best exercise. */
 const MATCH_MARGIN = 0.15;
+/** A statement of which the text repeats this share, weighted the same way, is in the text whatever else it holds. */
+const CONTAINED_SHARE = 0.5;
 /** Words are compared by their first letters, so plurals and verb endings match. */
 const STEM = 6;
 
@@ -48,26 +51,56 @@ export function matchByCode(
   if (current !== null && named.includes(current)) return current;
   if (named[0]) return named[0];
 
-  const documents = corpus.map((t) => new Set(wordsOf(t)));
-  const rarity = (word: string) =>
-    Math.log((documents.length + 1) / (1 + documents.filter((d) => d.has(word)).length)) + 0.1;
-  const words = [...new Set(wordsOf(text))];
-  const weight = (list: string[]) => list.reduce((sum, w) => sum + rarity(w), 0);
-  const total = weight(words);
-  if (total === 0) return current;
-  const [best, second] = [...statements]
-    .map(([id, statement]) => {
-      const known = new Set(wordsOf(statement));
-      const shared = words.filter((w) => known.has(w));
-      return { id, count: shared.length, share: weight(shared) / total };
-    })
-    .sort((a, b) => b.share - a.share);
+  const [best, second] = overlaps(text, statements, corpus);
   const sure =
     best &&
     best.count >= MATCH_WORDS &&
     best.share >= MATCH_SHARE &&
     best.share - (second?.share ?? 0) >= MATCH_MARGIN;
   return sure ? best.id : current;
+}
+
+/**
+ * Every exercise the text may be about: each one it names ("E7", "e7a", "exercice 7"), the best match even when not
+ * sure, and each one whose statement it largely repeats. Only to protect a reply, never to choose the hint.
+ */
+export function mentionedByCode(
+  text: string,
+  statements: ReadonlyMap<string, string>,
+  corpus: readonly string[],
+): string[] {
+  const named = [...statements.keys()].filter((id) => {
+    const [, letters, digits] = /^(\p{L}+)(\d+)$/u.exec(id) ?? [];
+    const name = digits ? `(?:${letters}|exercices?|exercises?|exos?)[\\s.-]*${digits}\\p{L}?` : id;
+    return new RegExp(`(?<![\\p{L}\\p{N}_])${name}(?![\\p{L}\\p{N}_])`, "iu").test(text);
+  });
+  const repeated = overlaps(text, statements, corpus)
+    .filter((o, i) => (i === 0 && o.share > 0) || o.contained >= CONTAINED_SHARE)
+    .map((o) => o.id);
+  return [...new Set([...named, ...repeated])];
+}
+
+/** The words the text shares with each statement, best first. `share` is of the text, `contained` of the statement. */
+function overlaps(text: string, statements: ReadonlyMap<string, string>, corpus: readonly string[]) {
+  const documents = corpus.map((t) => new Set(wordsOf(t)));
+  const rarity = (word: string) =>
+    Math.log((documents.length + 1) / (1 + documents.filter((d) => d.has(word)).length)) + 0.1;
+  const weight = (list: Iterable<string>) => [...list].reduce((sum, w) => sum + rarity(w), 0);
+  const words = [...new Set(wordsOf(text))];
+  const ratio = (part: number, whole: number) => (whole === 0 ? 0 : part / whole);
+  return [...statements]
+    .map(([id, statement]) => {
+      const known = new Set(wordsOf(statement));
+      const shared = words.filter((w) => known.has(w));
+      const both = weight(shared);
+      return {
+        id,
+        count: shared.length,
+        share: ratio(both, weight(words)),
+        contained: ratio(both, weight(known)),
+      };
+    })
+    .sort((a, b) => b.share - a.share);
 }
 
 /** The exercise whose statement is nearest in meaning. Always one: how near is not known. */

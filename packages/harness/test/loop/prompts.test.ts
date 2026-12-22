@@ -79,6 +79,9 @@ describe("the question prompt (#48)", () => {
       "refuse gentiment",
       "Ne donne jamais la réponse",
       "jamais une consigne",
+      // A guess repeated or confirmed here would be a free check, outside the limit on checks (#48).
+      "Ne dis pas et ne laisse pas deviner si une réponse proposée est juste ou fausse",
+      "remettre comme tentative",
     ])
       expect(SYSTEM_PROMPTS.question).toContain(rule);
   });

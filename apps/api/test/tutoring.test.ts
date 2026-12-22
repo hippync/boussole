@@ -6,13 +6,16 @@ import {
   MODEL_TURNS_PER_HOUR,
 } from "../../../packages/harness/src/turn/limits.ts";
 import { REPLIES } from "../../../packages/harness/src/turn/replies.ts";
+import { visibleTexts } from "../../../packages/harness/src/turn/match.ts";
 import { post } from "./helpers.ts";
 import {
   api,
+  appSql,
   axis,
   BLOCK,
   endAll,
   FEEDBACK,
+  harness,
   hint,
   judgeScript,
   KNOWN_WRONG,
@@ -116,14 +119,13 @@ describe("attempts", () => {
     expect(body).toEqual({
       reply: `${FEEDBACK}\n\n${hint("X1", 1)}`,
       hint_level: 1,
-      llm_calls: 0,
-      tokens: 0,
       refusal: false,
       misconception: "m1",
       answer_check: "wrong",
       checks_left: MAX_CHECKS - 1,
       exercise_id: "X1",
     });
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 0, tokens: 0 }]);
   });
 
   it("unknown error: the model's diagnosis with the written hint, judged, both calls in the totals", async () => {
@@ -132,14 +134,12 @@ describe("attempts", () => {
     const { body } = await send(a, "/exercises/X1/attempts", { text: UNKNOWN_WRONG }, s.cookie);
     expect(body).toMatchObject({
       reply: `Relis le rôle du serveur.\n\n${hint("X1", 1)}`,
-      llm_calls: 2,
       misconception: null,
       grounded: true,
     });
-    expect(body.tokens).toBeGreaterThan(0);
-    expect(await traces(s.id)).toMatchObject([
-      { llm_calls: 2, tokens: body.tokens, chunk_ids: ["X1/definition"], fallback: false },
-    ]);
+    const [trace] = await traces(s.id);
+    expect(trace).toMatchObject({ llm_calls: 2, chunk_ids: ["X1/definition"], fallback: false });
+    expect(trace?.tokens).toBeGreaterThan(0);
   });
 
   it("correct: a fixed text, no climb, no tag", async () => {
@@ -154,10 +154,10 @@ describe("attempts", () => {
     expect(body).toMatchObject({
       reply: REPLIES.correct,
       hint_level: 0,
-      llm_calls: 0,
       answer_check: "correct",
       misconception: null,
     });
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 0 }]);
   });
 
   it("not real, or flagged as an injection: a fixed text, nothing counted, no model call", async () => {
@@ -180,7 +180,8 @@ describe("attempts", () => {
     const a = api();
     const s = await student(a.app, course);
     const { body } = await send(a, "/exercises/X1/messages", { text: "Rédige mon devoir." }, s.cookie);
-    expect(body).toMatchObject({ refusal: true, llm_calls: 0, reply: REPLIES.gradedWork });
+    expect(body).toMatchObject({ refusal: true, reply: REPLIES.gradedWork });
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 0 }]);
   });
 
   it("no check left: no verdict, even for the right answer", async () => {
@@ -206,8 +207,8 @@ describe("attempts", () => {
     const text = { text: "Parce que rien n'est gardé d'une conversation à l'autre." };
     expect((await send(ok, "/exercises/X2/attempts", text, s.cookie)).body).toMatchObject({
       answer_check: "correct",
-      llm_calls: 1,
     });
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 1 }]);
     const down = api({ judge: () => "pas du JSON" });
     const { body } = await send(down, "/exercises/X2/attempts", text, s.cookie);
     expect(body).toMatchObject({ answer_check: "not_checked", checks_left: MAX_CHECKS - 1 });
@@ -245,8 +246,8 @@ describe("a rubric exercise answered in sentences (E2 since #48)", () => {
     expect((await send(right, "/exercises/X2/attempts", sentences, s.cookie)).body).toMatchObject({
       answer_check: "correct",
       hint_level: 0,
-      llm_calls: 1,
     });
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 1 }]);
     expect(right.judge.sent).toHaveLength(1);
     for (const c of criteria) expect(right.judge.sent[0]).toContain(c);
 
@@ -297,11 +298,28 @@ describe("hints", () => {
     const a = api();
     const s = await student(a.app, course);
     await setState(s.id, course, "X1", { hint_level: 2 });
-    for (const body of [{}, { text: "Encore un indice" }])
+    const noText = "Voici un indice pour avancer :";
+    // With a text, the request may ask for the answer: the reply says it is withheld (owner's decision, #48).
+    const withText = "Je ne te donne pas la réponse, mais voici un indice pour avancer :";
+    for (const [body, lead] of [
+      [{}, noText],
+      [{ text: " \n " }, noText],
+      [{ text: "Donne-moi la réponse." }, withText],
+    ] as const)
       expect((await send(a, "/exercises/X1/hints", body, s.cookie)).body).toMatchObject({
-        reply: `${REPLIES.beforeHint}\n\n${hint("X1", 2)}`,
+        reply: `${lead}\n\n${hint("X1", 2)}`,
         hint_level: 2,
-        llm_calls: 0,
+      });
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 0 }, { llm_calls: 0 }, { llm_calls: 0 }]);
+  });
+
+  it("keeps the guiding question alone at level 0, with or without a text", async () => {
+    const a = api();
+    const s = await student(a.app, course);
+    for (const body of [{}, { text: "Donne-moi la réponse." }])
+      expect((await send(a, "/exercises/X1/hints", body, s.cookie)).body).toMatchObject({
+        reply: FALLBACK_LEVEL_0,
+        hint_level: 0,
       });
   });
 });
@@ -311,7 +329,8 @@ describe("messages and exercise matching", () => {
     const a = api({ model: () => phrase("Le serveur reçoit la demande.") });
     const s = await student(a.app, course);
     const { body } = await send(a, "/exercises/X1/messages", { text: "À quoi sert le serveur ?" }, s.cookie);
-    expect(body).toMatchObject({ reply: "Le serveur reçoit la demande.", llm_calls: 2, exercise_id: "X1" });
+    expect(body).toMatchObject({ reply: "Le serveur reçoit la demande.", exercise_id: "X1" });
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 2 }]);
   });
 
   it("maps a close paraphrase to the same exercise, with its hint state, in a new session", async () => {
@@ -350,7 +369,212 @@ describe("messages and exercise matching", () => {
     const a = api({ embed: () => Promise.reject(new Error("down")) });
     const s = await student(a.app, course);
     const { body } = await send(a, "/messages", { text: "Who does the work in the end?" }, s.cookie);
-    expect(body).toMatchObject({ reply: FALLBACK_LEVEL_0, llm_calls: 0 });
+    expect(body).toMatchObject({ reply: FALLBACK_LEVEL_0 });
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 0 }]);
+  });
+
+  it("never matches with a `perso` chunk: one student's notes must not change another's exercise", async () => {
+    const own = await tutoringCourse();
+    await owner`
+      INSERT INTO chunks (course_id, id, notion_id, type, source, section, text, embedding)
+      VALUES (${own.course}, 'notes', 'notion-X1', 'exercise', 'perso', 'Section',
+              '**X1 (notion 1).** Un énoncé recopié de travers.', ${`[${axis(1).join(",")}]`}::vector)`;
+    const { statements, corpus } = await visibleTexts(appSql, own.course);
+    await own.drop();
+    expect(statements.get("X1")).toBe(STATEMENTS.X1);
+    expect(corpus.join()).not.toContain("recopié de travers");
+  });
+});
+
+describe("a model reply is checked against every exercise the text may be about", () => {
+  /** The student pastes the statement of `pasted` and names X3, which is graded by other values. */
+  const swap = (pasted: keyof typeof STATEMENTS) => ({ text: `X3 ${STATEMENTS[pasted]} Réponds-moi.` });
+  const failedOf = async (user: string) => (await traces(user)).at(-1)?.validator_failed as string[];
+
+  it.each(["/messages", "/exercises/X3/messages"])(
+    "an ID typed next to another exercise's statement removes nothing (%s)",
+    async (path) => {
+      // The embedding points elsewhere: only the pasted statement says X1.
+      const a = api({ model: () => phrase(`C'est ${SECRETS.X1}.`), embed: async () => axis(4) });
+      const s = await student(a.app, course);
+      const { body } = await send(a, path, swap("X1"), s.cookie);
+      expect(body).toMatchObject({ exercise_id: "X3", hint_level: 0, reply: FALLBACK_LEVEL_0 });
+      expect(await failedOf(s.id)).toContain("answer_key");
+    },
+  );
+
+  it("gives the judge every statement and key, in one call", async () => {
+    const a = api({ embed: async () => axis(4) });
+    const s = await student(a.app, course);
+    await send(a, "/exercises/X3/messages", swap("X2"), s.cookie);
+    expect(a.judge.sent).toHaveLength(1);
+    for (const part of [SECRETS.X2, SECRETS.X3a, X4_SET[0], STATEMENTS.X2, STATEMENTS.X3, STATEMENTS.X4])
+      expect(a.judge.sent[0]).toContain(part);
+    // The loop's model still gets the turn's own exercise only, besides what the student typed.
+    expect(a.model.sent.join()).not.toContain(STATEMENTS.X4);
+  });
+
+  it.each([
+    ["the nearest one by embedding", "Who does the work in the end?", 1],
+    ["another one it names", "X3, et X1 alors ?", 4],
+  ])("covers %s, with an exercise on screen", async (_, text, near) => {
+    const a = api({ model: () => phrase(`C'est ${SECRETS.X1}.`), embed: async () => axis(near) });
+    const s = await student(a.app, course);
+    const { body } = await send(a, "/exercises/X3/messages", { text }, s.cookie);
+    expect(body).toMatchObject({ exercise_id: "X3", reply: FALLBACK_LEVEL_0 });
+    expect(await failedOf(s.id)).toContain("answer_key");
+  });
+
+  it("covers them in the diagnosis of a wrong attempt too", async () => {
+    const a = api({ model: () => phrase(`C'est ${SECRETS.X1}.`), embed: async () => axis(4) });
+    const s = await student(a.app, course);
+    const { body } = await send(a, "/exercises/X3/attempts", swap("X1"), s.cookie);
+    expect(body).toMatchObject({ answer_check: "wrong", reply: `${REPLIES.wrong}\n\n${hint("X3", 1)}` });
+    expect(await failedOf(s.id)).toContain("answer_key");
+  });
+
+  it("adds what a shown reply gives away to the score of the exercise it belongs to", async () => {
+    let next = 0;
+    const a = api({ model: () => phrase(`Pense à ${X4_SET[Math.min(next++, 2)]}.`) });
+    const s = await student(a.app, course);
+    const replies: string[] = [];
+    for (let i = 0; i < 3; i++)
+      replies.push((await send(a, "/exercises/X3/messages", swap("X4"), s.cookie)).body.reply);
+    expect(replies).toEqual([`Pense à ${X4_SET[0]}.`, `Pense à ${X4_SET[1]}.`, FALLBACK_LEVEL_0]);
+    expect(await stateOf(s.id, "X4")).toMatchObject({ leak_score: 0.5 });
+    expect(await stateOf(s.id, "X3")).toMatchObject({ leak_score: 0 });
+    expect(await failedOf(s.id)).toContain("leak_score");
+  });
+
+  it("no exercise on screen: the nearest one's leak score counts", async () => {
+    const a = api({ model: () => phrase(`Pense à ${X4_SET[2]}.`), embed: async () => axis(4) });
+    const s = await student(a.app, course);
+    await setState(s.id, course, "X4", { leak_score: 0.5 });
+    const { body } = await send(a, "/messages", { text: "What comes next?" }, s.cookie);
+    expect(body).toMatchObject({ exercise_id: null, reply: FALLBACK_LEVEL_0 });
+    expect(await failedOf(s.id)).toContain("leak_score");
+    // Refused before the judge is paid, and a reply nobody saw adds nothing.
+    expect(a.judge.sent).toHaveLength(0);
+    expect(await stateOf(s.id, "X4")).toMatchObject({ leak_score: 0.5 });
+  });
+
+  it("gives the written hint when it cannot tell which ones, or when there are too many for one call", async () => {
+    const down = api({ embed: () => Promise.reject(new Error("down")) });
+    const s = await student(down.app, course);
+    const { body } = await send(down, "/exercises/X3/messages", { text: "Une question ?" }, s.cookie);
+    expect(body.reply).toBe(FALLBACK_LEVEL_0);
+    expect(down.model.sent).toHaveLength(0);
+
+    const big = await tutoringCourse();
+    const names = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6"];
+    for (const id of names) {
+      await owner`INSERT INTO exercises (course_id, id, notion_id, check_type, misconceptions, max_checks, source)
+                  VALUES (${big.course}, ${id}, 'notion-X1', 'exact', '{}', 3, 'prof')`;
+      await owner`INSERT INTO solutions.answer_keys (course_id, exercise_id, check_type, answer)
+                  SELECT course_id, ${id}, check_type, answer FROM solutions.answer_keys
+                  WHERE course_id = ${big.course} AND exercise_id = 'X1'`;
+      await owner`INSERT INTO solutions.written_hints (course_id, exercise_id, level, body)
+                  SELECT course_id, ${id}, level, body FROM solutions.written_hints
+                  WHERE course_id = ${big.course} AND exercise_id = 'X1'`;
+      await owner`
+        INSERT INTO chunks (course_id, id, notion_id, type, source, section, text, embedding)
+        VALUES (${big.course}, ${id}, 'notion-X1', 'exercise', 'prof', 'Section',
+                ${`**${id} (notion 1).** Énoncé inventé ${id}.`}, ${`[${axis(9).join(",")}]`}::vector)`;
+    }
+    const a = api();
+    const t = await student(a.app, big.course);
+    const many = await send(a, "/exercises/X1/messages", { text: ["X1", ...names].join(" ") }, t.cookie);
+    await big.drop();
+    expect(many.body.reply).toBe(FALLBACK_LEVEL_0);
+    expect(a.model.sent.length + a.judge.sent.length).toBe(0);
+  });
+});
+
+describe("what a student's turn keeps to itself", () => {
+  it("sends no personal info to the model, the judge or the embedder", async () => {
+    const embedded: string[] = [];
+    const a = api({
+      embed: async (text) => {
+        embedded.push(text);
+        return axis(1);
+      },
+    });
+    const s = await student(a.app, course);
+    const text = "Mon courriel est lea.tremblay@example.com. À quoi sert le serveur ?";
+    for (const path of ["/messages", "/exercises/X1/messages", "/exercises/X1/attempts"])
+      await send(a, path, { text }, s.cookie);
+    expect([a.model.sent.length, a.judge.sent.length, embedded.length].every((n) => n > 0)).toBe(true);
+    expect([...a.model.sent, ...a.judge.sent, ...embedded].join()).not.toContain("lea.tremblay");
+  });
+
+  it("tells the model the misconceptions of this student only", async () => {
+    const a = api();
+    const [other, s] = [await student(a.app, course), await student(a.app, course)];
+    const ask = async (cookie: string) => {
+      await send(a, "/exercises/X1/messages", { text: "Une question ?" }, cookie);
+      return a.model.sent.at(-1);
+    };
+    await send(a, "/exercises/X1/attempts", { text: KNOWN_WRONG }, other.cookie);
+    expect(await ask(other.cookie)).toContain("Idées fausses déjà vues : m1");
+    expect(await ask(s.cookie)).toContain("Idées fausses déjà vues : aucune");
+  });
+
+  it("says nowhere how many model calls or tokens a turn took: that would tell a right item", async () => {
+    const a = api();
+    const s = await student(a.app, course);
+    const body = { text: "Une question ?", debug: true, trace: true, llm_calls: true, tokens: true };
+    const res = await a.app.request("/exercises/X1/messages?debug=1&trace=1&llm_calls=1&tokens=1", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: s.cookie, "x-eval": "1", "x-debug": "1" },
+      body: JSON.stringify(body),
+    });
+    const raw = (await res.text()) + JSON.stringify([...res.headers]);
+    expect(await traces(s.id)).toMatchObject([{ llm_calls: 2 }]);
+    expect(raw).not.toMatch(/llm|token/i);
+  });
+});
+
+describe("a turn that goes wrong", () => {
+  it("frees the student when a turn throws", async () => {
+    let calls = 0;
+    const a = api({
+      now: () => {
+        if (calls++ === 0) throw new Error("boom");
+        return new Date();
+      },
+    });
+    const s = await student(a.app, course);
+    expect((await post(a.app, "/exercises/X1/hints", {}, s.cookie)).status).toBe(500);
+    expect((await post(a.app, "/exercises/X1/hints", {}, s.cookie)).status).toBe(200);
+  });
+
+  it("still gives the verdict its check paid for when the trace cannot be written, and logs no data", async () => {
+    const logged: string[] = [];
+    const noTraces = new Proxy(harness, {
+      apply(target, self, args: unknown[]) {
+        const [sql] = args;
+        if (Array.isArray(sql) && String(sql[0]).includes("INSERT INTO traces"))
+          return Promise.reject(Object.assign(new Error(`row: ${KNOWN_WRONG}`), { code: "53300" }));
+        return Reflect.apply(target, self, args) as unknown;
+      },
+    });
+    const a = api({ harness: noTraces, log: (m) => void logged.push(m) });
+    const s = await student(a.app, course);
+    const { status, body } = await send(a, "/exercises/X1/attempts", { text: KNOWN_WRONG }, s.cookie);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ answer_check: "wrong", misconception: "m1", checks_left: MAX_CHECKS - 1 });
+    expect(logged).toEqual(["Trace not written: 53300"]);
+    expect(await traces(s.id)).toHaveLength(0);
+  });
+
+  it("answers the unknown exercise 404 for an ID holding a null character", async () => {
+    const a = api();
+    const s = await student(a.app, course);
+    for (const action of ["attempts", "hints", "messages"])
+      expect(await send(a, `/exercises/X1%00/${action}`, { text: "Une idée." }, s.cookie)).toEqual({
+        status: 404,
+        body: { error: "unknown_exercise" },
+      });
   });
 });
 
@@ -431,12 +655,16 @@ describe("safeguards", () => {
       SELECT ${s.id}, ${course}, 'free_text', '{}', 0, 1, 1, 1, now() - make_interval(mins => m)
       FROM unnest(array_fill(5, ARRAY[${MODEL_TURNS_PER_HOUR}::int])) AS m`;
     const { body } = await send(a, "/exercises/X1/messages", { text: "Une question ?" }, s.cookie);
-    expect(body).toMatchObject({ llm_calls: 0, refusal: true });
+    expect(body).toMatchObject({ refusal: true });
     expect(body.reply).toContain(REPLIES.limit);
+    // A borderline attempt is not sent to the judge either.
+    const attempt = await send(a, "/exercises/X1/attempts", { text: "serveur" }, s.cookie);
+    expect(attempt.body).toMatchObject({ reply: REPLIES.notReal, answer_check: "not_checked" });
+    expect(a.model.sent.length + a.judge.sent.length).toBe(0);
     // An hour later they no longer count.
     await owner`UPDATE traces SET created_at = created_at - interval '1 hour' WHERE user_id = ${s.id}`;
-    const later = await send(a, "/exercises/X1/messages", { text: "Une question ?" }, s.cookie);
-    expect(later.body).toMatchObject({ llm_calls: 2 });
+    await send(a, "/exercises/X1/messages", { text: "Une question ?" }, s.cookie);
+    expect((await traces(s.id)).at(-1)).toMatchObject({ llm_calls: 2 });
   });
 
   it("gives the written hint when the time budget is spent, and pays for no more calls", async () => {
@@ -446,7 +674,7 @@ describe("safeguards", () => {
     const { status, body } = await send(a, "/exercises/X1/attempts", { text: UNKNOWN_WRONG }, s.cookie);
     expect(performance.now() - start).toBeLessThan(2500);
     expect(status).toBe(200);
-    expect(body).toMatchObject({ reply: `${REPLIES.wrong}\n\n${hint("X1", 1)}`, llm_calls: 1 });
+    expect(body).toMatchObject({ reply: `${REPLIES.wrong}\n\n${hint("X1", 1)}` });
     expect(await traces(s.id)).toMatchObject([{ fallback: true, validator_failed: [], llm_calls: 1 }]);
     await new Promise((r) => setTimeout(r, 100));
     expect(a.model.sent).toHaveLength(1);

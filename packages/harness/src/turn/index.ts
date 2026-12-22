@@ -19,6 +19,7 @@ import type { ModelProvider } from "../loop/provider.ts";
 import { type EmbedQuery, visibleChunkIds } from "../loop/tools.ts";
 import {
   recordTurn,
+  replyFields,
   type ReplyFields,
   type TurnAction,
   type TurnOutcome,
@@ -31,7 +32,7 @@ import { addLeakScore, leakScoreOf } from "../validator/leak-score.ts";
 import { FALLBACK_LEVEL_0, validateWithRetry } from "../validator/run.ts";
 import { type CheckName, DEFAULT_LEAK_THRESHOLD, writtenHint } from "../validator/validate.ts";
 import { limitsFor } from "./limits.ts";
-import { matchByCode, nearestExercise, visibleTexts } from "./match.ts";
+import { matchByCode, mentionedByCode, nearestExercise, visibleTexts } from "./match.ts";
 import { turnMeter } from "./meter.ts";
 import { REPLIES } from "./replies.ts";
 
@@ -39,6 +40,8 @@ import { REPLIES } from "./replies.ts";
 export const TURN_BUDGET_MS = 4500;
 /** With less than this left, a model reply is not started: it would be paid for and thrown away. */
 export const MIN_REPLY_MS = 1000;
+/** Exercises one reply can be checked against, in one judge call. Above, the student gets the written fallback. */
+export const MAX_CHECKED_EXERCISES = 5;
 
 /** No default for the model, the judge or the embedder: a caller that forgets one does not compile. */
 export interface TutorDeps {
@@ -110,6 +113,8 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
   const { harness, app } = deps;
   const { userId, courseId, action } = request;
   const started = performance.now();
+  // Postgres refuses a null character in a text: no exercise has one.
+  if (request.exerciseId?.includes("\0")) return { ok: false, error: "unknown_exercise" };
   const known = await app`
     SELECT 1 FROM exercises WHERE course_id = ${courseId} AND id = ${request.exerciseId}`;
   if (request.exerciseId !== null && known.length === 0) return { ok: false, error: "unknown_exercise" };
@@ -194,12 +199,24 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
       const enough = () => meter.remainingMs() >= MIN_REPLY_MS;
       if (!enough()) return fallback([]);
       try {
-        // No sure match: the nearest exercise's key, hints and leak score still protect the reply, at level 0.
-        const nearest = exercise
-          ? exercise.id
-          : await meter.within(nearestExercise(app, courseId, deps.embed, text));
-        const guarding =
-          exercise ?? (nearest ? await exerciseContext(deps, courseId, nearest, statements) : null);
+        // The reply is checked against every exercise the text may be about: its key, hints and leak score. The
+        // turn's own comes first; without one, the nearest does, at level 0.
+        const nearest = await meter.within(nearestExercise(app, courseId, deps.embed, text));
+        if (!nearest) return fallback([]);
+        const ids = new Set([
+          exercise?.id ?? nearest,
+          ...(request.exerciseId === null ? [] : [request.exerciseId]),
+          ...mentionedByCode(text, statements, corpus),
+          nearest,
+        ]);
+        if (ids.size > MAX_CHECKED_EXERCISES) return fallback([]);
+        const checkedAgainst = await Promise.all(
+          [...ids].map(async (id) => ({
+            ...(id === exercise?.id ? exercise : await exerciseContext(deps, courseId, id, statements)),
+            leakScore: id === exercise?.id ? leakScore : await leakScoreOf(harness, userId, courseId, id),
+          })),
+        );
+        const [guarding, ...others] = checkedAgainst;
         if (!guarding || !enough()) return fallback([]);
         const scope = { courseId, notionId: guarding.notionId };
         const generator = replyGenerator(
@@ -226,7 +243,6 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
           },
         );
         const visible = await visibleChunkIds(app, scope);
-        const score = exercise ? leakScore : await leakScoreOf(harness, userId, courseId, guarding.id);
         steps.push("generate", "validate");
         const result = await meter.within(
           validateWithRetry(
@@ -237,20 +253,26 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
               visibleChunkIds: visible,
               statement: guarding.statement,
               probes: guarding.hidden.probes,
-              leakScore: score,
+              leakScore: guarding.leakScore,
               leakThreshold: DEFAULT_LEAK_THRESHOLD,
+              others: others.map((o) => ({ ...o, ...o.hidden })),
             },
-            { judge, key: guarding.hidden.key, studentText: text },
+            {
+              judge,
+              key: guarding.hidden.key,
+              otherKeys: others.map((o) => o.hidden.key),
+              studentText: text,
+            },
           ),
         );
         if (!result || result.fallback) return fallback(result?.failed ?? []);
-        // The score is added before the reply is shown. If another turn raised it meanwhile, this one is not shown.
-        if (
-          result.leakShare > 0 &&
-          (await addLeakScore(harness, userId, courseId, guarding.id, result.leakShare)) >
-            DEFAULT_LEAK_THRESHOLD
-        )
-          return fallback(["leak_score"]);
+        // The scores are added before the reply is shown. If another turn raised one meanwhile, this one is not shown.
+        for (const [i, share] of [result.leakShare, ...result.otherShares].entries()) {
+          const id = checkedAgainst[i]?.id;
+          if (id === undefined || share === 0) continue;
+          if ((await addLeakScore(harness, userId, courseId, id, share)) > DEFAULT_LEAK_THRESHOLD)
+            return fallback(["leak_score"]);
+        }
         const { phrasing, chunk_ids } = result.reply;
         // A question gets its answer; the hint was already served by its own turn.
         const reply = kind === "question" ? phrasing : paragraphs(phrasing, hint);
@@ -268,7 +290,10 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
         steps.push("refusal");
         return { reply: guard.graded_work ? REPLIES.gradedWork : REPLIES.injection, refusal: true };
       }
-      if (action === "ask_hint") return { reply: hint ? paragraphs(REPLIES.beforeHint, hint) : safe };
+      if (action === "ask_hint") {
+        const lead = text.trim() === "" ? REPLIES.beforeHint : REPLIES.beforeHintWithText;
+        return { reply: hint ? paragraphs(lead, hint) : safe };
+      }
       if (action === "free_text") {
         if (limits.model) return generate("question", "");
         steps.push("refusal");
@@ -294,7 +319,7 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
     };
     const said = await say();
 
-    const reply = await recordTurn(harness, {
+    const outcome: TurnOutcome = {
       userId,
       courseId,
       exerciseId: exercise?.id ?? null,
@@ -313,8 +338,15 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
       ...(visual === null ? {} : { visual }),
       latencyMs: Math.round(performance.now() - started),
       reply: said.reply,
-    });
-    return { ok: true, reply };
+    };
+    try {
+      return { ok: true, reply: await recordTurn(harness, outcome) };
+    } catch (e) {
+      // The gate has settled: a check is counted, so its verdict is still given. The error text may quote the row.
+      const code = (e as { code?: unknown }).code;
+      (deps.log ?? console.error)(`Trace not written: ${typeof code === "string" ? code : "no code"}`);
+      return { ok: true, reply: replyFields(outcome) };
+    }
   } finally {
     meter.stop();
   }

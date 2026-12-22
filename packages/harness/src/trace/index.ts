@@ -53,11 +53,13 @@ export interface TurnOutcome {
   reply: string;
 }
 
+/**
+ * What the student receives. Never the number of model calls nor the tokens: on a `per_item` exercise, a judge call
+ * says that every item code grades is right (docs/SECURITY.md, checker as oracle). The trace keeps both.
+ */
 export interface ReplyFields {
   reply: string;
   hint_level: HintLevel;
-  llm_calls: number;
-  tokens: number;
   refusal: boolean;
   /** Only on an attempt: a hint or a question must not overwrite the attempt's tag. */
   misconception?: string | null;
@@ -66,7 +68,7 @@ export interface ReplyFields {
   checks_left?: number | null;
   /** The exercise the turn was about, matched by the server; null when none was. */
   exercise_id: string | null;
-  /** Only when the model wrote part of the reply: it cites visible chunks the validator accepted. */
+  /** Only when a model reply was asked for: it cites visible chunks the validator accepted. */
   grounded?: boolean;
   visual?: NotionVisual | AnswerVsExpected;
 }
@@ -82,8 +84,6 @@ export function replyFields(turn: TurnOutcome): ReplyFields {
   return {
     reply: turn.reply,
     hint_level: turn.hintLevel,
-    llm_calls: turn.llmCalls,
-    tokens: turn.tokens,
     refusal: turn.refusal,
     exercise_id: turn.exerciseId,
     ...(turn.checksLeft === undefined ? {} : { checks_left: turn.checksLeft }),
@@ -125,7 +125,8 @@ export function traceRow(turn: TurnOutcome) {
 }
 
 function groundedOf(turn: TurnOutcome): boolean | undefined {
-  if (turn.llmCalls === 0) return undefined;
+  // A fallback says false with or without a model call: the difference would show whether the judge graded the attempt.
+  if (turn.llmCalls === 0 && !turn.validator) return undefined;
   // Only the judge was called, to grade the attempt: the reply is built by code.
   if (turn.steps.includes("judge") && !turn.steps.includes("generate") && !turn.validator) return undefined;
   // A fallback is built from the written hint only, and model text the validator did not see proves nothing.

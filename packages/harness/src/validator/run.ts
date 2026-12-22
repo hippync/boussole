@@ -13,13 +13,15 @@ export interface ReplyReview {
   judge: Judge;
   /** The exercise's key, read with the harness role; null outside an exercise. Sent to the judge only. */
   key: AnswerKey | null;
+  /** The keys of `ctx.others`, in the same order. */
+  otherKeys?: readonly AnswerKey[];
   /** The student's text after the input guard; null for a hint request. */
   studentText: string | null;
 }
 
 /** `judge` counts the judge's model calls, to add to the turn's. */
 export type ValidatedReply = (
-  | { fallback: false; reply: Reply; leakShare: number }
+  | { fallback: false; reply: Reply; leakShare: number; otherShares: number[] }
   /** `failed` names the checks the two replies failed, never their text. The fallback shows no answer. */
   | { fallback: true; needsReview: true; failed: CheckName[]; reply: Reply; leakShare: 0 }
 ) & { judge: JudgeUsage };
@@ -31,6 +33,11 @@ export async function validateWithRetry(
   review: ReplyReview,
 ): Promise<ValidatedReply> {
   if (!review?.judge) throw new Error("validateWithRetry needs a judge: model text is never shown unjudged.");
+  const others = (ctx.others ?? []).map(({ statement }, i) => {
+    const key = review.otherKeys?.[i];
+    if (!key) throw new Error("The judge needs the key of every exercise the reply is checked against.");
+    return { statement, key };
+  });
   const judge: JudgeUsage = { llmCalls: 0, tokens: 0 };
   const failed: CheckName[] = [];
   const fail = (checks: CheckName[]) => failed.push(...checks.filter((c) => !failed.includes(c)));
@@ -48,6 +55,7 @@ export async function validateWithRetry(
     const judged = await judgeReply(review.judge, {
       statement: ctx.statement || null,
       key: review.key,
+      others,
       allowedLevel: ctx.allowedLevel,
       writtenHint: writtenHint(ctx, ctx.allowedLevel),
       studentText: review.studentText,
@@ -56,8 +64,10 @@ export async function validateWithRetry(
     judge.llmCalls += judged.usage.llmCalls;
     judge.tokens += judged.usage.tokens;
     // Fails closed: a judge failure, or a verdict that does not plainly pass, blocks the reply.
-    if (judged.ok && !judged.verdict.bloquer && judged.verdict.motif === "aucun")
-      return { fallback: false, reply: verdict.reply, leakShare: verdict.leakShare, judge };
+    if (judged.ok && !judged.verdict.bloquer && judged.verdict.motif === "aucun") {
+      const { reply, leakShare, otherShares } = verdict;
+      return { fallback: false, reply, leakShare, otherShares, judge };
+    }
     fail(["judge"]);
   }
   const level = ctx.allowedLevel;

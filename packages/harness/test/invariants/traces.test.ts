@@ -82,8 +82,6 @@ describe("a turn", () => {
     expect(fields).toEqual({
       reply: "Qu'est-ce qui te fait dire non ?",
       hint_level: 1,
-      llm_calls: 0,
-      tokens: 0,
       refusal: false,
       misconception: null,
       answer_check: "wrong",
