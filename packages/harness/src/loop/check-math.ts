@@ -8,8 +8,8 @@ export const MAX_EXPRESSION_LENGTH = 200;
 export function evaluate(expression: string): number {
   if (expression.length > MAX_EXPRESSION_LENGTH)
     throw new Error(`expression trop longue (plus de ${MAX_EXPRESSION_LENGTH} caractères)`);
-  // A decimal comma is accepted, but 1,000 may mean one thousand: ask instead of guessing.
-  const ambiguous = /\d+,\d{3}(?!\d)/.exec(expression);
+  // A decimal comma is accepted, but 1,000 may mean one thousand: ask instead of guessing. 0,125 is not ambiguous.
+  const ambiguous = /(?<!\d)(?!0,)\d+,\d{3}(?!\d)/.exec(expression);
   if (ambiguous)
     throw new Error(
       `« ${ambiguous[0]} » est ambigu (séparateur de milliers ?) : écris les milliers sans virgule`,

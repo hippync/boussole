@@ -11,6 +11,8 @@ describe("evaluate", () => {
     ["128000 - 25000 * 4", 28000],
     ["3,5 * 2", 7],
     ["0,25 + 1,0005", 1.2505],
+    ["0,125 * 8", 1],
+    ["1 - 0,375", 0.625],
     ["--3", 3],
   ])("computes %s", (expression, value) => {
     expect(evaluate(expression)).toBe(value);
@@ -23,7 +25,7 @@ describe("evaluate", () => {
     },
   );
 
-  it.each(["1,000", "2 * 25,000", "1,000 + 1"])(
+  it.each(["1,000", "2,375", "10,125", "2 * 25,000", "1,000 + 1"])(
     "refuses %j: a comma before exactly three digits may be a thousands separator",
     (expression) => {
       expect(() => evaluate(expression)).toThrow(/séparateur de milliers/);
