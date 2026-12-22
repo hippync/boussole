@@ -85,7 +85,7 @@ A run on the real model prints one line per turn, and every run writes the same 
 | `model reply shown`, `not shown` | `model_reply` | Absent when the turn did not ask the model: code built the reply |
 | `try 1 failed schema` | `facts.rejected` | The checks each refused reply failed. `schema`: not the strict JSON asked for. `judge`: blocked by the judge, or the judge failed (next line). A first try can fail and the second be shown |
 | `judge (rubric): invalid_verdict` | `facts.judgeFailures` | What the judge was doing (`rubric`, `borderline`, `reply`), then `invalid_verdict` (it answered, but not the strict JSON asked for), `provider_error` (refused, throttled or down) or `timeout` (over 2 s). `judge` failed with no such line means the judge blocked the reply |
-| `attempt not checked: judge_failed` | `facts.notChecked` | Also `not_real` and `no_checks_left` |
+| `attempt not checked: judge_failed` | `facts.notChecked` | Also `not_real`, `no_checks_left`, and `unreadable` for a letter order the code cannot read |
 | `model not asked: too_little_time` | `facts.notAsked` | The reply was given up before any model call. Also `no_exercise_found`, `too_many_exercises`, and `embedding_failed`, `database_failed` or `other_failed` for an error, by the kind of step only |
 | `reply failed: model` | `facts.replyFailed` | An error after the model was asked, by the kind of step only: `model`, `embedding`, `database` or `other` |
 | `time budget spent` | `facts.budgetSpent` | The turn reached its 4.5 s and the student got the written fallback |

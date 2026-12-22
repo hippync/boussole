@@ -200,8 +200,10 @@ export function setElements(attempt: string): string[] {
  * key is one-letter labels, `C A B` and `cab` are read letter by letter, and so are they among link words (`orderedLetters`).
  */
 export function listElements(attempt: string, expected: string[]): string[] {
-  const lines = attempt.split("\n").filter((l) => l.trim() !== "");
-  const elements = (lines.length > 1 ? lines : attempt.split(/[,;]|->|→|=>|>/))
+  const letterKey = expected.every(isLetter);
+  const text = letterKey ? withoutSingleQuotes(attempt) : attempt;
+  const lines = text.split("\n").filter((l) => l.trim() !== "");
+  const elements = (lines.length > 1 ? lines : text.split(/[,;]|->|→|=>|>/))
     .map((e) =>
       e
         .trim()
@@ -210,14 +212,22 @@ export function listElements(attempt: string, expected: string[]): string[] {
         .trim(),
     )
     .filter((e) => e !== "");
-  if (!expected.every(isLetter)) return elements;
+  if (!letterKey) return elements;
   const [only = ""] = elements;
   const written = elements.length !== 1 ? elements : /^\p{L}+$/u.test(only) ? [...only] : only.split(/\s+/);
   if (written.every((e) => isLetter(element(e)))) return written;
-  return orderedLetters(attempt, expected) ?? written;
+  return orderedLetters(text, expected) ?? written;
 }
 
 const isLetter = (text: string) => /^\p{L}$/u.test(text);
+
+/** Composed accents, straight apostrophes, and pairs used as quotes (`'C', 'A'`) dropped: the others are elisions. */
+function withoutSingleQuotes(text: string): string {
+  return text
+    .normalize("NFC")
+    .replace(/[’‘]/g, "'")
+    .replace(/(?<!\p{L})'([^']*)'(?!\p{L})/gu, " $1 ");
+}
 
 /**
  * An order in letters that `listElements` does not read: `C après A`, `Je crois que c'est CAB`. The text holds two
@@ -228,11 +238,7 @@ function isUnreadableOrder(expected: string[], attempt: string): boolean {
   if (!expected.every(isLetter)) return false;
   if (listElements(attempt, expected).every((e) => isLetter(element(e)))) return false;
   const key = new Set(expected.map((e) => e.toLowerCase()));
-  const words =
-    attempt
-      .normalize("NFC")
-      .replace(/[’‘]/g, "'")
-      .match(/(?<![\p{L}'])\p{L}+(?![\p{L}'])/gu) ?? [];
+  const words = withoutSingleQuotes(attempt).match(/(?<![\p{L}'])\p{L}+(?![\p{L}'])/gu) ?? [];
   const labels = words.filter((w) => [...w.toLowerCase()].every((l) => key.has(l)));
   const alone = new Set(labels.filter(isLetter).map((l) => l.toLowerCase()));
   const compact = labels.some(
@@ -258,14 +264,11 @@ const LINK_WORDS = new RegExp(
 /**
  * The letters of `D'abord C, puis A` or `1) C 2) A`, or of one compact word in capitals (`Ma réponse : CAB`, or `CB`
  * with a letter missing). Undefined if the text holds anything but link words, punctuation, right arrows and numbering
- * from 1: it is not interpreted.
+ * from 1: it is not interpreted. `text` comes from `withoutSingleQuotes`.
  */
-function orderedLetters(attempt: string, expected: string[]): string[] | undefined {
-  const text = attempt
-    .normalize("NFC")
-    .replace(/[’‘]/g, "'")
-    .replace(/[^\S\n]+/g, " ");
+function orderedLetters(text: string, expected: string[]): string[] | undefined {
   const tokens = text
+    .replace(/[^\S\n]+/g, " ")
     .replace(LINK_WORDS, " ")
     .replace(/[-=]?>|[→,;:.!?()/"«»`*•–—-]/g, " ")
     .trim()

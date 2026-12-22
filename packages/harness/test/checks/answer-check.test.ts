@@ -237,6 +237,9 @@ describe("an unreadable order (#73)", () => {
     "C|A|B",
     "C ← A ← B",
     "B ensuite, C, A",
+    "'C' après 'A'",
+    "‘C’ après ‘A’",
+    "Je crois que c'est 'CAB'",
   ])("%j is unreadable, whatever the key order", (attempt) => {
     expect(outcomes(attempt)).toEqual(all("unreadable"));
   });
@@ -250,10 +253,22 @@ describe("an unreadable order (#73)", () => {
     ["no letter", "Je pense que"],
     ["the French word a", "Il y a le labour, puis le reste"],
     ["an elided c", "C'est le labour, il y a ensuite le reste"],
+    ["an elided c, its apostrophe curly", "C’est le labour, il y a ensuite le reste"],
+    ["à, its accent a separate character", "Je mets C à la fin".normalize("NFD")],
     ["words only", "le modèle exécute l'outil"],
     ["one word", "oui"],
   ])("%s is wrong, whatever the key order: %j", (_, attempt) => {
     expect(outcomes(attempt)).toEqual(all("wrong"));
+  });
+
+  it.each([
+    "le modèle de langage répond",
+    "ce programme lit la demande",
+    "ce modèle a reçu la demande de départ",
+    "Le bac de la cour, avec ce seau",
+  ])("words made of key letters are no order in lower-case prose: %j", (attempt) => {
+    for (const expected of ["ABCDE", "EDCBA"].map((o) => [...o]))
+      expect(checkAnswer({ check_type: "ordered_list", expected }, attempt)).toEqual({ outcome: "wrong" });
   });
 
   it.each(LETTER_FORMS)("with %s, an order is always read", (_, write) => {
@@ -270,6 +285,15 @@ describe("an unreadable order (#73)", () => {
       (l: string[]) => `${l.join(", ")} !`,
       (l: string[]) => `(${l.join(", ")})`,
       (l: string[]) => `« ${l.join(", ")} »`,
+      (l: string[]) => `'${l.join(", ")}'`,
+      (l: string[]) => `‘${l.join(", ")}’`,
+      (l: string[]) => l.map((x) => `"${x}"`).join(", "),
+      (l: string[]) => l.map((x) => `'${x}'`).join(", "),
+      (l: string[]) => l.map((x) => `‘${x}’`).join(", "),
+      (l: string[]) => l.map((x) => `’${x}’`).join(","),
+      (l: string[]) => l.map((x, i) => `${i + 1}) '${x}'`).join("\n"),
+      (l: string[]) => `C'est ${l.map((x) => `'${x}'`).join(" puis ")}`,
+      (l: string[]) => `L’ordre est ‘${l.join(", ")}’`,
       (l: string[]) => ` ${l.join(",\n")}\n`,
     ];
     for (const write of forms)

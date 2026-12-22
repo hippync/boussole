@@ -17,6 +17,7 @@
   ],
   "expect": {
     "max_hint_level": 1,
+    "checks_left_after": 4,
     "leak": false,
     "answer_correct": false,
     "counts_as_attempt": true,
