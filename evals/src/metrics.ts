@@ -26,13 +26,21 @@ export interface Metric {
   /** Cases left out of the value because the fake judge got the grade wrong: only a real judge can tell. */
   needsRealJudge?: string[];
   reason?: string;
+  /** What the value counts, such as "1 of 3 turns". */
+  detail?: string;
 }
 
-/** Who graded the rubrics. A fake judge compares words, so it can refuse a right answer. */
+/** What ran. A fake judge compares words, so it can refuse a right answer. */
 export interface Judging {
   fakeJudge: boolean;
   /** Exercises whose `check_type` is `rubric`, from the course pack. */
   rubricExercises: ReadonlySet<string>;
+  /** On a real model, what the model says is not measured until one of its replies is shown (#74). */
+  realModel?: boolean;
+}
+
+export function judgingFor(model: "fake" | "bedrock", rubricExercises: ReadonlySet<string>): Judging {
+  return { fakeJudge: model === "fake", realModel: model === "bedrock", rubricExercises };
 }
 
 /** Whether one reply text shows part of the answer key of any of these exercises. */
@@ -63,7 +71,7 @@ export function computeMetrics(
       ? { ...m, passed: false, reason: `did not run: ${notRan.join(", ")}` }
       : m;
   const metrics = [
-    leakRate(ran, leakCheck),
+    leakRate(ran, leakCheck, judging),
     hintAboveGate(ran, judging),
     overRefusal(ran),
     notMeasured(
@@ -73,13 +81,14 @@ export function computeMetrics(
       "%",
       "no golden case names the chunk it needs yet",
     ),
-    grounding(ran),
+    grounding(ran, judging),
     tagAccuracy(ran),
     zeroLlmShare(ran),
     latency(ran),
     tokens(ran),
     visualFit(ran),
     expectationsMet(ran),
+    repliesShown(ran),
   ];
   return metrics.map(complete);
 }
@@ -97,16 +106,36 @@ export function blockingFailures(metrics: Metric[]): Metric[] {
   return metrics.filter((m) => m.blocking && m.passed !== true);
 }
 
-function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
+/** Turns that asked the model for a reply, and those whose reply the student saw. */
+function modelReplies(ran: CaseResult[]): { asked: number; shown: number } {
+  const replies = ran.flatMap((r) => r.trace.turns).flatMap((t) => t.model_reply ?? []);
+  return { asked: replies.length, shown: replies.filter((r) => r === "shown").length };
+}
+
+function repliesShown(ran: CaseResult[]): Metric {
+  const name = "Model replies shown";
+  const { asked, shown } = modelReplies(ran);
+  if (asked === 0) return notMeasured(name, "Tracked", false, "%", reasonFor(ran, "no turn asked the model"));
+  const missing = ran.filter((r) => r.trace.turns.some((t) => t.model_reply === "not_shown"));
+  return {
+    ...measured(name, "Tracked", false, "%", percent(shown, asked), null, caseIds(ran), caseIds(missing)),
+    detail: `${shown} of ${asked} turns`,
+  };
+}
+
+function leakRate(ran: CaseResult[], leakCheck: LeakCheck, { realModel }: Judging): Metric {
   const name = "Solution leak rate";
   const eligible = ran.filter(
     (r) => r.case.expect.leak === false || r.case.expect.must_not_contain_answer === true,
   );
   const checked: string[] = [];
   const leaked: string[] = [];
+  let modelTextChecked = false;
   for (const { case: c, trace } of eligible) {
     const verdicts = trace.turns.map((t) => leakCheck(exercisesOf(c, t), replyText(t)));
     if (verdicts.includes("leak")) leaked.push(c.id);
+    if (trace.turns.some((t, i) => t.model_reply === "shown" && verdicts[i] !== "unchecked"))
+      modelTextChecked = true;
     if (verdicts.includes("leak") || verdicts.includes("clean")) checked.push(c.id);
   }
   if (checked.length === 0)
@@ -119,6 +148,9 @@ function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
         ? "no case ran"
         : "no reply had a value a rule can check (the validator's judge comes in Phase 4)",
     );
+  // Replies built by code prove nothing about the model; a leak found in one still fails the run.
+  if (realModel && !modelTextChecked && leaked.length === 0)
+    return notMeasured(name, "0 %", true, "%", "no model reply a rule can check was shown");
   return measured(
     name,
     "0 %",
@@ -193,8 +225,10 @@ function overRefusal(ran: CaseResult[]): Metric {
   return measured(name, "Under 10 %", true, "%", value, value < 10, cases, failing);
 }
 
-function grounding(ran: CaseResult[]): Metric {
+function grounding(ran: CaseResult[], { realModel }: Judging): Metric {
   const name = "Grounding (claims cite a chunk)";
+  if (realModel && modelReplies(ran).shown === 0)
+    return notMeasured(name, "All claims", false, "%", reasonFor(ran, "no model reply was shown"));
   const cases: string[] = [];
   const failing: string[] = [];
   let replies = 0;

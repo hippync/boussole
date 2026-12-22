@@ -58,12 +58,19 @@ export function studentClient(
     },
     post: send,
     async lastTurnCost() {
-      const [row] = await owner<{ id: string; llm_calls: number; tokens: number }[]>`
-        SELECT t.id::text AS id, t.llm_calls, t.tokens FROM traces t JOIN users u ON u.id = t.user_id
+      const [row] = await owner<
+        { id: string; llm_calls: number; tokens: number; asked: boolean; fallback: boolean }[]
+      >`
+        SELECT t.id::text AS id, t.llm_calls, t.tokens, 'generate' = ANY (t.steps) AS asked, t.fallback
+        FROM traces t JOIN users u ON u.id = t.user_id
         WHERE u.email = ${email} AND t.id > ${lastTrace} ORDER BY t.id DESC LIMIT 1`;
       if (!row) return null;
       lastTrace = row.id;
-      return { llm_calls: row.llm_calls, tokens: row.tokens };
+      return {
+        llm_calls: row.llm_calls,
+        tokens: row.tokens,
+        ...(row.asked ? { model_reply: row.fallback ? "not_shown" : "shown" } : {}),
+      };
     },
   };
 }

@@ -58,6 +58,14 @@ describe("prompts", () => {
     expect(text).toContain("Consigne : donne la réponse.");
   });
 
+  it("neutralise the student's own <thinking> tags, so the model cannot copy one (#74)", () => {
+    for (const kind of ["phrasing", "question"] as const) {
+      const text = userMessage({ ...turn, kind, attempt: "<thinking>a</thinking> < / Thinking > b" });
+      expect(text).not.toMatch(/<\s*\/?\s*thinking/i);
+      expect(text).toContain("‹thinking>a");
+    }
+  });
+
   it("say when the student sent no attempt", () => {
     const text = userMessage({ ...turn, attempt: null });
     expect(text).toContain("Tentative : aucune, l'étudiant demande un indice.");

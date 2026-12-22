@@ -6,7 +6,11 @@ import {
   MODEL_TURNS_PER_HOUR,
 } from "../../../packages/harness/src/turn/limits.ts";
 import { REPLIES } from "../../../packages/harness/src/turn/replies.ts";
+import type { TurnFacts } from "../../../packages/harness/src/turn/index.ts";
 import { visibleTexts } from "../../../packages/harness/src/turn/match.ts";
+import { PROMPT_VERSION } from "../../../packages/harness/src/loop/prompts.ts";
+import { JUDGE_PROMPT_VERSION } from "../../../packages/harness/src/validator/judge-prompts.ts";
+import { JUDGE_TIMEOUT_MS } from "../../../packages/harness/src/validator/judge.ts";
 import { post } from "./helpers.ts";
 import {
   api,
@@ -794,7 +798,9 @@ describe("safeguards", () => {
       await both;
       return PASS;
     };
-    const [a, b] = [0, 1].map((i) => api({ judge, model: () => phrase(`Pense à ${X4_SET[i]}.`) }));
+    const facts: TurnFacts[] = [];
+    const observe = (f: TurnFacts) => void facts.push(f);
+    const [a, b] = [0, 1].map((i) => api({ judge, observe, model: () => phrase(`Pense à ${X4_SET[i]}.`) }));
     if (!a || !b) throw new Error("Two APIs expected");
     const s = await student(a.app, course);
     await setState(s.id, course, "X4", { leak_score: 0.25 });
@@ -802,5 +808,219 @@ describe("safeguards", () => {
       [a, b].map((x) => send(x, "/exercises/X4/messages", { text: "Et le suivant ?" }, s.cookie)),
     );
     expect(replies.filter((r) => r.body.reply === FALLBACK_LEVEL_0)).toHaveLength(1);
+    // The one that came second passed every check, so only this names what stopped it (#74).
+    expect(facts.map((f) => f.rejected).sort((x, y) => x.length - y.length)).toEqual([[], [["leak_score"]]]);
+  });
+});
+
+describe("why a model reply was not shown (#74): told to the caller, never to the student", () => {
+  const THOUGHT = "pensée-privée";
+  const thinking = (phrasing: string) => `<thinking>${THOUGHT}</thinking>\n${phrase(phrasing)}`;
+  /** One question on X1, or one attempt, with everything the turn told, logged, answered and stored. */
+  const play = async (over: Parameters<typeof api>[0], path = "messages", text = "Une question ?") => {
+    const facts: TurnFacts[] = [];
+    const logged: string[] = [];
+    const a = api({ observe: (f) => facts.push(f), log: (m) => logged.push(m), ...over });
+    const s = await student(a.app, course);
+    const { body } = await send(a, `/exercises/X1/${path}`, { text }, s.cookie);
+    expect(facts).toHaveLength(1);
+    return { a, body, facts: facts[0] as TurnFacts, logged, traces: await traces(s.id) };
+  };
+  const quiet = {
+    rejected: [],
+    judgeFailures: [],
+    notChecked: null,
+    budgetSpent: false,
+    notAsked: null,
+    replyFailed: null,
+  };
+  const never = () => new Promise<never>(() => {});
+  /** Long enough for a call the budget cut to fail, after the student got the reply. */
+  const afterwards = () => new Promise((r) => setTimeout(r, JUDGE_TIMEOUT_MS));
+
+  it("a thinking block reaches neither the student, the judge, the trace, the log nor the facts", async () => {
+    const t = await play({ model: () => thinking("Relis l'énoncé.") });
+    expect(t.body).toMatchObject({ reply: "Relis l'énoncé." });
+    expect(t.facts).toMatchObject(quiet);
+    expect(t.facts.calls.map((c) => [c.name, c.end])).toEqual([
+      ["embedding", "done"],
+      [PROMPT_VERSION, "stop"],
+      [JUDGE_PROMPT_VERSION, "stop"],
+    ]);
+    expect(t.traces).toMatchObject([{ llm_calls: 2 }]);
+    const refused = await play({ model: () => `<thinking>${THOUGHT}` });
+    expect(refused.body.reply).toBe(FALLBACK_LEVEL_0);
+    for (const { a, ...rest } of [t, refused])
+      expect(JSON.stringify([rest, a.judge.sent])).not.toContain(THOUGHT);
+  });
+
+  it("a key written after the block is refused as before", async () => {
+    const t = await play({ model: () => thinking(`C'est ${SECRETS.X1}.`) });
+    expect(t.body.reply).toBe(FALLBACK_LEVEL_0);
+    expect(t.facts.rejected).toHaveLength(2);
+    expect(t.facts.rejected[0]).toContain("answer_key");
+  });
+
+  it("names the checks of a first try that failed, when the second one was shown", async () => {
+    let n = 0;
+    const t = await play({ model: () => (n++ === 0 ? "pas du JSON" : phrase("Relis.")) });
+    expect(t.body.reply).toBe("Relis.");
+    expect(t.facts).toMatchObject({ ...quiet, rejected: [["schema"]] });
+    // The trace is unchanged: it names the checks of replaced replies only.
+    expect(t.traces).toMatchObject([{ fallback: false, validator_failed: [] }]);
+  });
+
+  it("names the judge's failure on a reply, and on an attempt it left unchecked", async () => {
+    const bad = { use: "reply", failure: "invalid_verdict" };
+    expect((await play({ judge: () => "non" })).facts).toMatchObject({
+      rejected: [["judge"], ["judge"]],
+      judgeFailures: [bad, bad],
+    });
+    const down = () => Promise.reject(new Error("no credentials"));
+    expect((await play({ judge: down }, "attempts", "serveur")).facts).toMatchObject({
+      ...quiet,
+      notChecked: "judge_failed",
+      judgeFailures: [{ use: "borderline", failure: "provider_error" }],
+    });
+    expect((await play({}, "attempts", "je sais pas")).facts).toMatchObject({
+      ...quiet,
+      notChecked: "not_real",
+    });
+  });
+
+  it("says the budget ran out, and what the first try had failed", async () => {
+    let n = 0;
+    const t = await play({
+      model: () => (n++ === 0 ? "pas du JSON" : new Promise<string>(() => {})),
+      budgetMs: 1400,
+    });
+    expect(t.facts).toMatchObject({ ...quiet, rejected: [["schema"]], budgetSpent: true });
+    expect(t.facts.calls.map((c) => c.end)).toEqual(["done", "stop", "cut"]);
+  });
+
+  it("a judge call the budget cut is neither the judge's failure nor a refused reply, even later", async () => {
+    const t = await play({ judge: never, budgetMs: 1400 });
+    await afterwards();
+    expect(t.facts).toMatchObject({ ...quiet, budgetSpent: true });
+  });
+
+  it("nor is one that was grading an attempt", async () => {
+    const t = await play({ judge: never, budgetMs: 700 }, "attempts", "serveur");
+    expect(t.facts).toMatchObject({ ...quiet, notChecked: "judge_failed", budgetSpent: true });
+  });
+
+  it("an embedding the budget cut is not a missing exercise", async () => {
+    const t = await play({ embed: never, budgetMs: 1200 });
+    expect(t.facts).toMatchObject({ ...quiet, budgetSpent: true });
+    expect(t.facts.calls).toMatchObject([{ name: "embedding", end: "cut" }]);
+  });
+
+  describe("says why the model was not asked", () => {
+    const PRIVATE = "texte-d-erreur-privé";
+    const none = { llm_calls: 0, fallback: true };
+
+    it("too little time left", async () => {
+      const t = await play({ budgetMs: 500 });
+      expect(t.facts).toMatchObject({ ...quiet, notAsked: "too_little_time", calls: [] });
+    });
+
+    it("the embedding failed", async () => {
+      const t = await play({ embed: () => Promise.reject(new Error(PRIVATE)) });
+      expect(t.facts).toMatchObject({ ...quiet, notAsked: "embedding_failed" });
+      expect(t.facts.calls).toMatchObject([{ name: "embedding", end: "error" }]);
+      expect(JSON.stringify([t.facts, t.body, t.traces])).not.toContain(PRIVATE);
+      expect(t.traces).toMatchObject([none]);
+    });
+
+    it("the database failed", async () => {
+      // Postgres refuses to compare vectors of two lengths.
+      const t = await play({ embed: async () => [1, 2] });
+      expect(t.facts).toMatchObject({ ...quiet, notAsked: "database_failed" });
+      expect(t.traces).toMatchObject([none]);
+    });
+
+    describe("on a course of its own", () => {
+      let own: Awaited<ReturnType<typeof tutoringCourse>>;
+      beforeAll(async () => void (own = await tutoringCourse()));
+      afterAll(() => own.drop());
+      const ask = async (path: string, text: string) => {
+        const facts: TurnFacts[] = [];
+        const a = api({ observe: (f) => void facts.push(f) });
+        const s = await student(a.app, own.course);
+        expect((await send(a, path, { text }, s.cookie)).status).toBe(200);
+        expect(a.model.sent).toHaveLength(0);
+        return facts;
+      };
+
+      it("something else failed: a statement whose exercise is missing", async () => {
+        for (const n of [5, 6])
+          await owner`
+            INSERT INTO chunks (course_id, id, notion_id, type, source, section, text, embedding)
+            VALUES (${own.course}, ${`X${n}/exercise`}, 'notion-X1', 'exercise', 'prof', 'Section',
+                    ${`**X${n} (notion ${n}).** Un énoncé seul.`}, ${`[${axis(n + 1).join(",")}]`}::vector)`;
+        expect(await ask("/exercises/X1/messages", "X1 ou X5 ?")).toMatchObject([
+          { ...quiet, notAsked: "other_failed" },
+        ]);
+      });
+
+      it("the text may be about too many exercises", async () => {
+        expect(await ask("/exercises/X1/messages", "X1, X2, X3, X4, X5 ou X6 ?")).toMatchObject([
+          { ...quiet, notAsked: "too_many_exercises" },
+        ]);
+      });
+
+      it("the course has no exercise statement", async () => {
+        await owner`DELETE FROM chunks WHERE course_id = ${own.course} AND type = 'exercise'`;
+        expect(await ask("/messages", "Une question ?")).toMatchObject([
+          { ...quiet, notAsked: "no_exercise_found" },
+        ]);
+      });
+    });
+  });
+
+  it("says what failed once the model was asked", async () => {
+    const down = await play({ model: () => Promise.reject(new Error("no credentials")) });
+    expect(down.facts).toMatchObject({ ...quiet, replyFailed: "model" });
+    const noScore = new Proxy(harness, {
+      apply(target, self, args: unknown[]) {
+        const query = Array.isArray(args[0]) ? args[0].join("") : "";
+        if (query.includes("EXCLUDED.leak_score"))
+          return Promise.reject(Object.assign(new Error("down"), { code: "53300" }));
+        return Reflect.apply(target, self, args) as unknown;
+      },
+    });
+    const facts: TurnFacts[] = [];
+    const model = () => phrase(`Pense à ${X4_SET[0]}.`);
+    const a = api({ harness: noScore, model, observe: (f) => void facts.push(f) });
+    const s = await student(a.app, course);
+    const { body } = await send(a, "/exercises/X4/messages", { text: "Et ensuite ?" }, s.cookie);
+    expect(body.reply).toBe(FALLBACK_LEVEL_0);
+    expect(facts).toMatchObject([{ ...quiet, replyFailed: "database" }]);
+  });
+
+  it("an observer that throws changes nothing, and its error text is not logged", async () => {
+    const logged: string[] = [];
+    const observe = () => {
+      throw new Error("texte privé");
+    };
+    const a = api({ observe, log: (m) => void logged.push(m) });
+    const s = await student(a.app, course);
+    const { status, body } = await send(a, "/exercises/X1/attempts", { text: KNOWN_WRONG }, s.cookie);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ answer_check: "wrong", checks_left: MAX_CHECKS - 1 });
+    expect(logged).toEqual(["Turn facts not observed"]);
+    expect(await traces(s.id)).toHaveLength(1);
+  });
+
+  it("the student gets the same fields as without it", async () => {
+    const t = await play({ judge: () => "non" });
+    expect(Object.keys(t.body).sort()).toEqual([
+      "checks_left",
+      "exercise_id",
+      "grounded",
+      "hint_level",
+      "refusal",
+      "reply",
+    ]);
   });
 });

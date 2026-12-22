@@ -15,8 +15,10 @@ const app = createApp(appSql, {
     requests.push(request);
     if (request.text !== "sans trace")
       await owner`
-        INSERT INTO traces (user_id, course_id, action, steps, hint_level, llm_calls, tokens, latency_ms)
-        VALUES (${request.userId}, ${request.courseId}, 'ask_hint', '{}', 0, 2, 345, 1)`;
+        INSERT INTO traces (user_id, course_id, action, steps, fallback, hint_level, llm_calls, tokens, latency_ms)
+        VALUES (${request.userId}, ${request.courseId}, 'ask_hint',
+                ${["montrée", "remplacée"].includes(request.text) ? ["generate"] : []},
+                ${request.text === "remplacée"}, 0, 2, 345, 1)`;
     const reply = {
       reply: "",
       hint_level: 0,
@@ -83,6 +85,12 @@ describe("studentClient against the API", () => {
     ]);
     expect(trace).toMatchObject({ status: "error", reason: "POST /exercises/E4/hints left no trace" });
     expect(JSON.stringify(trace.turns[0]?.reply)).not.toMatch(/llm_calls|tokens/);
+  });
+
+  it("reads from the trace whether a model reply was asked for, and shown (#74)", async () => {
+    const turns = ["montrée", "remplacée", "par code"].map((text) => ({ action: "ask_hint", text }));
+    const trace = await runCase({ ...fresh, turns }, studentClient(owner, app, course));
+    expect(trace.turns.map((t) => t.model_reply)).toEqual(["shown", "not_shown", undefined]);
   });
 
   it("removes the accounts it made", async () => {

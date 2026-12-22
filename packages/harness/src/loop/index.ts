@@ -30,8 +30,8 @@ const ModelOutput = z.object({ phrasing: z.string(), chunk_ids: z.array(z.string
 
 /**
  * `generate` is one model run returning the reply text for `validateWithRetry`: the model's phrasing and
- * chunk_ids, with the hint level and the written hint set by code. Output that is not that JSON is returned as is,
- * so the validator fails it. `usage` sums every run.
+ * chunk_ids, with the hint level and the written hint set by code. Any other output becomes an empty text, which the
+ * validator fails on `schema`: refused text never leaves the loop. `usage` sums every run.
  */
 export function replyGenerator(
   input: LoopInput,
@@ -75,7 +75,7 @@ export function replyGenerator(
 
     const text = (last?.content ?? []).flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
     const output = ModelOutput.safeParse(parseJson(text));
-    if (!output.success) return text;
+    if (!output.success || THINKING_TAG.test(output.data.phrasing)) return "";
     const reply: Reply = {
       hint_level: input.allowedLevel,
       hint: input.writtenHint,
@@ -92,11 +92,21 @@ function toolCallsOf(message: AssistantMessage) {
   return message.content.filter((c) => c.type === "toolCall");
 }
 
-/** Strict JSON, or strict JSON inside one ```json fence and nothing else. */
+/** A thinking tag in a sentence meant for the student: the model's thoughts would be shown. */
+const THINKING_TAG = /<\s*\/?\s*thinking/i;
+/** Nova Lite writes its thoughts in its text before the answer, and pi-ai has no option to stop it (#74). */
+const LEADING_THINKING = /^\s*<thinking>[\s\S]*?<\/thinking>/i;
+
+/**
+ * Strict JSON, or strict JSON inside one ```json fence and nothing else. One thinking block at the very start is
+ * dropped first, up to its first closing tag; an unclosed or second block, or one anywhere else, leaves text that is
+ * not JSON.
+ */
 export function parseJson(text: string): unknown {
-  const fenced = /^\s*```(?:json)?\n([\s\S]*)\n```\s*$/.exec(text);
+  const answer = text.replace(LEADING_THINKING, "");
+  const fenced = /^\s*```(?:json)?\n([\s\S]*)\n```\s*$/.exec(answer);
   try {
-    return JSON.parse(fenced?.[1] ?? text);
+    return JSON.parse(fenced?.[1] ?? answer);
   } catch {
     return undefined;
   }
