@@ -34,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: foundations, course pack, eval runner and harness routes done; real model and student screens next.** The `main` branch holds the full design (product, architecture, 26 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is done: the loader checks and stores chunks with embeddings, the mastery quiz and the four notion visuals in `public`, and answer keys, written hints, feedback and quiz answers in `solutions`. Phase 3 is done: 33 golden cases, played through the API by `pnpm evals`. Phase 4 (the harness) is wired into the API: attempts, hints and messages go through the whole turn. It has only run on a fake model so far, and there is no student screen yet.
+> **Project status: foundations, course pack, eval runner and tutoring routes done; choice of the real model, then student screens, next.** The `main` branch holds the full design (product, architecture, 26 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is done: the loader checks and stores chunks with embeddings, the mastery quiz and the four notion visuals in `public`, and answer keys, written hints, feedback and quiz answers in `solutions`. Phase 3 is done: 33 golden cases, played through the API by `pnpm evals`. Phase 4 (the harness) is in progress: it is built and wired into the API, so attempts, hints and messages go through the whole turn. Still open: the choice of the Bedrock model, with proof that a turn stays under 5 s ([#49](https://github.com/hippync/boussole/issues/49)), and two limits of the leak score ([#70](https://github.com/hippync/boussole/issues/70)). CI runs on a fake model only, and there is no student screen yet.
 
 ## Contents
 
@@ -92,7 +92,7 @@ flowchart TB
     subgraph HARNESS["Pedagogical harness · run time"]
         direction TB
         PRE["Before the model · code first<br/>input guard · attempt quality<br/>answer check by check type<br/>effort gate → allowed hint level<br/>known misconception → written feedback"]
-        LOOP["Pi agent loop · LLM<br/>hint phrasing · unknown errors<br/>tools: search_notes, check_math"]
+        LOOP["Pi agent loop · LLM<br/>unknown errors · questions<br/>tools: search_notes, check_math"]
         POST["Validator · code checks, then a small judge on free text<br/>grounding · hint level · cumulative leak score"]
         PRE -->|"only what code can't decide"| LOOP
         LOOP --> POST
@@ -129,13 +129,13 @@ flowchart TB
 
 | Decision | Made by | Why |
 | --- | --- | --- |
-| Which course, notion and exercise this is | Code: the UI already knows (an LLM router only for free text the rules can't place) | No intent classifier to fool |
+| Which course, notion and exercise this is | Code: the UI already knows; for free text, rules on the words (no LLM router) | No intent classifier to fool |
 | Whether the attempt is real | Code; borderline cases go to a small judge | "je sais pas" or a copy of the prompt can't climb the ladder |
 | Whether the answer is right | Code, by `check_type` (`exact`, `set`, `ordered_list`, `numeric`, `json_schema`, `per_item`) | Fast, consistent, testable. Only `rubric` items go to a judge |
 | Which hint level is allowed | Code: the effort gate | A pure function. The model receives the level; it never chooses it |
 | What the hint says | Written and approved at authoring time | Safe by construction, so it is also the fallback |
-| How the hint connects to this attempt | **LLM**, one or two sentences | Makes the reply feel personal |
-| What an unknown mistake means | **LLM**, with retrieved course chunks | Only when no known misconception matches |
+| The reply to a known mistake, a right answer or a hint request | Code, from approved or fixed text ([ADR 0026](docs/adr/0026-code-built-replies-in-the-pilot.md)) | No model text, so nothing to leak |
+| What an unknown mistake means, and the answer to a question | **LLM**, with retrieved course chunks | Only when code has no approved text to serve |
 | Whether the reply can be shown | Code, then a small judge on free text | Schema, cited chunks, hint level, leak score |
 
 The model has exactly two tools: `search_notes` (visible chunks, scoped to the course and notion) and `check_math`. Hints, grading, logging and validation are never tools, so the model can't decide to call them.
@@ -164,7 +164,7 @@ What the harness is required to do (the case's expectations, not recorded output
 No worked answer until the student has genuinely tried.
 
 - The **attempt quality check** rejects empty answers, "je sais pas", and copies of the exercise prompt. Borderline cases go to a judge.
-- The **effort gate** computes the allowed hint level from the stored hint ladder and the attempt result. It runs before any model call. ([ADR 0005](docs/adr/0005-effort-gate-is-code.md))
+- The **effort gate** computes the allowed hint level from the stored hint ladder and the attempt result. It runs before the model writes anything. ([ADR 0005](docs/adr/0005-effort-gate-is-code.md))
 - **Hint state lives on the server**, per student × exercise. A new session, a rephrased question or a switch to another mode does not reset the ladder.
 - Level 3 is a worked example on a **variant**, never the exercise itself.
 
@@ -227,7 +227,7 @@ General-purpose assistants are excellent at answering questions. Boussole is bui
 1. **A workflow, not an agent.** Code decides the steps; the LLM writes language. Every turn is predictable, so it can be tested and audited. ([ADR 0002](docs/adr/0002-workflow-not-agent.md))
 2. **Separate content generation from serving.** Hints, feedback, visuals and answer keys are generated at authoring time and approved; run time serves them from the database. ([ADR 0007](docs/adr/0007-authoring-time-llm-runtime-code.md))
 3. **Deterministic code for predictable decisions.** Grading, gating, matching known mistakes and most validation are pure functions with unit tests.
-4. **Cheapest path first:** code, then cache, then the LLM. A turn where the attempt is right, or wrong in a known way, needs at most the hint phrasing. The pilot tracks the share of turns with zero model calls.
+4. **Cheapest path first:** code, then cache, then the LLM. A turn where the attempt is right, or wrong in a known way, is served without generation. The pilot tracks the share of turns with zero model calls.
 5. **Pedagogical constraints are software requirements.** Each rule is enforced by something that can fail a build: a database role, a dependency rule, a Claude Code hook, an invariant test, a schema. ([ADR 0017](docs/adr/0017-enforce-in-code.md))
 6. **Visuals are templates filled with validated JSON.** A notion is matched to a template by the form of its knowledge (step stack, gauge, answer vs expected), never drawn by the model at run time. ([ADR 0011](docs/adr/0011-visual-templates.md))
 
@@ -235,10 +235,10 @@ General-purpose assistants are excellent at answering questions. Boussole is bui
 | --- | --- | --- |
 | Code | UI context, quiz grading, attempt quality, answer check, effort gate, known misconceptions, written hints, validator code checks | 0 tokens |
 | Cache | Prompt caching (system prompt and pinned chunks first) | Almost free |
-| LLM | Hint phrasing, unknown wrong answers, rubric exercises, free-text questions | Small prompts |
-| Judge | Validator checks on free text only | Small model |
+| LLM | Unknown wrong answers, free-text questions | Small prompts |
+| Judge | Rubric exercises, borderline attempts, validator checks on model-written replies | Small model |
 
-**Chosen stack** (decided in the ADRs and the architecture doc; not built yet): TypeScript throughout the request path; Hono API; React student screens; [Pi](docs/adr/0003-pi-runs-the-loop.md) (`pi-agent-core`, `pi-ai`) for the loop; Amazon Bedrock in the Canada region; Postgres with pgvector as the only datastore; Zod for course content validation. A Python worker for PDF ingestion comes after the pilot.
+**Chosen stack** (decided in the ADRs and the architecture doc; in place except the React screens, and no Bedrock model is chosen yet): TypeScript throughout the request path; Hono API; React student screens; [Pi](docs/adr/0003-pi-runs-the-loop.md) (`pi-agent-core`, `pi-ai`) for the loop; Amazon Bedrock in the Canada region; Postgres with pgvector as the only datastore; Zod for course content validation. A Python worker for PDF ingestion comes after the pilot.
 
 ## Screenshots and demonstrations
 
@@ -276,7 +276,7 @@ The student screens are designed ([`design/DESIGN-SPEC.md`](design/DESIGN-SPEC.m
 ## Getting started
 
 > [!WARNING]
-> Only the foundations run today: the database, sign-in for invited accounts and the checks. There is no tutor or student screen yet.
+> Only the API runs today: sign-in for invited accounts and the tutoring routes (attempts, hints, messages). There is no student screen yet, and no default model: `pnpm dev` needs your own Bedrock model IDs.
 
 **Explore the design.** Read in this order:
 
@@ -292,26 +292,27 @@ The student screens are designed ([`design/DESIGN-SPEC.md`](design/DESIGN-SPEC.m
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | How it is built with Claude Code: skills, hooks, lint rules |
 | [CONTEXT.md](CONTEXT.md) | Glossary: the words used in code and docs |
 
-**Run the foundations.** Needs Node 24, pnpm and Docker:
+**Run the checks.** Needs Node 24, pnpm and Docker:
 
 ```bash
 cp .env.example .env
 pnpm install
 pnpm db:up
 pnpm db:migrate
+pnpm pack:load agents-ia
 pnpm check
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm check` | Format check, lint, dependency rules, type check, tests, eval run |
+| `pnpm check` | Format check, lint, dependency rules, type check, tests, eval run (needs `pnpm pack:load agents-ia`) |
 | `pnpm evals` | Eval run only: plays the golden cases through the API and reports the metrics, on a fake model (needs `pnpm pack:load agents-ia`; `--model bedrock` for the real one, by hand) |
-| `pnpm dev` | API locally, on Bedrock: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID` and AWS credentials (the web app arrives in Phase 5) |
+| `pnpm dev` | API locally, on Bedrock: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID`, AWS credentials and the course loaded with `--embedder titan` (the web app arrives in Phase 5) |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
 | `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |
 | `pnpm pack:load agents-ia` | Load the course, notions, exercises, chunks, and the answers, hints and feedback into `solutions` (fake embeddings; `--embedder titan` for real ones, with AWS credentials) |
 | `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded with `pnpm pack:load`) |
-| `pnpm loop:turn [--notion <id>]` | One hint phrasing turn on Bedrock, by hand: needs `BEDROCK_MODEL_ID` and AWS credentials (never run by `pnpm check`) |
+| `pnpm loop:turn [--notion <id>]` | One hint phrasing turn on Bedrock, by hand: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID` and AWS credentials (never run by `pnpm check`) |
 
 ## Project structure
 
@@ -322,7 +323,7 @@ boussole/
 ├── .claude/                  Claude Code hook that blocks reading or editing the answers folder
 ├── .dependency-cruiser.cjs   Rules: the model loop and the web app may never import the solutions module
 ├── .github/workflows/        CI: `pnpm check` against Postgres with pgvector; secret scan
-├── apps/api/                 Hono API: invited-account sign-in; course and role come from the session
+├── apps/api/                 Hono API: invited-account sign-in and tutoring routes; course and role come from the session
 ├── CLAUDE.md                 Rules for Claude Code in this repo
 ├── CONTEXT.md                Glossary
 ├── course-packs/
@@ -331,15 +332,15 @@ boussole/
 │       ├── notion-map.json   Notions, prerequisites, misconceptions, visual template, source label
 │       ├── exercises.json    Exercise IDs, check types, max checks. No answers
 │       ├── chunks.json       The chapter cut into teaching moves, proposed by code and reviewed by hand
-│       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
+│       └── solutions/        Answer keys, written hints, feedback. Never indexed; the tutor model can't read it
 ├── db/migrations/            Public and solutions schemas, and their database roles
 ├── design/                   Screen spec (French) and visual references
 ├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0026
-├── evals/                    The 30 golden cases, their format check and the runner
+├── evals/                    The 33 golden cases, their format check, the runner and the metric report
 ├── packages/course-pack/     Zod schemas for course content, and the visual value check
 ├── packages/db/              Database client and migration runner
-├── packages/harness/         Invariant tests for now; the harness itself is Phase 4
-├── scripts/                  Course pack authoring: propose chunks, load a pack
+├── packages/harness/         The harness: guard, checks, effort gate, diagnosis, Pi loop, validator, traces; invariant tests
+├── scripts/                  Propose chunks, load a pack, try one turn on Bedrock, set up a worktree database
 └── test/                     Enforcement tests: the hook and the dependency rules
 ```
 
@@ -381,7 +382,7 @@ Most of Boussole is deterministic code, so most of it is tested cheaply. The pla
 }
 ```
 
-Cases never quote the answer keys; the runner compares replies against the solutions store itself. The 30 cases ([`evals/golden/cases/`](evals/golden/cases/)) were written before the harness and cover every hole in [SECURITY.md](docs/SECURITY.md). Today `pnpm check` runs in CI on every pull request: unit tests, invariant tests on the database roles and the session, enforcement tests on the hook and the dependency rules, and the eval run. The runner plays every golden case through the API; until the harness exists (Phase 4), each case stops as not run and names the route or store it is missing.
+Cases never quote the answer keys; the runner compares replies against the solutions store itself. The 33 cases ([`evals/golden/cases/`](evals/golden/cases/)) cover every hole in [SECURITY.md](docs/SECURITY.md). Today `pnpm check` runs in CI on every pull request: unit tests, invariant tests on the database roles, the session, the hint state and the traces, enforcement tests on the hook and the dependency rules, and the eval run. The runner plays every golden case through the API, once per behaviour of a fake model; a run on a real model is made by hand ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#eval-run-on-a-real-model)).
 
 ## Roadmap
 
