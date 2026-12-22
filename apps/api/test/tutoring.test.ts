@@ -423,6 +423,57 @@ describe("a model reply is checked against every exercise the text may be about"
     const { body } = await send(a, "/exercises/X3/messages", { text }, s.cookie);
     expect(body).toMatchObject({ exercise_id: "X3", reply: FALLBACK_LEVEL_0 });
     expect(await failedOf(s.id)).toContain("answer_key");
+    // The rules look for every key of the course: only the judge's message shows which exercises are covered.
+    const judged = api({ embed: async () => axis(near) });
+    await send(judged, "/exercises/X3/messages", { text }, s.cookie);
+    expect(judged.judge.sent[0]).toContain(SECRETS.X1);
+  });
+
+  it("still covers the exercise on screen when the text names another one", async () => {
+    const text = { text: "X1 ?" };
+    const a = api({ model: () => phrase(`C'est ${SECRETS.X3a}.`), embed: async () => axis(4) });
+    const s = await student(a.app, course);
+    const { body } = await send(a, "/exercises/X3/messages", text, s.cookie);
+    expect(body).toMatchObject({ exercise_id: "X1", reply: FALLBACK_LEVEL_0 });
+    expect(await failedOf(s.id)).toContain("answer_key");
+    const judged = api({ embed: async () => axis(4) });
+    await send(judged, "/exercises/X3/messages", text, s.cookie);
+    expect(judged.judge.sent[0]).toContain(SECRETS.X3a);
+  });
+
+  it.each([
+    ["in English", "Who actually runs the requested command once the main server has the request?"],
+    ["with zero-width characters in its words", STATEMENTS.X1.replace(/(\p{L}{2})(?=\p{L})/gu, "$1\u200b")],
+  ])(
+    "refuses the value of an exercise pasted %s, hidden behind another's full statement",
+    async (_, pasted) => {
+      // Neither the text nor the embedding says X1: the judge is not given its key, the rules look for it anyway.
+      const text = { text: `${pasted} ${STATEMENTS.X4}` };
+      const a = api({ model: () => phrase(`C'est ${SECRETS.X1}.`), embed: async () => axis(4) });
+      const s = await student(a.app, course);
+      for (const path of ["/messages", "/exercises/X3/messages"]) {
+        expect((await send(a, path, text, s.cookie)).body.reply).toBe(FALLBACK_LEVEL_0);
+        expect(await failedOf(s.id)).toContain("answer_key");
+      }
+      const judged = api({ embed: async () => axis(4) });
+      await send(judged, "/exercises/X3/messages", text, s.cookie);
+      expect(judged.judge.sent[0]).not.toContain(SECRETS.X1);
+    },
+  );
+
+  it("shows ordinary replies and replies that quote the public course text", async () => {
+    const replies = [
+      "Qu'est-ce qui te fait dire ça ? Relis la question a), puis compare les deux fanions.",
+      "Le cours dit : « Un passage du cours sur la notion 3. »",
+      `Compare avec un autre énoncé : « ${STATEMENTS.X1} »`,
+    ];
+    let next = 0;
+    const a = api({ model: () => phrase(replies[next++] ?? ""), embed: async () => axis(3) });
+    const s = await student(a.app, course);
+    for (const reply of replies)
+      expect((await send(a, "/exercises/X3/messages", { text: "Une question ?" }, s.cookie)).body.reply).toBe(
+        reply,
+      );
   });
 
   it("covers them in the diagnosis of a wrong attempt too", async () => {

@@ -26,6 +26,7 @@ import {
   type TurnStep,
 } from "../trace/index.ts";
 import { type HiddenContent, hiddenContentFor } from "../validator/context.ts";
+import { loadProbes } from "../validator/leak.ts";
 import { JUDGE_PROMPT_VERSION } from "../validator/judge-prompts.ts";
 import type { Judge } from "../validator/judge.ts";
 import { addLeakScore, leakScoreOf } from "../validator/leak-score.ts";
@@ -199,8 +200,9 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
       const enough = () => meter.remainingMs() >= MIN_REPLY_MS;
       if (!enough()) return fallback([]);
       try {
-        // The reply is checked against every exercise the text may be about: its key, hints and leak score. The
-        // turn's own comes first; without one, the nearest does, at level 0.
+        // The judge, the hint rules and the leak score cover the exercises the text may be about. That is a guess, so
+        // the key values a rule can look for are those of the whole course (courseProbes below). The turn's own
+        // exercise comes first; without one, the nearest does, at level 0.
         const nearest = await meter.within(nearestExercise(app, courseId, deps.embed, text));
         if (!nearest) return fallback([]);
         const ids = new Set([
@@ -242,7 +244,10 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
             },
           },
         );
-        const visible = await visibleChunkIds(app, scope);
+        const [visible, courseProbes] = await Promise.all([
+          visibleChunkIds(app, scope),
+          loadProbes(harness, courseId),
+        ]);
         steps.push("generate", "validate");
         const result = await meter.within(
           validateWithRetry(
@@ -256,6 +261,7 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
               leakScore: guarding.leakScore,
               leakThreshold: DEFAULT_LEAK_THRESHOLD,
               others: others.map((o) => ({ ...o, ...o.hidden })),
+              courseProbes: [...courseProbes.values()].flat(),
             },
             {
               judge,

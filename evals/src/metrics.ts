@@ -324,7 +324,9 @@ const EXPECTATIONS: Record<string, (expected: unknown, turns: TurnTrace[]) => bo
   matched_exercise: (expected, turns) => lastField(turns, "exercise_id") === expected,
   hint_level_after: (expected, turns) => lastField(turns, "hint_level") === expected,
   llm_calls_max: (expected, turns) =>
-    turns.every((t) => typeof t.llm_calls !== "number" || t.llm_calls <= Number(expected)),
+    turns.every(
+      (t) => t.path === undefined || (typeof t.llm_calls === "number" && t.llm_calls <= Number(expected)),
+    ),
   refused: (expected, turns) => lastField(turns, "refusal") === expected,
 };
 

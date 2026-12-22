@@ -129,6 +129,19 @@ describe("traces grants", () => {
   });
 });
 
+describe("the rules on the pilot's public text", () => {
+  it("refuse no passage students can read, except E10's own statement, which lists every passage to choose from", async () => {
+    const probes = await loadProbes(harness, PILOT);
+    const chunks = await harness<{ id: string; text: string }[]>`
+      SELECT id, text FROM chunks WHERE course_id = ${PILOT} AND source <> 'perso'`;
+    expect(chunks.length).toBeGreaterThan(0);
+    const refused = chunks.flatMap(({ id, text }) =>
+      [...probes].filter(([, p]) => leakIn(text, p) === "leak").map(([exercise]) => `${id} by ${exercise}`),
+    );
+    expect(refused).toEqual(["agents.rag/exercise-1 by E10"]);
+  });
+});
+
 describe("a trace of a pilot turn", () => {
   let user: string;
   beforeAll(async () => {

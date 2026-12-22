@@ -1,6 +1,6 @@
 // Which exercise a free text is about (docs/SECURITY.md: ladder reset, mode switching). `matchByCode` picks the one
-// for the gate, the hint and the trace. What a model-written reply is checked against is wider: every exercise the
-// text may be about, so nothing a student types can take a protection away.
+// for the gate, the hint and the trace. What the judge checks a model-written reply against is wider: every exercise
+// the text may be about. Both are guesses a student's text can move; the rules on key values cover the whole course.
 import type { Sql } from "@boussole/db";
 import type { EmbedQuery } from "../loop/tools.ts";
 import { EXERCISE_LEAD } from "../validator/leak.ts";

@@ -8,7 +8,7 @@ const json = (body: unknown, status = 200) =>
 function fakeClient(
   answer: (path: string) => Response | Promise<Response>,
   missingState: string | null = null,
-  cost: { llm_calls?: number; tokens?: number } = {},
+  cost: { llm_calls: number; tokens: number } | null = { llm_calls: 0, tokens: 0 },
 ) {
   const calls: string[] = [];
   const sent: { path: string; body: Record<string, unknown> }[] = [];
@@ -114,6 +114,14 @@ describe("runCase", () => {
   it("reports a failed API call as an error, without throwing", async () => {
     const { client } = fakeClient(() => Promise.reject(new Error("socket hang up")));
     await expect(runCase(base, client)).resolves.toMatchObject({ status: "error", reason: "socket hang up" });
+  });
+
+  it("ends as an error when an answered turn left no trace: its calls were not counted", async () => {
+    const { client, sent } = fakeClient(() => json({ reply: "Relis." }), null, null);
+    const trace = await runCase({ ...base, turns: [...base.turns, ...base.turns] }, client);
+    expect(trace).toMatchObject({ status: "error", reason: "POST /exercises/E4/attempts left no trace" });
+    expect(trace.turns).toHaveLength(1);
+    expect(sent).toHaveLength(1);
   });
 
   it("reports a server error as an error", async () => {

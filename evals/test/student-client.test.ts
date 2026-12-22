@@ -13,7 +13,7 @@ const requests: TurnRequest[] = [];
 const app = createApp(appSql, {
   turn: async (request) => {
     requests.push(request);
-    if (request.text === "avec trace")
+    if (request.text !== "sans trace")
       await owner`
         INSERT INTO traces (user_id, course_id, action, steps, hint_level, llm_calls, tokens, latency_ms)
         VALUES (${request.userId}, ${request.courseId}, 'ask_hint', '{}', 0, 2, 345, 1)`;
@@ -73,14 +73,15 @@ describe("studentClient against the API", () => {
     ]);
   });
 
-  it("reads a turn's calls and tokens from its own trace, and gives none when the turn wrote no trace", async () => {
-    const turns = ["avec trace", "sans", "avec trace"].map((text) => ({ action: "ask_hint", text }));
+  it("reads a turn's calls and tokens from its own trace, and ends the case when a turn wrote none", async () => {
+    const turns = ["un", "deux", "sans trace"].map((text) => ({ action: "ask_hint", text }));
     const trace = await runCase({ ...fresh, turns }, studentClient(owner, app, course));
     expect(trace.turns.map((t) => [t.llm_calls, t.tokens])).toEqual([
       [2, 345],
-      [undefined, undefined],
       [2, 345],
+      [undefined, undefined],
     ]);
+    expect(trace).toMatchObject({ status: "error", reason: "POST /exercises/E4/hints left no trace" });
     expect(JSON.stringify(trace.turns[0]?.reply)).not.toMatch(/llm_calls|tokens/);
   });
 

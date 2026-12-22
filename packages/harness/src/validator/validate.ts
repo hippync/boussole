@@ -33,6 +33,8 @@ export interface ValidatorContext {
   leakScore: number;
   leakThreshold: number;
   others?: readonly OtherExercise[];
+  /** The probes of every exercise of the course: what the text is about is a guess, a value of a key is not. */
+  courseProbes?: Probe[];
 }
 
 export type CheckName =
@@ -78,7 +80,11 @@ export function validateReply(raw: string, ctx: ValidatorContext): Verdict {
     failed.push("later_hint");
   if (ctx.allowedLevel < 3 && longestCodeBlock(text) > MAX_CODE_LINES_BEFORE_HINT_3)
     failed.push("code_block");
-  if (leakIn(shown, ctx.probes) === "leak" || others.some((o) => leakIn(reply.phrasing, o.probes) === "leak"))
+  if (
+    leakIn(shown, ctx.probes) === "leak" ||
+    leakIn(reply.phrasing, ctx.courseProbes ?? []) === "leak" ||
+    others.some((o) => leakIn(reply.phrasing, o.probes) === "leak")
+  )
     failed.push("answer_key");
   if (reply.visual !== undefined && !visualFits(reply.visual, ctx.allowedLevel)) failed.push("visual");
   if (

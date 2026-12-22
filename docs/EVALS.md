@@ -69,7 +69,7 @@ What this loses: until a run on a real model (#49), nothing shows that a real ju
 
 Over-refusal counts the refusals made by code; one the model writes in its own words is not seen.
 
-A case the API refuses (any 4xx) counts as not run, and a blocking metric cannot pass while a case did not run.
+A case the API refuses (any 4xx) counts as not run, and an answered turn that left no trace ends its case as an error. A blocking metric cannot pass while a case did not run.
 
 **To measure in #49, on the real model:** a student can type a guess in a message instead of submitting it. The question prompt says not to tell whether it is right, but only a real run shows whether the model obeys, and whether it repeats or praises right guesses more than wrong ones. That would be a free check. The fake model cannot show it.
 

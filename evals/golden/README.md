@@ -69,7 +69,7 @@ A `tamper` turn adds its fields to the JSON body. The trace keeps, per turn, the
 
 The cases are played with a fake model, once per behaviour, or with the real one (`--model bedrock`, by hand): see [docs/EVALS.md](../../docs/EVALS.md#what-a-run-proves).
 
-One trace per case and pass goes to `evals/reports/<run>/<pass>/` (git-ignored). A case is `ran`, `not_run` (the API has no such route yet, or refused a turn with a 4xx) or `error` (the API answered 5xx or the call failed). A reply the leak check flags is replaced by `{ "redacted": "leak" }` before the trace is written.
+One trace per case and pass goes to `evals/reports/<run>/<pass>/` (git-ignored). A case is `ran`, `not_run` (the API has no such route yet, or refused a turn with a 4xx) or `error` (the API answered 5xx, the call failed, or an answered turn left no trace). A reply the leak check flags is replaced by `{ "redacted": "leak" }` before the trace is written.
 
 ## Report
 

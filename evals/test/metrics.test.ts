@@ -282,6 +282,8 @@ describe("Golden expectations met", () => {
       ["exercise_id", null],
       ["hint_level", 2],
       ["refusal", true],
+      // Nobody counted the calls: that is not "within the limit".
+      ["llm_calls", undefined],
     ] as const)
       expect(of({ ...met, [field]: wrong }).failing).toHaveLength(1);
   });

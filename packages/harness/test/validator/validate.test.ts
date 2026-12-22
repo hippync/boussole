@@ -43,6 +43,15 @@ describe("validateReply", () => {
     expect(validateReply(reply(), context())).toMatchObject({ ok: true, leakShare: 0 });
   });
 
+  it("refuses a value of any other exercise of the course, in the model's own words only", () => {
+    const courseProbes = leakProbes({ check_type: "exact", expected: "outils déclarés" }, "");
+    expect(failed(reply({ phrasing: "Pense aux outils déclarés." }), context({ courseProbes }))).toEqual([
+      "answer_key",
+    ]);
+    // The written hint holds the value too, but the prof wrote it for this exercise.
+    expect(failed(reply(), context({ courseProbes }))).toEqual([]);
+  });
+
   describe("the other exercises the text may be about", () => {
     const members = ["membre-nord", "membre-sud", "membre-est", "membre-ouest"];
     const other = {

@@ -61,7 +61,7 @@ export function studentClient(
       const [row] = await owner<{ id: string; llm_calls: number; tokens: number }[]>`
         SELECT t.id::text AS id, t.llm_calls, t.tokens FROM traces t JOIN users u ON u.id = t.user_id
         WHERE u.email = ${email} AND t.id > ${lastTrace} ORDER BY t.id DESC LIMIT 1`;
-      if (!row) return {};
+      if (!row) return null;
       lastTrace = row.id;
       return { llm_calls: row.llm_calls, tokens: row.tokens };
     },
