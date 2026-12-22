@@ -34,7 +34,7 @@ What happens when a student submits an attempt in Practice mode. Steps marked **
 5. **Effort gate** (code): from the stored hint ladder and the attempt result, decides the allowed hint level (0 to 3). Hint 3 is a worked example on a *variant*, never the exercise itself. (ADR 0005)
 6. **Diagnosis** (code first): the wrong answer is matched against known misconception patterns. Match: the prewritten feedback for that misconception is used. No match: the LLM diagnoses, using retrieved chunks.
 7. **Reply assembly:** the written hint for the allowed level comes from the database. In the pilot, code builds the reply to a known misconception, a right answer or a hint request; the LLM writes the diagnosis of an unknown mistake and the answer to a question (ADR 0026, which narrows the hybrid hints of ADR 0008). Retrieval (`search_notes`) only runs when the reply needs course passages beyond those pinned to the exercise.
-8. **Validator** (code, then a small judge on free text): JSON schema; cited chunk IDs exist and support the claims; the written hint is present and nothing beyond its level is added; no complete solution (against the answer key and in general); cumulative leak score; math holds. Fail: regenerate once, then a safe fallback built only from the written hint, and flag for review. (ADR 0006)
+8. **Validator** (code, then a small judge on free text): JSON schema; cited chunk IDs exist and support the claims; the written hint is present and nothing beyond its level is added; no complete solution (against the answer key of every exercise the text may be about, and in general); cumulative leak score of each; math holds. Fail: regenerate once, then a safe fallback built only from the written hint, and flag for review. (ADR 0006)
 9. **Trace** (code): steps, chunks, prompt version, model, verdicts, tokens, and whether the turn used zero LLM calls.
 10. **Misconception tag** (async): known patterns are tagged by rule; the rest by the LLM in a batch. Feeds the weekly summary for the prof.
 
@@ -46,8 +46,8 @@ A turn where the attempt is right, or wrong in a known way, is served without ge
 | --- | --- | --- |
 | Code | UI context, quiz grading, attempt quality, answer check, effort gate, known misconceptions, written hints, validator's code checks | 0 tokens |
 | Cache | Bedrock prompt caching (system prompt and pinned chunks first, variable part last). Later: validated replies keyed by (exercise, normalized wrong answer) | Almost free |
-| LLM | Hint phrasing, unknown wrong answers, rubric exercises, free-text questions | Paid, small prompts |
-| Judge | Validator checks on free text only; skipped for code-built replies | Paid, small model |
+| LLM | Diagnosis of unknown wrong answers, answers to free-text questions | Paid, small prompts |
+| Judge | Rubric exercises, borderline attempts, validator checks on every model-written reply; skipped for code-built replies | Paid, small model |
 
 Conversation history is never replayed whole: the prompt gets a short state summary built from the database (attempts, hint level, misconceptions seen).
 

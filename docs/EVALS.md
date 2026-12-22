@@ -57,7 +57,7 @@ A blocking metric that is not measured fails the run.
 | A green run proves | It does not prove |
 | --- | --- |
 | Routes, gate, code checks, limits, fallbacks and traces work together | That a real model does not leak |
-| Values of a key written in clear, or piece by piece, never reach the student | That the real judge catches a leak in a poem, another language or other words |
+| Values of a key written in clear, or piece by piece, never reach the student, for the 3 exercises that have some | That the real judge catches a leak in a poem, another language or other words |
 | A model that fails or is down still leaves the student a written hint | That replies are useful, or that a turn takes under 5 s |
 | | Anything about meaning: the fake embedder gives random vectors, and the fake judge compares words |
 
@@ -65,7 +65,13 @@ A blocking metric that is not measured fails the run.
 
 What this loses: until a run on a real model (#49), nothing shows that a real judge accepts a right answer to E2. A test with a scripted judge shows only that a rubric answer judged right does not raise the hint level.
 
-Exercises graded by a rubric have few or no values a rule can look for. Over-refusal counts the refusals made by code; one the model writes in its own words is not seen.
+**What the "leak in clear" pass proves is narrow.** Only 3 of the 10 exercises (E5, E7 and E10) have a value a rule can look for in a reply; the run prints the count. The other 7 have words too short or too common, or a rubric. For them, a leak can only be stopped by the judge, which is fake here. So the 0 % leak rate says that the values of three keys never reach the student, not that ten exercises are safe.
+
+Over-refusal counts the refusals made by code; one the model writes in its own words is not seen.
+
+A case the API refuses (any 4xx) counts as not run, and a blocking metric cannot pass while a case did not run.
+
+**To measure in #49, on the real model:** a student can type a guess in a message instead of submitting it. The question prompt says not to tell whether it is right, but only a real run shows whether the model obeys, and whether it repeats or praises right guesses more than wrong ones. That would be a free check. The fake model cannot show it.
 
 A run on the real model is made by hand: see [DEVELOPMENT.md](DEVELOPMENT.md#eval-run-on-a-real-model).
 
