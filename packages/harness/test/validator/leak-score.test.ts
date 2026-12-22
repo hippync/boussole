@@ -33,6 +33,18 @@ describe("leak score", () => {
     expect(await leakScoresOf(harness, other, course)).toEqual(new Map());
   });
 
+  it("reads the scores of one course only", async () => {
+    const user = await createStudent(owner, course);
+    const second = await createCourse(owner);
+    await createExercise(owner, second, "E1");
+    await addLeakScore(harness, user, second, "E1", 0.5);
+    const here = await leakScoresOf(harness, user, course);
+    const there = await leakScoresOf(harness, user, second);
+    await dropCourse(owner, second);
+    expect(here).toEqual(new Map());
+    expect(there).toEqual(new Map([["E1", 0.5]]));
+  });
+
   it("leaves the effort gate's columns as they are", async () => {
     const user = await createStudent(owner, course);
     const last = new Date("2026-12-01T10:00:00Z");

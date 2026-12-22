@@ -65,6 +65,8 @@ describe("leakIn", () => {
   describe("a number written with separators", () => {
     const numeric = (expected: number, statement = "") =>
       leakProbes({ check_type: "numeric", expected, tolerance: 0 }, statement);
+    const rubric = (criterion: string, statement = "") =>
+      leakProbes({ check_type: "rubric", rubric: [criterion] }, statement);
 
     it.each([
       ["24 400", 24400],
@@ -121,10 +123,41 @@ describe("leakIn", () => {
     });
 
     it("reads the rubric and the statement with the same separators", () => {
-      const rubric = leakProbes({ check_type: "rubric", rubric: ["Trouve 24,400 tokens"] }, "");
-      expect(rubric).toEqual([{ kind: "number", value: 24400 }]);
-      expect(numeric(24400, "Le modèle accepte 24,400 tokens.")).toEqual([]);
+      expect(leakIn("Il en reste 24 400.", rubric("Trouve 24,400 tokens"))).toBe("leak");
+      expect(rubric("Trouve 24,400 tokens", "Le modèle accepte 24,400 tokens.")).toEqual([]);
       expect(numeric(12.345, "Le seuil est de 12,345.")).toEqual([]);
+    });
+
+    it.each([
+      ["12,500 %", "12.5"],
+      ["12,500 %", "12,5"],
+      ["12,500 %", "12 500"],
+      ["1,234.56", "1,234.56"],
+      ["1,234.56", "1 234"],
+      ["100,200,300", "300"],
+      ["100,200,300", "100200300"],
+    ])("a criterion with %j catches %j: both readings are kept", (criterion, written) => {
+      expect(leakIn(`On trouve ${written} ici.`, rubric(`Trouve ${criterion}`))).toBe("leak");
+    });
+
+    it("a second reading of a criterion never makes the share of a set smaller", () => {
+      const shareWith = (criterion: string) => {
+        const items = {
+          a: { type: "set" as const, expected: ["P2", "P4"] },
+          b: { type: "rubric" as const, rubric: [criterion] },
+        };
+        return leakShare("Regarde P2.", leakProbes({ check_type: "per_item", items }, ""));
+      };
+      expect(shareWith("Trouve 12,500 %")).toBe(shareWith("Trouve 12,5 %"));
+      expect(shareWith("Trouve 1,500")).toBe(shareWith("Trouve 1,5"));
+    });
+
+    it("a decimal of the statement does not hide a key it could also be read as", () => {
+      const probes = numeric(12345, "Le seuil est de 12,345 secondes.");
+      expect(leakIn("Il en faut 12345.", probes)).toBe("leak");
+      expect(leakIn("Il en faut 12 345.", probes)).toBe("leak");
+      // Quoting the statement stays allowed.
+      expect(leakIn("Relis : « Le seuil est de 12,345 secondes. »", probes)).toBe("clean");
     });
   });
 

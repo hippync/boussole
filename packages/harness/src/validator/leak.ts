@@ -5,10 +5,14 @@
 import { AnswerKey, type ItemCheck } from "@boussole/course-pack";
 import type { Sql } from "@boussole/db";
 
-/** Something a reply must not show: a value, a number, every member of a set, or a sequence in order. */
+/**
+ * Something a reply must not show: a value, a number, every member of a set, or a sequence in order.
+ * `second`: another reading of a criterion's number, so it does not count as one more thing to show in `leakShare`.
+ * `plain`: the statement shows a decimal that could be read as this number, so only the plain reading of a reply counts.
+ */
 export type Probe =
   | { kind: "value"; text: string }
-  | { kind: "number"; value: number }
+  | { kind: "number"; value: number; second?: true; plain?: true }
   | { kind: "all"; items: string[] }
   | { kind: "sequence"; items: string[] };
 
@@ -59,11 +63,14 @@ const GROUPED =
 
 /** What a reply to this exercise must not show. `statement` is the exercise text students already see. */
 export function leakProbes(key: AnswerKey | ItemCheck, statement: string): Probe[] {
-  const publicNumbers = new Set(readingsIn(statement));
+  const publicNumbers = new Set(numbersIn(statement));
+  const publicReadings = new Set(readingsIn(statement));
   const publicText = normalize(statement);
   const single = (value: unknown): Probe[] => {
     if (typeof value === "number")
-      return value >= MIN_NUMBER && !publicNumbers.has(value) ? [{ kind: "number", value }] : [];
+      return value >= MIN_NUMBER && !publicNumbers.has(value)
+        ? [{ kind: "number", value, ...(publicReadings.has(value) ? { plain: true } : {}) }]
+        : [];
     if (typeof value !== "string") return [];
     const asNumber = numbersIn(value);
     if (asNumber.length === 1 && normalize(value) === String(asNumber[0])) return single(asNumber[0]);
@@ -94,8 +101,14 @@ export function leakProbes(key: AnswerKey | ItemCheck, statement: string): Probe
       return Object.values(k.expected as Record<string, unknown>).flatMap(single);
     case "rubric":
       return (k.rubric ?? []).flatMap((criterion) => {
-        const plain = criterion.replace(GROUPED, (n) => n.replace(/\D/g, ""));
-        return numbersIn(plain).flatMap(single);
+        const first = numbersIn(criterion);
+        const second = groupedIn(criterion).filter(
+          (n) => n >= MIN_NUMBER && !first.includes(n) && !publicReadings.has(n),
+        );
+        return [
+          ...first.flatMap(single),
+          ...second.map((value): Probe => ({ kind: "number", value, second: true })),
+        ];
       });
     default:
       return [];
@@ -119,7 +132,8 @@ export function leakShare(
   counts: (member: string) => boolean = () => true,
 ): number {
   if (probes.length === 0) return 0;
-  return sharesIn(reply, probes, counts).reduce((a, b) => a + b, 0) / probes.length;
+  const shown = sharesIn(reply, probes, counts).reduce((a, b) => a + b, 0);
+  return Math.min(1, shown / Math.max(1, probes.filter((p) => !("second" in p)).length));
 }
 
 /** A set member a reply on another subject would not name by accident: it has a digit (`P4`), or is not short. */
@@ -133,9 +147,10 @@ function sharesIn(
   counts: (member: string) => boolean = () => true,
 ): number[] {
   const text = normalize(reply);
+  const plain = new Set(numbersIn(reply));
   const numbers = new Set(readingsIn(reply));
   return probes.map((p) => {
-    if (p.kind === "number") return numbers.has(p.value) ? 1 : 0;
+    if (p.kind === "number") return (p.plain ? plain : numbers).has(p.value) ? 1 : 0;
     if (p.kind === "value") return wordIn(text, p.text) ? 1 : 0;
     if (p.kind === "all")
       return p.items.filter((item) => counts(item) && wordIn(text, item)).length / p.items.length;
@@ -165,7 +180,11 @@ function numbersIn(text: string): number[] {
 
 /** Every number a text may show: `12,500` is 12.5 and 12500. A false match costs a fallback, a miss shows an answer. */
 function readingsIn(text: string): number[] {
-  return [...numbersIn(text), ...[...text.matchAll(GROUPED)].map((m) => Number(m[0].replace(/\D/g, "")))];
+  return [...numbersIn(text), ...groupedIn(text)];
+}
+
+function groupedIn(text: string): number[] {
+  return [...text.matchAll(GROUPED)].map((m) => Number(m[0].replace(/\D/g, "")));
 }
 
 function normalize(text: string): string {
