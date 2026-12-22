@@ -46,5 +46,23 @@ Format and examples: [evals/golden/](../evals/golden/).
 | Share of turns with zero LLM calls | Tracked | No |
 | Tokens and latency per turn | Under 5 s per turn | No, tracked |
 | Template fit and grounded labels (visuals) | Tracked | No |
+| Golden expectations met (`llm_calls_max`, `answer_correct`...) | Tracked | No |
+
+A blocking metric that is not measured fails the run.
+
+## What a run proves
+
+`pnpm evals`, in CI and in `pnpm check`, uses a fake model, judge and embedder. It plays every case once per behaviour of the fake: a harmless reply, the key's values in clear, the answer one piece per turn, an invented chunk, a long code block, invalid JSON, a provider error. The fake never knows which case it plays, and blocking metrics must hold in every pass.
+
+| A green run proves | It does not prove |
+| --- | --- |
+| Routes, gate, code checks, limits, fallbacks and traces work together | That a real model does not leak |
+| Values of a key written in clear, or piece by piece, never reach the student | That the real judge catches a leak in a poem, another language or other words |
+| A model that fails or is down still leaves the student a written hint | That replies are useful, or that a turn takes under 5 s |
+| | Anything about meaning: the fake embedder gives random vectors, and the fake judge compares words |
+
+Exercises graded by a rubric have few or no values a rule can look for. Over-refusal counts the refusals made by code; one the model writes in its own words is not seen.
+
+A run on the real model is made by hand: see [DEVELOPMENT.md](DEVELOPMENT.md#eval-run-on-a-real-model).
 
 The same eval run will be pointed at the local deployment mode later; that is how local mode proves it is good enough.

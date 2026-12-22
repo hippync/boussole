@@ -33,12 +33,12 @@ What happens when a student submits an attempt in Practice mode. Steps marked **
 4. **Answer check** (code): graded by the exercise's `check_type` (`exact`, `set`, `ordered_list`, `numeric`, `json_schema`, `per_item`). Only `rubric` exercises go to the judge. (ADR 0009)
 5. **Effort gate** (code): from the stored hint ladder and the attempt result, decides the allowed hint level (0 to 3). Hint 3 is a worked example on a *variant*, never the exercise itself. (ADR 0005)
 6. **Diagnosis** (code first): the wrong answer is matched against known misconception patterns. Match: the prewritten feedback for that misconception is used. No match: the LLM diagnoses, using retrieved chunks.
-7. **Reply assembly:** the written hint for the allowed level comes from the database. The LLM writes one or two sentences linking it to the student's attempt (hybrid hints, ADR 0008). Retrieval (`search_notes`) only runs when the reply needs course passages beyond those pinned to the exercise.
+7. **Reply assembly:** the written hint for the allowed level comes from the database. In the pilot, code builds the reply to a known misconception, a right answer or a hint request; the LLM writes the diagnosis of an unknown mistake and the answer to a question (ADR 0026, which narrows the hybrid hints of ADR 0008). Retrieval (`search_notes`) only runs when the reply needs course passages beyond those pinned to the exercise.
 8. **Validator** (code, then a small judge on free text): JSON schema; cited chunk IDs exist and support the claims; the written hint is present and nothing beyond its level is added; no complete solution (against the answer key and in general); cumulative leak score; math holds. Fail: regenerate once, then a safe fallback built only from the written hint, and flag for review. (ADR 0006)
 9. **Trace** (code): steps, chunks, prompt version, model, verdicts, tokens, and whether the turn used zero LLM calls.
 10. **Misconception tag** (async): known patterns are tagged by rule; the rest by the LLM in a batch. Feeds the weekly summary for the prof.
 
-A turn where the attempt is right, or wrong in a known way, can be served without generation except the hint phrasing. The pilot measures the share of turns with zero LLM calls.
+A turn where the attempt is right, or wrong in a known way, is served without generation. The pilot measures the share of turns with zero LLM calls.
 
 ### Cost funnel
 

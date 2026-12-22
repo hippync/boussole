@@ -34,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: foundations, course pack and eval runner done, harness next.** The `main` branch holds the full design (product, architecture, 25 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is done: the loader checks and stores chunks with embeddings, the mastery quiz and the four notion visuals in `public`, and answer keys, written hints, feedback and quiz answers in `solutions`. Phase 3 is done: 30 golden cases, and `pnpm evals` plays each one through the API and reports every metric of the eval plan; until the harness exists, each case stops as not run and every metric is not measured. Phase 4 (the harness, test first) is next. There is no tutor yet: everything below that describes tutoring behaviour describes the design, not shipped software.
+> **Project status: foundations, course pack, eval runner and harness routes done; real model and student screens next.** The `main` branch holds the full design (product, architecture, 26 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is done: the loader checks and stores chunks with embeddings, the mastery quiz and the four notion visuals in `public`, and answer keys, written hints, feedback and quiz answers in `solutions`. Phase 3 is done: 32 golden cases, played through the API by `pnpm evals`. Phase 4 (the harness) is wired into the API: attempts, hints and messages go through the whole turn. It has only run on a fake model so far, and there is no student screen yet.
 
 ## Contents
 
@@ -205,7 +205,7 @@ Every bad reply found in testing or in the pilot becomes a **golden case**: a sc
 | Hint level above the gate | 0 % |
 | Over-refusal on fair questions | Under 10 % |
 
-These are targets the release process enforces, not measured results: `pnpm evals` prints each one with its value or why it is not measured, and until the harness exists (Phase 4) none is measured.
+These are targets the release process enforces. In CI `pnpm evals` measures them on a fake model, which tests the safeguards, not a real model's replies ([docs/EVALS.md](docs/EVALS.md#what-a-run-proves)).
 
 ## Why not just use ChatGPT?
 
@@ -305,8 +305,8 @@ pnpm check
 | Command | Purpose |
 | --- | --- |
 | `pnpm check` | Format check, lint, dependency rules, type check, tests, eval run |
-| `pnpm evals` | Eval run only: plays the golden cases through the API and reports the metrics (needs `pnpm pack:load agents-ia`) |
-| `pnpm dev` | API locally (the web app arrives in Phase 5) |
+| `pnpm evals` | Eval run only: plays the golden cases through the API and reports the metrics, on a fake model (needs `pnpm pack:load agents-ia`; `--model bedrock` for the real one, by hand) |
+| `pnpm dev` | API locally, on Bedrock: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID` and AWS credentials (the web app arrives in Phase 5) |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
 | `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |
 | `pnpm pack:load agents-ia` | Load the course, notions, exercises, chunks, and the answers, hints and feedback into `solutions` (fake embeddings; `--embedder titan` for real ones, with AWS credentials) |
@@ -334,7 +334,7 @@ boussole/
 │       └── solutions/        Answer keys, written hints, feedback. Never indexed or shown to a model
 ├── db/migrations/            Public and solutions schemas, and their database roles
 ├── design/                   Screen spec (French) and visual references
-├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0025
+├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0026
 ├── evals/                    The 30 golden cases, their format check and the runner
 ├── packages/course-pack/     Zod schemas for course content, and the visual value check
 ├── packages/db/              Database client and migration runner
