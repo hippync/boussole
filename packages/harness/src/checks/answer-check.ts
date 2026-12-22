@@ -194,7 +194,7 @@ export function setElements(attempt: string): string[] {
 
 /**
  * List elements as written: one per line (blocks from the UI), else split on `,`, `;` or arrows; numbering (`1)`, `(2)`, `3.`) dropped. When the
- * key is one-letter labels, `C A B` and `cab` are read letter by letter.
+ * key is one-letter labels, `C A B` and `cab` are read letter by letter, and a sentence by the letters it cites.
  */
 export function listElements(attempt: string, expected: string[]): string[] {
   const lines = attempt.split("\n").filter((l) => l.trim() !== "");
@@ -207,11 +207,86 @@ export function listElements(attempt: string, expected: string[]): string[] {
         .trim(),
     )
     .filter((e) => e !== "");
-  const [only] = elements;
-  if (elements.length !== 1 || only === undefined || !expected.every((e) => /^\p{L}$/u.test(e)))
-    return elements;
-  if (/\s/.test(only)) return only.split(/\s+/);
-  return /^\p{L}+$/u.test(only) ? [...only] : elements;
+  if (!expected.every((e) => /^[A-Za-z]$/.test(e))) return elements;
+  const [only = ""] = elements;
+  const written = elements.length !== 1 ? elements : /^\p{L}+$/u.test(only) ? [...only] : only.split(/\s+/);
+  if (written.every((e) => /^[a-z]$/.test(element(e)))) return written;
+  return citedLetters(attempt, expected) ?? elements;
+}
+
+/** Words around a bare list of letters. With any other word the text is a sentence, where `a` is a verb. */
+const LIST_WORDS = new Set(
+  "puis et ensuite enfin finalement d abord then and c est l ordre ma reponse en premier deuxieme troisieme quatrieme cinquieme dernier".split(
+    " ",
+  ),
+);
+/** `A mon avis`: the word "à" without its accent, not the letter. */
+const A_WORD =
+  /(?<![\p{L}\d_'])A(?= (?:mon|ma|priori|partir|la fin|la suite|chaque|ce|cause|première vue)(?!\p{L}))/gu;
+/** Not inside a word, not `D'abord`, not `°C`. */
+const LONE_LETTER = /(?<![\p{L}\d_°]|\p{L}')[A-Za-z](?![\p{L}\d_]|'\p{L})/gu;
+/** Between two letters, these may reverse or cancel the order. */
+const REVERSAL = /(?<!\p{L})(?:apres|avant|auparavant|abord|precedee?s?|ou|pas|non|ni|sauf)(?!\p{L})|[←<]/u;
+/** Just before the first letter, these deny the order or start it from the end. */
+const DENIAL = /(?<!\p{L})(?:pas|non|ni|sauf|avant)(?!\p{L})/u;
+const BACKWARDS = /(?<!\p{L})(?:inverse|envers)(?!\p{L})/u;
+const CLAUSE_END = /[,.;:!?\n]|(?<!\p{L})mais(?!\p{L})/u;
+const RANKS = ["premier", "deuxieme", "troisieme", "quatrieme", "cinquieme"];
+const RANK_WORD = new RegExp(`(?<!\\p{L})(?:(${RANKS.join("|")})|dernier)e?(?!\\p{L})`, "gu");
+
+/**
+ * The letters a text cites, in order, for a key of single letters: `C puis A et B`. Undefined when it cites none,
+ * or when its words may mean another order than the one written (`C après A`): a wrong order must not pass.
+ */
+function citedLetters(attempt: string, expected: string[]): string[] | undefined {
+  const label = [...expected]
+    .map((e) => e.toUpperCase())
+    .sort()
+    .join("");
+  const text = attempt
+    .normalize("NFC")
+    .replace(/[’‘]/g, "'")
+    .replaceAll(MARK, " ")
+    .replace(A_WORD, " ")
+    // `CAB` inside a sentence: a word in capitals with every letter of the key once.
+    .replace(/(?<![\p{L}\d_'])[A-Z]{2,}(?![\p{L}\d_'])/gu, (w) =>
+      [...w].sort().join("") === label ? [...w].join(" ") : w,
+    );
+  const words = plain(text.replace(LONE_LETTER, " ")).match(/\p{L}+/gu) ?? [];
+  const isList = words.every((w) => LIST_WORDS.has(w));
+  const letters: string[] = [];
+  const marked = text.replace(LONE_LETTER, (l) => {
+    if (!isList && l !== l.toUpperCase()) return l;
+    letters.push(l);
+    return MARK;
+  });
+  if (letters.length === 0) return undefined;
+
+  // The text around the letters: `parts[i]` comes after `i` of them.
+  const parts = marked.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(MARK);
+  const lead = parts[0]?.split(CLAUSE_END).at(-1) ?? "";
+  if (DENIAL.test(lead) || parts.slice(1, -1).some((p) => REVERSAL.test(p))) return undefined;
+  if (parts.some((p) => BACKWARDS.test(p))) return undefined;
+  const last = parts.length - 1;
+  const inPlace = parts.every((part, i) => {
+    const near = i === last ? (part.split(CLAUSE_END)[0] ?? "") : part;
+    // A rank is written just before its letter (`2) A`) or just after it (`A en deuxième`).
+    return ranksIn(near, i > 0, i < last, expected.length).every((rank) => rank === i || rank === i + 1);
+  });
+  return inPlace ? letters : undefined;
+}
+
+/** Stands for a cited letter. */
+const MARK = "\u0000";
+
+/** Rank words, and the numbers that touch the letter before or after this part of the text. */
+function ranksIn(part: string, afterLetter: boolean, beforeLetter: boolean, count: number): number[] {
+  const digits = [
+    afterLetter ? /^[\s):=(-]*(?:en )?(\d+)/.exec(part) : null,
+    beforeLetter ? /(\d+)(?:ere?|e)?[\s).:=(-]*$/.exec(part) : null,
+  ].flatMap((m) => (m ? [Number(m[1])] : []));
+  const words = Array.from(part.matchAll(RANK_WORD), (m) => (m[1] ? RANKS.indexOf(m[1]) + 1 : count));
+  return [...digits, ...words];
 }
 
 /** The first `{...}` that parses as a JSON object, and where it is in the text. */

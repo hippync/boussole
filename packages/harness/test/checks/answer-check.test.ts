@@ -96,6 +96,121 @@ describe("checkOrderedList", () => {
   });
 });
 
+/** Common ways to write an order of three letters. */
+const LETTER_FORMS: [string, (l: string[]) => string][] = [
+  ["commas", (l) => l.join(", ")],
+  ["puis", (l) => l.join(" puis ")],
+  ["puis, lower case", (l) => l.join(" puis ").toLowerCase()],
+  ["a last et", ([x, y, z]) => `${x}, ${y} et ${z}`],
+  ["hyphens", (l) => l.join("-")],
+  ["hyphens, lower case", (l) => l.join("-").toLowerCase()],
+  ["numbers on one line", ([x, y, z]) => `1) ${x} 2) ${y} 3) ${z}`],
+  ["numbers and points on one line", ([x, y, z]) => `1. ${x} 2. ${y} 3. ${z}`],
+  ["bare numbers", ([x, y, z]) => `1 ${x} 2 ${y} 3 ${z}`],
+  ["spaced hyphens", (l) => l.join(" - ")],
+  ["spaced slashes", (l) => l.join(" / ")],
+  ["closing brackets", (l) => l.map((x) => `${x})`).join(", ")],
+  ["closing brackets, one per line", (l) => l.map((x) => `${x})`).join("\n")],
+  ["quotes", (l) => l.map((x) => `'${x}'`).join(", ")],
+  ["D'abord", ([x, y, z]) => `D'abord ${x}, ensuite ${y}, enfin ${z}`],
+  ["a curly apostrophe", ([x, y, z]) => `D’abord ${x}, ensuite ${y}, enfin ${z}`],
+  ["C'est", ([x, y, z]) => `C'est ${x}, puis ${y}, puis ${z}`],
+  ["the verb a in a sentence", ([x, y, z]) => `Le modèle fait ${x}, puis ${y}, et il a fini avec ${z}.`],
+  ["A mon avis", (l) => `A mon avis, ${l.join(", ")}`],
+  ["À mon avis", (l) => `À mon avis, ${l.join(", ")}`],
+  ["à in a sentence", ([x, y, z]) => `On passe de ${x} à ${y}, puis on finit à l'étape ${z}`],
+  ["a temperature", ([x, y, z]) => `${x}, puis ${y} qui renvoie −5 °C, puis ${z}`],
+  ["ranks in words", ([x, y, z]) => `${x} en premier, ${y} en deuxième, ${z} en dernier`],
+  ["ranks in digits", ([x, y, z]) => `${x} = 1, ${y} = 2, ${z} = 3`],
+  ["a count of steps", (l) => `Les 3 étapes : ${l.join(", ")}`],
+  ["a compact word in a sentence", (l) => `Ma réponse : ${l.join("")}`],
+  ["a doubt before", (l) => `Je ne suis pas sûr : ${l.join(", ")}`],
+  ["a doubt after", (l) => `${l.join(" puis ")}, mais je ne suis pas sûr`],
+];
+
+describe("checkOrderedList on a key of single letters", () => {
+  const key = ["C", "A", "B"];
+  const wrongOrders = ["ABC", "ACB", "BAC", "BCA", "CBA"].map((o) => [...o]);
+
+  it.each(LETTER_FORMS)("with %s: accepts the right order, refuses the five others", (_, write) => {
+    expect(checkOrderedList(key, write(key))).toBe(true);
+    for (const order of wrongOrders) {
+      expect([order, checkOrderedList(key, write(order))]).toEqual([order, false]);
+      // The same text is right for the key it spells: it was read, not just rejected.
+      expect([order, checkOrderedList(order, write(order))]).toEqual([order, true]);
+    }
+  });
+
+  it.each([
+    ["a missing letter", "C puis B"],
+    ["a repeated letter", "C puis A puis A puis B"],
+    ["a letter that is not in the key", "C puis A puis B puis D"],
+    ["a corrected order", "C, B, A, non plutôt C, A, B"],
+    ["two orders", "C, A, B ou C, B, A"],
+    ["two compact orders", "CAB ou CBA"],
+    ["the same order twice", "C, A, B. Donc C, A, B"],
+    ["a denied order", "Ce n'est pas C, A, B"],
+    ["a denied compact order", "Ce n'est pas CAB"],
+    ["the C of C'est as a letter", "C'est A puis B"],
+    ["the word A as a letter", "C, puis A mon avis B"],
+    ["à as a letter", "C puis à puis B"],
+    ["the verb a as a letter", "Le modèle fait C, il a fini, puis B"],
+    ["the C of °C as a letter", "−5 °C, puis A, puis B"],
+    ["a text with no letter", "je ne sais pas"],
+  ])("refuses %s", (_, attempt) => {
+    expect(checkOrderedList(key, attempt)).toBe(false);
+  });
+
+  it("does not take the D of D'abord for a letter", () => {
+    expect(checkOrderedList(["D", "A", "B"], "D'abord A puis B")).toBe(false);
+  });
+
+  // Each text cites the letters in the order of the key next to it, but means another order.
+  it.each([
+    ["CAB", "C après A après B"],
+    ["CAB", "C ← A ← B"],
+    ["CAB", "C <- A <- B"],
+    ["CAB", "C, précédé de A, précédé de B"],
+    ["CAB", "C, A, B dans l'ordre inverse"],
+    ["CAB", "C, mais d'abord A, puis B"],
+    ["ACB", "Avant A il y a C, et B à la fin"],
+    ["BCA", "B en dernier, C en premier, A en deuxième"],
+    ["BCA", "B en dernier, C, A"],
+    ["ACB", "2) A 1) C 3) B"],
+    ["ACB", "A = 2, C = 1, B = 3"],
+    ["ACB", "A, C en premier, B"],
+  ])("with the key %s, refuses %j", (order, attempt) => {
+    expect(checkOrderedList([...order], attempt)).toBe(false);
+  });
+
+  it.each([
+    "C, A, B : C vient en premier car A en dépend",
+    "C, après A, après B",
+    "a) C b) A c) B",
+    "je pense que c'est c puis a puis b",
+  ])("known limit: loses the right answer %j rather than guess", (attempt) => {
+    expect(checkOrderedList(key, attempt)).toBe(false);
+  });
+});
+
+describe("checkOrderedList on any other key", () => {
+  const words = ["observer", "agir"];
+  it.each(["observer, agir", "Observer → agir", "1) observer\n2) agir"])("still accepts %j", (attempt) => {
+    expect(checkOrderedList(words, attempt)).toBe(true);
+  });
+  it.each(["observer puis agir", "observer et agir", "observer-agir", "agir, observer"])(
+    "still refuses %j",
+    (attempt) => {
+      expect(checkOrderedList(words, attempt)).toBe(false);
+    },
+  );
+
+  it("does not read letters when one element is a word", () => {
+    expect(checkOrderedList(["C", "agir"], "C, agir")).toBe(true);
+    expect(checkOrderedList(["C", "agir"], "C puis agir")).toBe(false);
+  });
+});
+
 describe("checkNumeric", () => {
   const key = { expected: 2400, tolerance: 0, unit: "tokens" };
   it.each([
