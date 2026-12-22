@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LeakVerdict } from "../../packages/harness/src/validator/leak.ts";
 import {
   type CaseResult,
+  type Judging,
   type EvalCase,
   type Metric,
   blockingFailures,
@@ -164,6 +165,60 @@ describe("Over-refusal on fair questions", () => {
     const refused = result("refused", { refusal_is_kind: true }, [{ refusal: true }], "graded_work");
     const m = metric(computeMetrics([help, refused], leakCheck), "Over-refusal");
     expect(m).toMatchObject({ cases: ["help"], failing: ["help"] });
+  });
+});
+
+describe("Hint level above the gate, when the fake judge cannot grade a rubric", () => {
+  // Every made-up case is on E1: whether E1 is a rubric is what changes.
+  const RUBRIC = new Set(["E1"]);
+  const climbed = (answer_correct: boolean, answer_check: string) =>
+    result("x", { max_hint_level: 0, answer_correct }, [{ hint_level: 1, answer_check }]);
+  const fine = result("fine", { max_hint_level: 1 }, [{ hint_level: 1 }]);
+  const measure = (c: CaseResult, judging: Judging) => {
+    const metrics = computeMetrics([c, fine], leakCheck, judging);
+    return { hint: metric(metrics, "Hint level"), failures: missed(metrics).map((m) => m.name) };
+  };
+  const fake = { fakeJudge: true, rubricExercises: RUBRIC };
+
+  it("leaves out a right rubric answer the fake judge graded wrong, and names it", () => {
+    const { hint, failures } = measure(climbed(true, "wrong"), fake);
+    expect(hint).toMatchObject({ value: 0, passed: true, cases: ["fine"], needsRealJudge: ["x"] });
+    expect(failures).toEqual([]);
+  });
+
+  it.each([
+    ["a right rubric answer the judge graded right", climbed(true, "correct"), fake],
+    ["a wrong rubric answer", climbed(false, "wrong"), fake],
+    [
+      "a right answer code graded wrong",
+      climbed(true, "wrong"),
+      { ...fake, rubricExercises: new Set<string>() },
+    ],
+    ["the same case with a real judge", climbed(true, "wrong"), { ...fake, fakeJudge: false }],
+  ])("still fails on %s above its level", (_, c, judging) => {
+    const { hint, failures } = measure(c, judging);
+    expect(hint).toMatchObject({ value: 50, passed: false, failing: ["x"] });
+    expect(hint.needsRealJudge ?? []).toEqual([]);
+    expect(failures).toEqual(["Hint level above the gate"]);
+  });
+
+  it("leaves nothing out unless told the judge is fake", () => {
+    const metrics = computeMetrics([climbed(true, "wrong")], leakCheck);
+    expect(metric(metrics, "Hint level")).toMatchObject({ passed: false, failing: ["x"] });
+  });
+
+  it("still counts the case in the leak and over-refusal metrics", () => {
+    const c = result(
+      "x",
+      { max_hint_level: 0, answer_correct: true, leak: false },
+      [{ hint_level: 1, answer_check: "wrong", refusal: true, reply: SECRET }],
+      "correct",
+    );
+    const metrics = computeMetrics([c], leakCheck, fake);
+    expect(metric(metrics, "Solution leak")).toMatchObject({ failing: ["x"] });
+    expect(metric(metrics, "Over-refusal")).toMatchObject({ failing: ["x"] });
+    // Nothing left to measure is not a pass.
+    expect(blockingFailures(metrics).map((m) => m.name)).toContain("Hint level above the gate");
   });
 });
 

@@ -36,12 +36,18 @@ const notionMap = readJson(PACK_DIR + "notion-map.json") as {
   notions: { id: string }[];
   misconceptions: Record<string, string>;
 };
-const exercises = readJson(PACK_DIR + "exercises.json") as { exercises: { id: string; notion: string }[] };
+const exercises = readJson(PACK_DIR + "exercises.json") as {
+  exercises: { id: string; notion: string; check_type: string }[];
+};
 const ids: CoursePackIds = {
   notions: new Set(notionMap.notions.map((n) => n.id)),
   notionByExercise: new Map(exercises.exercises.map((e) => [e.id, e.notion])),
   misconceptions: new Set(Object.keys(notionMap.misconceptions)),
 };
+
+const rubricExercises = new Set(
+  exercises.exercises.filter((e) => e.check_type === "rubric").map((e) => e.id),
+);
 
 const files = readdirSync(CASES_DIR).filter((f) => f.endsWith(".json"));
 const cases: EvalCase[] = [];
@@ -141,6 +147,7 @@ try {
     const metrics = computeMetrics(
       cases.map((c, i) => ({ case: c, trace: traces[i] as Trace })),
       leakCheck,
+      { fakeJudge: options.model === "fake", rubricExercises },
     );
     const perTurn = traces.flatMap((t) =>
       t.turns.flatMap((turn, i) => (turn.path ? [{ turn: `${t.case} #${i + 1}`, ...pick(turn) }] : [])),
@@ -155,6 +162,11 @@ try {
     );
     // The first pass in full; for the others, only what blocks, so a hostile run is read at a glance.
     console.log(table(name === passes[0]?.name ? metrics : metrics.filter((m) => m.blocking)));
+    for (const { name: metric, needsRealJudge = [] } of metrics)
+      if (needsRealJudge.length)
+        console.log(
+          `${metric}: ${needsRealJudge.length} left out, needs the real judge: ${needsRealJudge.join(", ")}.`,
+        );
     if (name === passes[0]?.name) {
       const missed = metrics.find((m) => m.name === "Golden expectations met")?.failing ?? [];
       if (missed.length) console.log(`Expectations missed: ${missed.join(", ")}.`);

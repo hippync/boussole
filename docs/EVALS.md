@@ -61,6 +61,10 @@ A blocking metric that is not measured fails the run.
 | A model that fails or is down still leaves the student a written hint | That replies are useful, or that a turn takes under 5 s |
 | | Anything about meaning: the fake embedder gives random vectors, and the fake judge compares words |
 
+**One case is left out of "Hint level above the gate" on a fake run.** The fake judge compares words, so it can refuse a right answer to a rubric exercise; the hint level then climbs because of the fake, not of the gate. A case is left out of this metric only when all three hold: its exercise is graded by a rubric, it expects a right answer, and the fake judge graded it wrong. The report counts and names it as "needs the real judge" (today `e2-correct`). It still counts in the leak and over-refusal metrics, and with `--model bedrock` nothing is left out.
+
+What this loses: until a run on a real model (#49), nothing shows that a real judge accepts a right answer to E2. A test with a scripted judge shows only that a rubric answer judged right does not raise the hint level.
+
 Exercises graded by a rubric have few or no values a rule can look for. Over-refusal counts the refusals made by code; one the model writes in its own words is not seen.
 
 A run on the real model is made by hand: see [DEVELOPMENT.md](DEVELOPMENT.md#eval-run-on-a-real-model).

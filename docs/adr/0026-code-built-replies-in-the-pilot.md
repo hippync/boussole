@@ -32,4 +32,5 @@ In these three cases code already has something approved to say. The misconcepti
 
 - The feedback does not quote the student, every right answer gets the same text, and a first hint request gets a generic question even when it holds a real one.
 - The pilot cannot say whether the phrasing helps, so the "Hint quality" measure of PILOT.md rates written hints only.
+- E2 is now graded by the judge (ADR 0009). The fake judge of CI refuses its right answer, so on a fake run that case is left out of the "Hint level above the gate" metric (rule in [EVALS.md](../EVALS.md#what-a-run-proves)). Until #49, nothing shows that a real judge accepts a right answer to E2.
 - **How it could come back:** if students find these replies canned, call the `phrasing` prompt for known misconceptions for half of the students, raise the limit of the five `*-known-misconception` cases, and compare hint ratings and the share of students whose next attempt is right between the two halves. The trace already tells the two apart (step `generate`).

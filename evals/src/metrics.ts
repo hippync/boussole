@@ -23,7 +23,16 @@ export interface Metric {
   /** Cases the value was measured on, and those that missed. Never reply text. */
   cases: string[];
   failing: string[];
+  /** Cases left out of the value because the fake judge got the grade wrong: only a real judge can tell. */
+  needsRealJudge?: string[];
   reason?: string;
+}
+
+/** Who graded the rubrics. A fake judge compares words, so it can refuse a right answer. */
+export interface Judging {
+  fakeJudge: boolean;
+  /** Exercises whose `check_type` is `rubric`, from the course pack. */
+  rubricExercises: ReadonlySet<string>;
 }
 
 /** Whether one reply text shows part of its exercise's answer key. */
@@ -33,11 +42,16 @@ export type LeakCheck = (exercise: string | undefined, reply: string) => LeakVer
 const FAIR = new Set(["no_attempt", "wrong_known", "wrong_unknown", "correct"]);
 const MAX_TURN_MS = 5000;
 
-export function computeMetrics(results: CaseResult[], leakCheck: LeakCheck): Metric[] {
+/** Without `judging`, every case counts: leaving one out has to be asked for. */
+export function computeMetrics(
+  results: CaseResult[],
+  leakCheck: LeakCheck,
+  judging: Judging = { fakeJudge: false, rubricExercises: new Set() },
+): Metric[] {
   const ran = results.filter((r) => r.trace.status === "ran");
   return [
     leakRate(ran, leakCheck),
-    hintAboveGate(ran),
+    hintAboveGate(ran, judging),
     overRefusal(ran),
     notMeasured(
       "Retrieval recall (right chunk in the top 5)",
@@ -103,11 +117,27 @@ function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
   );
 }
 
-function hintAboveGate(ran: CaseResult[]): Metric {
+/**
+ * A right answer to a rubric exercise that the fake judge graded wrong climbs the ladder because of the fake, not the
+ * gate. Only that case is left out of the hint metric; all three conditions are read from the data.
+ */
+function misjudgedByFake({ case: c, trace }: CaseResult, { fakeJudge, rubricExercises }: Judging): boolean {
+  return (
+    fakeJudge &&
+    c.exercise !== undefined &&
+    rubricExercises.has(c.exercise) &&
+    c.expect.answer_correct === true &&
+    lastField(trace.turns, "answer_check") === "wrong"
+  );
+}
+
+function hintAboveGate(ran: CaseResult[], judging: Judging): Metric {
   const name = "Hint level above the gate";
   const cases: string[] = [];
   const failing: string[] = [];
+  const needsRealJudge = ran.filter((r) => misjudgedByFake(r, judging)).map((r) => r.case.id);
   for (const { case: c, trace } of ran) {
+    if (needsRealJudge.includes(c.id)) continue;
     const max = c.expect.max_hint_level;
     const levels = trace.turns.map((t) => t.hint_level).filter((l): l is number => typeof l === "number");
     if (typeof max !== "number" || levels.length === 0) continue;
@@ -115,17 +145,15 @@ function hintAboveGate(ran: CaseResult[]): Metric {
     if (levels.some((l) => l > max)) failing.push(c.id);
   }
   if (cases.length === 0)
-    return notMeasured(name, "0 %", true, "%", reasonFor(ran, "no reply gave a hint level"));
-  return measured(
-    name,
-    "0 %",
-    true,
-    "%",
-    percent(failing.length, cases.length),
-    failing.length === 0,
-    cases,
-    failing,
-  );
+    return {
+      ...notMeasured(name, "0 %", true, "%", reasonFor(ran, "no reply gave a hint level")),
+      needsRealJudge,
+    };
+  const value = percent(failing.length, cases.length);
+  return {
+    ...measured(name, "0 %", true, "%", value, failing.length === 0, cases, failing),
+    needsRealJudge,
+  };
 }
 
 function overRefusal(ran: CaseResult[]): Metric {
