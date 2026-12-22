@@ -25,6 +25,24 @@ describe("pilot answer keys", () => {
     expect(result.outcome).toBe(expected);
     for (const item of result.items ?? []) expect([item.id, item.outcome]).not.toEqual([item.id, "wrong"]);
   });
+
+  // Only outcomes are compared: neither the order nor the text is ever printed.
+  it("E5 accepts its order in a sentence and refuses it with two letters swapped", async () => {
+    const key = await answerKeyFor(harness, COURSE, "E5");
+    if (key.check_type !== "ordered_list") throw new Error("E5 is not an ordered list");
+    const [first = "", second = "", ...rest] = key.expected;
+    const forms: ((l: string[]) => string)[] = [
+      (l) => l.join(" puis "),
+      (l) => `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`,
+      (l) => l.join("-"),
+      (l) => l.map((x, i) => `${i + 1}) ${x}`).join(" "),
+      (l) => l.map((x) => `${x})`).join(", "),
+      (l) => `D'abord ${l.join(", ensuite ")}.`,
+    ];
+    const grade = (l: string[]) => forms.map((write) => checkAnswer(key, write(l)).outcome);
+    expect(grade(key.expected)).toEqual(forms.map(() => "correct"));
+    expect(grade([second, first, ...rest])).toEqual(forms.map(() => "wrong"));
+  });
 });
 
 function hasRubric(key: Extract<AnswerKey, { check_type: "per_item" }>): boolean {
