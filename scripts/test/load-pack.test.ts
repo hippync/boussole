@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, env } from "@boussole/db";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeEmbedder } from "../../packages/harness/src/loop/embedder.ts";
 import { proposeChunks } from "@boussole/course-pack";
 import { loadPack } from "../pack/load.ts";
@@ -619,6 +619,185 @@ describe("loadPack and the notion visuals", () => {
     withVisuals(loopVisual, { ...loopVisual, notion: "agents.memory" });
     await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
       /visual is for unknown notion agents\.memory/,
+    );
+  });
+});
+
+describe("loadPack and the students' state (#52)", () => {
+  const LOOP = "agents.loop";
+  const TOOLS = "agents.tool_calling";
+  const e2 = { id: "E2", notion: LOOP, check_type: "ordered_list", max_checks: 5 };
+  const e3 = { id: "E3", notion: TOOLS, check_type: "exact", max_checks: 5 };
+  const e2Key = { check_type: "ordered_list", expected: ["observer", "agir"] };
+  const e3Key = { check_type: "exact", expected: "mot-invente" };
+  const hintsOf = (id: string) => ({ "1": `Un, ${id}.`, "2": `Deux, ${id}.`, "3": `Trois, ${id}.` });
+
+  /** Writes a whole valid pack with these notions and exercises. */
+  const writePack = ({
+    notions = [LOOP, TOOLS],
+    exercises = [e2, e3],
+    keys = { E2: e2Key, E3: e3Key } as Record<string, unknown>,
+    hints = {} as Record<string, unknown>,
+    feedbackNotion = LOOP,
+  } = {}) => {
+    write("notion-map.json", {
+      course: { id: courseId, title: "Cours test" },
+      notions: notions.map((id) => ({
+        id,
+        title: `Titre ${id}`,
+        prerequisites: [],
+        source: "prof",
+        misconceptions: [],
+        exercises: exercises.filter((e) => e.notion === id).map((e) => e.id),
+        visual: id === LOOP ? "step_stack" : null,
+      })),
+      misconceptions: { plans_everything_upfront: "Tout est prévu au début" },
+    });
+    write("exercises.json", {
+      course_id: courseId,
+      exercises: exercises.map((e) => ({ ...e, misconceptions: [], source: "prof" })),
+    });
+    write("chunks.json", [
+      {
+        id: `${LOOP}/definition-1`,
+        notion: LOOP,
+        type: "definition",
+        source: "prof",
+        section: "Notion",
+        text: "Une action à la fois.",
+      },
+    ]);
+    const ids = exercises.map((e) => e.id);
+    write("solutions/answers.json", Object.fromEntries(ids.map((id) => [id, keys[id]])));
+    write("solutions/hints.json", {
+      hints: Object.fromEntries(ids.map((id) => [id, hints[id] ?? hintsOf(id)])),
+    });
+    write("solutions/feedback.json", {
+      feedback: {
+        plans_everything_upfront: { notion: feedbackNotion, patterns: ["tout prévu"], text: "Une étape." },
+      },
+    });
+    const questions = quizQuestions.filter((q) => notions.includes(q.notion));
+    write("quiz.json", { course_id: courseId, questions });
+    write("solutions/quiz-answers.json", {
+      answers: questions.map((q) => ({ question: q.id, correct: 1, why: "Parce que." })),
+    });
+    write("visuals.json", { course_id: courseId, visuals: [loopVisual] });
+  };
+
+  const users: string[] = [];
+  /** A new student with a used hint ladder on each of these exercises. */
+  const studentOn = async (...exercises: string[]) => {
+    const user = await createStudent(owner, courseId);
+    users.push(user);
+    for (const id of exercises) {
+      await harness`INSERT INTO hint_state (user_id, course_id, exercise_id, hint_level, attempts, checks_used,
+                                            last_hint_at, leak_score, updated_at)
+                    VALUES (${user}, ${courseId}, ${id}, 2, 4, 3, '2026-01-02T03:04:05Z', 0.25,
+                            '2026-01-02T03:04:06Z')`;
+    }
+    return user;
+  };
+  const statesOf = (user: string) =>
+    owner`SELECT * FROM hint_state WHERE user_id = ${user} ORDER BY exercise_id`;
+
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  beforeEach(async () => {
+    writePack();
+    await loadPack(owner, dir, fakeEmbedder);
+    log.mockClear();
+  });
+  afterEach(async () => {
+    await owner`DELETE FROM users WHERE id = ANY(${users.splice(0)})`;
+  });
+  afterAll(() => log.mockRestore());
+
+  it("keeps every hint state as it was when the same pack is loaded again", async () => {
+    const user = await studentOn("E2", "E3");
+    const before = await statesOf(user);
+    await loadPack(owner, dir, fakeEmbedder);
+    expect(before).toHaveLength(2);
+    expect(await statesOf(user)).toEqual(before);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("keeps the hint state of an exercise whose check type, key, hints and checks changed", async () => {
+    const user = await studentOn("E2");
+    const before = await statesOf(user);
+    const key = { check_type: "set", expected: ["nord", "sud"] };
+    writePack({
+      exercises: [{ ...e2, check_type: "set", max_checks: 2 }, e3],
+      keys: { E2: key, E3: e3Key },
+      hints: { E2: hintsOf("nouveau") },
+    });
+    await loadPack(owner, dir, fakeEmbedder);
+    expect(await statesOf(user)).toEqual(before);
+    const { exercises, answerKeys, hints } = await snapshot();
+    expect(exercises.find((e) => e.id === "E2")).toMatchObject({ check_type: "set", max_checks: 2 });
+    expect(answerKeys.find((k) => k.exercise_id === "E2")).toMatchObject({ check_type: "set", answer: key });
+    expect(hints.filter((h) => h.exercise_id === "E2").map((h) => h.body)).toEqual(
+      Object.values(hintsOf("nouveau")),
+    );
+  });
+
+  it("keeps the hint state of an exercise that moves out of a notion removed from the pack", async () => {
+    const user = await studentOn("E3");
+    const before = await statesOf(user);
+    writePack({ notions: [LOOP], exercises: [e2, { ...e3, notion: LOOP }] });
+    await loadPack(owner, dir, fakeEmbedder);
+    expect(await statesOf(user)).toEqual(before);
+    const { notions, exercises } = await snapshot();
+    expect(notions.map((n) => n.id)).toEqual([LOOP]);
+    expect(exercises.map((e) => [e.id, e.notion_id])).toEqual([
+      ["E2", LOOP],
+      ["E3", LOOP],
+    ]);
+  });
+
+  it("removes an exercise that left the pack with its hint states, and says how many", async () => {
+    const user = await studentOn("E2", "E3");
+    const other = await studentOn("E3");
+    await harness`INSERT INTO traces (user_id, course_id, exercise_id, notion_id, action, steps, hint_level,
+                                      llm_calls, tokens, latency_ms)
+                  VALUES (${user}, ${courseId}, 'E3', ${TOOLS}, 'ask_hint', '{gate}', 0, 0, 0, 1)`;
+    writePack({ exercises: [e2] });
+    await loadPack(owner, dir, fakeEmbedder);
+    expect((await statesOf(user)).map((s) => s.exercise_id)).toEqual(["E2"]);
+    expect(await statesOf(other)).toEqual([]);
+    const { exercises, answerKeys, hints } = await snapshot();
+    expect(exercises.map((e) => e.id)).toEqual(["E2"]);
+    expect(answerKeys.map((k) => k.exercise_id)).toEqual(["E2"]);
+    expect(hints.map((h) => h.exercise_id)).toEqual(["E2", "E2", "E2"]);
+    expect(await owner`SELECT exercise_id FROM traces WHERE user_id = ${user}`).toEqual([
+      { exercise_id: "E3" },
+    ]);
+    expect(log.mock.calls).toEqual([["Hint states deleted with exercises no longer in the pack: 2 (E3)."]]);
+  });
+
+  it("says nothing when the removed exercise had no hint state", async () => {
+    await studentOn("E2");
+    writePack({ exercises: [e2] });
+    await loadPack(owner, dir, fakeEmbedder);
+    expect((await snapshot()).exercises.map((e) => e.id)).toEqual(["E2"]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing and says nothing when the load fails half way", async () => {
+    const user = await studentOn("E2", "E3");
+    const before = { content: await snapshot(), states: await statesOf(user) };
+    // The unknown notion breaks a foreign key on the feedback insert, after E3 and its hint state are deleted.
+    writePack({ exercises: [{ ...e2, max_checks: 1 }], feedbackNotion: "agents.memory" });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/feedback.*foreign key/);
+    expect({ content: await snapshot(), states: await statesOf(user) }).toEqual(before);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("refuses a notion or an exercise listed twice", async () => {
+    writePack({ exercises: [e2, e3, { ...e2, max_checks: 1 }] });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(/exercises\.json has exercise E2 twice/);
+    writePack({ notions: [LOOP, TOOLS, TOOLS] });
+    await expect(loadPack(owner, dir, fakeEmbedder)).rejects.toThrow(
+      /notion-map\.json has notion agents\.tool_calling twice/,
     );
   });
 });
