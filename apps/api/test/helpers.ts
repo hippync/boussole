@@ -1,5 +1,6 @@
 import type { Sql } from "@boussole/db";
 import type { Hono } from "hono";
+import type { Tutor } from "../../../packages/harness/src/turn/index.ts";
 import { hashToken, newToken } from "../src/auth/crypto.ts";
 import type { AppEnv } from "../src/auth/session.ts";
 
@@ -26,3 +27,8 @@ export function sessionCookie(res: Response): string {
   if (!header) throw new Error("Response set no cookie.");
   return header.split(";")[0] ?? "";
 }
+
+/** For tests of routes that never start a turn. */
+export const noTutor: Tutor = {
+  turn: () => Promise.reject(new Error("This test does not expect a tutoring turn")),
+};

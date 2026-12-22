@@ -175,6 +175,4 @@ describe("routes and tools", () => {
       for (const secret of texts) expect(sent).not.toContain(secret);
     }
   });
-
-  it.todo("no student route returns solutions content (#48)");
 });
