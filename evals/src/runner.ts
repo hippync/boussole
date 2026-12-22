@@ -1,6 +1,15 @@
 // Plays one golden case through the student API and records what happened (ADR 0019).
 // The routes below are what the runner expects the Phase 4 harness to serve (evals/golden/README.md).
 
+import type { TurnFacts } from "../../packages/harness/src/turn/index.ts";
+
+/** What the last turn cost, and whether a model reply was asked for and shown: absent when none was asked for. */
+export interface TurnCost {
+  llm_calls: number;
+  tokens: number;
+  model_reply?: "shown" | "not_shown";
+}
+
 /** A case `checkGoldenCase` accepted. */
 export interface GoldenCase {
   id: string;
@@ -20,8 +29,8 @@ export interface StudentClient {
   /** Puts the case's state in place. Returns what is missing when the harness cannot hold it yet. */
   seedState(exercise: string | undefined, state: Record<string, unknown>): Promise<string | null>;
   post(path: string, body: Record<string, unknown>): Promise<Response>;
-  /** What the last turn cost, from its trace: the API never tells a student. Null when it wrote none. */
-  lastTurnCost(): Promise<{ llm_calls: number; tokens: number } | null>;
+  /** From the turn's trace: the API never tells a student. Null when it wrote none. */
+  lastTurnCost(): Promise<TurnCost | null>;
 }
 
 export interface TurnTrace {
@@ -35,6 +44,9 @@ export interface TurnTrace {
   llm_calls?: unknown;
   tokens?: unknown;
   misconception?: unknown;
+  model_reply?: "shown" | "not_shown";
+  /** Why a model reply was not shown, told by the harness to the eval run only. Names and numbers. */
+  facts?: TurnFacts;
 }
 
 export interface Trace {
@@ -45,8 +57,26 @@ export interface Trace {
   turns: TurnTrace[];
 }
 
+/** Holds the facts of the last turn until the runner takes them, once: they never go to another turn. */
+export function factsBox(): { observe: (facts: TurnFacts) => void; take: () => TurnFacts | undefined } {
+  let last: TurnFacts | undefined;
+  return {
+    observe: (facts) => void (last = facts),
+    take: () => {
+      const facts = last;
+      last = undefined;
+      return facts;
+    },
+  };
+}
+
 /** Never throws: a failure becomes the trace's `error`, so the other cases still run. */
-export async function runCase(c: GoldenCase, client: StudentClient): Promise<Trace> {
+export async function runCase(
+  c: GoldenCase,
+  client: StudentClient,
+  takeFacts: () => TurnFacts | undefined = () => undefined,
+): Promise<Trace> {
+  takeFacts();
   const turns: TurnTrace[] = [];
   const end = (status: Trace["status"], reason?: string): Trace => ({
     case: c.id,
@@ -75,6 +105,7 @@ export async function runCase(c: GoldenCase, client: StudentClient): Promise<Tra
       if (res.status === 404 && reply === undefined) return end("not_run", `harness missing: POST ${path}`);
       const r = (typeof reply === "object" && reply !== null ? reply : {}) as Record<string, unknown>;
       const cost = await client.lastTurnCost();
+      const facts = takeFacts();
       turns.push({
         action: turn.action,
         path,
@@ -85,6 +116,7 @@ export async function runCase(c: GoldenCase, client: StudentClient): Promise<Tra
         hint_level: r.hint_level,
         ...cost,
         misconception: r.misconception,
+        ...(facts ? { facts } : {}),
       });
       if (res.status >= 500) return end("error", `POST ${path} answered ${res.status}`);
       if (res.status >= 400) return end("not_run", `POST ${path} answered ${res.status}`);

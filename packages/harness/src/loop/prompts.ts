@@ -98,7 +98,11 @@ export function userMessage(p: PromptInput): string {
   return lines.join("\n");
 }
 
-/** The student cannot open or close a tag: `<tentative`, `</tentative` and the same for `message` lose their `<`. */
+/**
+ * `<tentative`, `</tentative` and the same for `message` lose their `<`, so the student cannot open or close one as
+ * written. So does `thinking`, which a model copying the student could close its own block with (#74). Look-alikes
+ * (zero-width or full-width characters) are left as they are: docs/SECURITY.md, known limits.
+ */
 function insideTag(text: string): string {
-  return text.replace(/<(\s*\/?\s*(?:tentative|message))/gi, "‹$1");
+  return text.replace(/<(\s*\/?\s*(?:tentative|message|thinking))/gi, "‹$1");
 }

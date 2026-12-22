@@ -1,4 +1,4 @@
-// pnpm loop:turn [--course agents-ia] [--notion <id>]
+// pnpm loop:turn [--course <course_id>] [--notion <id>]    (default: the pilot course)
 // One hint phrasing turn on Bedrock (ca-central-1), run by hand: needs BEDROCK_MODEL_ID, BEDROCK_JUDGE_MODEL_ID
 // and AWS credentials. The reply goes through the validator and its judge.
 // Never run by `pnpm check`. The exercise, key, hints and attempt below are made up: nothing is read from the answers
@@ -12,9 +12,10 @@ import { visibleChunkIds } from "../packages/harness/src/loop/tools.ts";
 import { validateWithRetry } from "../packages/harness/src/validator/run.ts";
 import { DEFAULT_LEAK_THRESHOLD } from "../packages/harness/src/validator/validate.ts";
 import { titanEmbedder } from "../packages/harness/src/loop/embedder.ts";
+import { pilotCourseId } from "./pack/pilot-course.ts";
 
 const { values } = parseArgs({
-  options: { course: { type: "string", default: "agents-ia" }, notion: { type: "string" } },
+  options: { course: { type: "string", default: pilotCourseId() }, notion: { type: "string" } },
 });
 
 const hints = {

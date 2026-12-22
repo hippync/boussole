@@ -17,6 +17,8 @@ export interface ReplyReview {
   otherKeys?: readonly AnswerKey[];
   /** The student's text after the input guard; null for a hint request. */
   studentText: string | null;
+  /** Told the checks each refused reply failed, by name only, even when the next one is shown (#74). */
+  onRejected?: (failed: CheckName[]) => void;
 }
 
 /** `judge` counts the judge's model calls, to add to the turn's. */
@@ -40,7 +42,10 @@ export async function validateWithRetry(
   });
   const judge: JudgeUsage = { llmCalls: 0, tokens: 0 };
   const failed: CheckName[] = [];
-  const fail = (checks: CheckName[]) => failed.push(...checks.filter((c) => !failed.includes(c)));
+  const fail = (checks: CheckName[]) => {
+    review.onRejected?.(checks);
+    failed.push(...checks.filter((c) => !failed.includes(c)));
+  };
   for (let attempt = 0; attempt < 2; attempt++) {
     const verdict = validateReply(await generate(), ctx);
     if (!verdict.ok) {
