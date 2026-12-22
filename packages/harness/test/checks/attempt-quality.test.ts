@@ -197,7 +197,7 @@ describe("golden cases", () => {
 
   test("the selections are not empty", () => {
     expect(fake).toHaveLength(8);
-    expect(genuine).toHaveLength(15);
+    expect(genuine).toHaveLength(16);
   });
 
   test.each(fake)("%s: %j is not real", (_id, text, exercise) => {

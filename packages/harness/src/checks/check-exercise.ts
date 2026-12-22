@@ -21,20 +21,23 @@ export interface Judging {
   statement: string;
 }
 
+/** `unreadable`: a letter order the checker cannot read; the student is asked to rewrite it (#73). */
+type NotCheckedReason = "not_real" | "no_checks_left" | "judge_failed" | "unreadable";
+
 /**
  * `check` and `quality` are what the effort gate takes: `quality` is never borderline once the judge has decided.
  * Never the key: see `AnswerCheck` for who may show `items`. `judge` counts the judge's model calls.
  */
 export type ExerciseCheck = (
   | { check: "correct" | "wrong"; items?: ItemResult[] }
-  | { check: "not_checked"; reason: "not_real" | "no_checks_left" | "judge_failed"; items?: ItemResult[] }
+  | { check: "not_checked"; reason: NotCheckedReason; items?: ItemResult[] }
 ) & { quality: AttemptQuality; judge: JudgeUsage };
 
 /**
  * Grades an attempt with the exercise's key (docs/SECURITY.md: checker as oracle). Not real, or no check left: the
  * key is not read and the judge is not called. A borderline attempt, and a rubric the code cannot grade, go to the
- * judge in one call; a judge failure checks nothing. Reads `checks_used` but does not count the check: the effort
- * gate does. `sql` uses the harness role.
+ * judge in one call; a judge failure checks nothing. An unreadable letter order checks nothing either, and never goes
+ * to the judge. Reads `checks_used` but does not count the check: the effort gate does. `sql` uses the harness role.
  */
 export async function checkExerciseAttempt(
   sql: Sql,
@@ -43,11 +46,8 @@ export async function checkExerciseAttempt(
   quality: AttemptQuality,
   { judge, statement }: Judging,
 ): Promise<ExerciseCheck> {
-  const notChecked = (
-    reason: "not_real" | "no_checks_left" | "judge_failed",
-    q = quality,
-    usage = NO_JUDGE_CALL,
-  ) => ({ check: "not_checked", reason, quality: q, judge: usage }) as const;
+  const notChecked = (reason: NotCheckedReason, q = quality, usage = NO_JUDGE_CALL) =>
+    ({ check: "not_checked", reason, quality: q, judge: usage }) as const;
   if (quality.outcome === "not_real") return notChecked("not_real");
 
   const [exercise] = await sql<{ max_checks: number; checks_used: number }[]>`
@@ -60,6 +60,7 @@ export async function checkExerciseAttempt(
 
   const key = await answerKeyFor(sql, courseId, exerciseId);
   const result = checkAnswer(key, attempt);
+  if (result.outcome === "unreadable") return notChecked("unreadable");
   const needsCriteria = result.outcome === "needs_judge";
   if (quality.outcome === "real" && !needsCriteria)
     return { ...graded(result), quality, judge: NO_JUDGE_CALL };
@@ -79,7 +80,8 @@ export async function checkExerciseAttempt(
 }
 
 function graded(result: AnswerCheck): { check: "correct" | "wrong"; items?: ItemResult[] } {
-  if (result.outcome === "needs_judge") throw new Error("A rubric was left ungraded");
+  if (result.outcome === "needs_judge" || result.outcome === "unreadable")
+    throw new Error("An attempt was left ungraded");
   return { check: result.outcome, ...itemsOf(result) };
 }
 

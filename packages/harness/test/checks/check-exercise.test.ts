@@ -24,7 +24,7 @@ const on = (exerciseId: string) => ({ courseId: course, exerciseId, userId: user
 beforeAll(async () => {
   course = await createCourse(owner);
   user = await createStudent(owner, course);
-  for (const id of ["E1", "E2", "E3", "E4", "E5", "E6", "E7"]) await createExercise(owner, course, id);
+  for (const id of ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"]) await createExercise(owner, course, id);
   const keys = {
     E1: { check_type: "exact", expected: "oui" },
     E3: { check_type: "rubric", rubric: ["Nomme le risque"] },
@@ -38,6 +38,7 @@ beforeAll(async () => {
       items: { a: { type: "exact", expected: "oui" }, b: { type: "rubric", rubric: ["Explique pourquoi"] } },
     },
     E7: { check_type: "rubric", rubric: ["Nomme le risque"], pass: "both" },
+    E8: { check_type: "ordered_list", expected: ["C", "A", "B"] },
   };
   for (const [id, key] of Object.entries(keys)) {
     await owner`UPDATE exercises SET check_type = ${key.check_type} WHERE course_id = ${course} AND id = ${id}`;
@@ -74,6 +75,20 @@ function judgeSaying(...verdicts: object[]) {
 const noJudge = () => judgeSaying();
 
 describe("checkExerciseAttempt", () => {
+  it.each([real, borderline])(
+    "an unreadable order is not checked, without the judge: %j",
+    async (quality) => {
+      const j = noJudge();
+      expect(await checkExerciseAttempt(harness, on("E8"), "C après A", quality, j.judging)).toEqual({
+        check: "not_checked",
+        reason: "unreadable",
+        quality,
+        judge: NO_CALL,
+      });
+      expect(j.calls()).toBe(0);
+    },
+  );
+
   it("grades a real attempt with the exercise's key, without the judge", async () => {
     const j = noJudge();
     expect(await checkExerciseAttempt(harness, on("E1"), "Oui.", real, j.judging)).toEqual({

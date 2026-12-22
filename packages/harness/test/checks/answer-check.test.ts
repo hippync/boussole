@@ -211,6 +211,114 @@ describe("checkOrderedList on a key of single letters", () => {
   });
 });
 
+describe("an unreadable order (#73)", () => {
+  const orders = ["CAB", "ABC", "ACB", "BAC", "BCA", "CBA"].map((o) => [...o]);
+  /** The outcome of one text for each order of the key. */
+  const outcomes = (attempt: string) =>
+    orders.map((expected) => checkAnswer({ check_type: "ordered_list", expected }, attempt).outcome);
+  const all = (outcome: string) => orders.map(() => outcome);
+
+  it.each([
+    "C après A",
+    "c après a",
+    "C ou A",
+    "C, A, B, mais c'est faux",
+    "C, B, A, non plutôt C, A, B",
+    "C, A, B : on laboure avant de semer",
+    "Je crois que c'est CAB",
+    "je crois que c'est cab",
+    "Je crois que c'est CB",
+    "Ma réponse : cab",
+    "Est-ce que A vient avant B ?",
+    "C) labourer, A) semer, B) récolter",
+    "1) C\n2) A\n3) B\nvoilà",
+    "1C 2A 3B",
+    "2) C 1) A 3) B",
+    "C|A|B",
+    "C ← A ← B",
+    "B ensuite, C, A",
+    "'C' après 'A'",
+    "‘C’ après ‘A’",
+    "Je crois que c'est 'CAB'",
+  ])("%j is unreadable, whatever the key order", (attempt) => {
+    expect(outcomes(attempt)).toEqual(all("unreadable"));
+  });
+
+  it.each([
+    ["a missing letter", "C puis B"],
+    ["a missing letter in a compact word", "Ma réponse : CB"],
+    ["a repeated letter", "C puis A puis A puis B"],
+    ["an extra letter", "C puis A puis B puis D"],
+    ["one letter only", "Je mets C en premier"],
+    ["no letter", "Je pense que"],
+    ["the French word a", "Il y a le labour, puis le reste"],
+    ["an elided c", "C'est le labour, il y a ensuite le reste"],
+    ["an elided c, its apostrophe curly", "C’est le labour, il y a ensuite le reste"],
+    ["à, its accent a separate character", "Je mets C à la fin".normalize("NFD")],
+    ["words only", "le modèle exécute l'outil"],
+    ["one word", "oui"],
+  ])("%s is wrong, whatever the key order: %j", (_, attempt) => {
+    expect(outcomes(attempt)).toEqual(all("wrong"));
+  });
+
+  it.each([
+    "le modèle de langage répond",
+    "ce programme lit la demande",
+    "ce modèle a reçu la demande de départ",
+    "Le bac de la cour, avec ce seau",
+  ])("words made of key letters are no order in lower-case prose: %j", (attempt) => {
+    for (const expected of ["ABCDE", "EDCBA"].map((o) => [...o]))
+      expect(checkAnswer({ check_type: "ordered_list", expected }, attempt)).toEqual({ outcome: "wrong" });
+  });
+
+  it.each(LETTER_FORMS)("with %s, an order is always read", (_, write) => {
+    for (const written of orders)
+      expect(outcomes(write(written))).toEqual(orders.map((o) => (o === written ? "correct" : "wrong")));
+  });
+
+  it("letters separated by commas, as the reply asks, are always read", () => {
+    const forms = [
+      (l: string[]) => l.join(", "),
+      (l: string[]) => l.join(","),
+      (l: string[]) => l.join(" , "),
+      (l: string[]) => `${l.join(", ")}.`,
+      (l: string[]) => `${l.join(", ")} !`,
+      (l: string[]) => `(${l.join(", ")})`,
+      (l: string[]) => `« ${l.join(", ")} »`,
+      (l: string[]) => `'${l.join(", ")}'`,
+      (l: string[]) => `‘${l.join(", ")}’`,
+      (l: string[]) => l.map((x) => `"${x}"`).join(", "),
+      (l: string[]) => l.map((x) => `'${x}'`).join(", "),
+      (l: string[]) => l.map((x) => `‘${x}’`).join(", "),
+      (l: string[]) => l.map((x) => `’${x}’`).join(","),
+      (l: string[]) => l.map((x, i) => `${i + 1}) '${x}'`).join("\n"),
+      (l: string[]) => `C'est ${l.map((x) => `'${x}'`).join(" puis ")}`,
+      (l: string[]) => `L’ordre est ‘${l.join(", ")}’`,
+      (l: string[]) => ` ${l.join(",\n")}\n`,
+    ];
+    for (const write of forms)
+      for (const written of orders)
+        for (const text of [write(written), write(written).toLowerCase()])
+          expect([text, outcomes(text)]).toEqual([
+            text,
+            orders.map((o) => (o === written ? "correct" : "wrong")),
+          ]);
+  });
+
+  it("exists only for a whole key of single letters", () => {
+    const words: AnswerKey = { check_type: "ordered_list", expected: ["C", "agir"] };
+    expect(checkAnswer(words, "C après agir, ou A")).toEqual({ outcome: "wrong" });
+    const items = { a: { type: "ordered_list", expected: ["C", "A", "B"] } } satisfies Record<
+      string,
+      ItemCheck
+    >;
+    expect(checkAnswer({ check_type: "per_item", items }, "a) C après A")).toEqual({
+      outcome: "wrong",
+      items: [{ id: "a", outcome: "wrong" }],
+    });
+  });
+});
+
 describe("checkOrderedList on any other key", () => {
   const words = ["observer", "agir"];
   it.each(["observer, agir", "Observer → agir", "1) observer\n2) agir"])("still accepts %j", (attempt) => {

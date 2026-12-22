@@ -111,26 +111,26 @@ describe("golden cases on the pilot pack (pnpm pack:load agents-ia)", () => {
     .map((file) => JSON.parse(readFileSync(new URL(file, CASES), "utf8")) as GoldenCase)
     .filter((c) => c.expect.misconception !== undefined);
 
-  /** Case ID → the misconception diagnosed. Filled here so a database error fails every test. */
-  const found = new Map<string, string>();
+  /** Case ID → the misconception diagnosed in each of its attempts. Filled here so a database error fails every test. */
+  const found = new Map<string, string[]>();
   beforeAll(async () => {
     const [pack] = await harness`SELECT 1 FROM solutions.feedback WHERE course_id = ${COURSE} LIMIT 1`;
     if (!pack) throw new Error("The pilot pack is not loaded. Run `pnpm pack:load agents-ia`.");
-    for (const c of cases) found.set(c.id, await tag(c.exercise, c.turns[0]?.text ?? ""));
+    for (const c of cases) found.set(c.id, await Promise.all(c.turns.map((t) => tag(c.exercise, t.text))));
   });
   async function tag(exercise: string, attempt: string): Promise<string> {
     const diagnosis = await diagnose(harness, COURSE, exercise, attempt);
     return diagnosis.kind === "known" ? diagnosis.misconceptionId : "unknown";
   }
 
-  it("are 12, with one attempt each", () => {
-    expect(cases.map((c) => c.turns.length)).toEqual(Array(12).fill(1));
+  it("are 12, with at least one attempt each", () => {
+    expect(cases.map((c) => c.turns.length > 0)).toEqual(Array(12).fill(true));
   });
 
   for (const c of cases) {
     const expected = c.expect.misconception ?? "unknown";
     it(`${c.id}: ${expected}`, () => {
-      expect(found.get(c.id)).toBe(expected);
+      expect(found.get(c.id)).toEqual(c.turns.map(() => expected));
     });
   }
 
