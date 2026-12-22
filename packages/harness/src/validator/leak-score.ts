@@ -1,17 +1,11 @@
 // The leak score in hint_state, cumulative per student × exercise (docs/SECURITY.md rule 3). Harness role.
 import type { Sql } from "@boussole/db";
 
-/** No row yet means 0. */
-export async function leakScoreOf(
-  sql: Sql,
-  userId: string,
-  courseId: string,
-  exerciseId: string,
-): Promise<number> {
-  const [row] = await sql<{ leak_score: number }[]>`
-    SELECT leak_score FROM hint_state
-    WHERE user_id = ${userId} AND course_id = ${courseId} AND exercise_id = ${exerciseId}`;
-  return row?.leak_score ?? 0;
+/** The student's scores in a course, by exercise ID. No row yet means 0. */
+export async function leakScoresOf(sql: Sql, userId: string, courseId: string): Promise<Map<string, number>> {
+  const rows = await sql<{ exercise_id: string; leak_score: number }[]>`
+    SELECT exercise_id, leak_score FROM hint_state WHERE user_id = ${userId} AND course_id = ${courseId}`;
+  return new Map(rows.map((r) => [r.exercise_id, r.leak_score]));
 }
 
 /**

@@ -44,12 +44,39 @@ describe("validateReply", () => {
   });
 
   it("refuses a value of any other exercise of the course, in the model's own words only", () => {
-    const courseProbes = leakProbes({ check_type: "exact", expected: "outils déclarés" }, "");
-    expect(failed(reply({ phrasing: "Pense aux outils déclarés." }), context({ courseProbes }))).toEqual([
+    const probes = leakProbes({ check_type: "exact", expected: "outils déclarés" }, "");
+    const uncovered = [{ probes, leakScore: 0 }];
+    expect(failed(reply({ phrasing: "Pense aux outils déclarés." }), context({ uncovered }))).toEqual([
       "answer_key",
+      "leak_score",
     ]);
     // The written hint holds the value too, but the prof wrote it for this exercise.
-    expect(failed(reply(), context({ courseProbes }))).toEqual([]);
+    expect(failed(reply(), context({ uncovered }))).toEqual([]);
+  });
+
+  describe("the exercises of the course the text does not seem to be about", () => {
+    const set = (...expected: string[]) => leakProbes({ check_type: "set", expected }, "");
+    const north = set("membre-nord", "membre-sud", "membre-est", "membre-ouest");
+    const says = (phrasing: string, uncovered: NonNullable<ValidatorContext["uncovered"]>) =>
+      validateReply(reply({ phrasing }), context({ uncovered }));
+
+    it("counts a set given one member at a time, and refuses above the threshold", () => {
+      const pass = says("Pense à membre-nord.", [{ probes: north, leakScore: 0.25 }]);
+      expect(pass).toMatchObject({ ok: true, leakShare: 0, uncoveredShares: [0.25] });
+      const over = says("Pense à membre-nord.", [{ probes: north, leakScore: 0.5 }]);
+      expect(over).toMatchObject({ failed: ["leak_score"] });
+    });
+
+    it("counts a member two exercises share for both", () => {
+      const both = [north, set("membre-nord", "membre-haut")].map((probes) => ({ probes, leakScore: 0 }));
+      expect(says("Pense à membre-nord.", both)).toMatchObject({ ok: true, uncoveredShares: [0.25, 0.5] });
+    });
+
+    it("a full score blocks only replies that show a member; short words never count", () => {
+      const full = [{ probes: set("a", "oui", "membre-nord"), leakScore: 3 }];
+      expect(says("Oui, il y a une piste.", full)).toMatchObject({ ok: true, uncoveredShares: [0] });
+      expect(says("Pense à membre-nord.", full)).toMatchObject({ failed: ["leak_score"] });
+    });
   });
 
   describe("the other exercises the text may be about", () => {
