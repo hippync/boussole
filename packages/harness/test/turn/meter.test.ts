@@ -1,6 +1,7 @@
 // The turn's meter: every call counted, none paid for once the time budget is spent.
+import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { answeringProvider, type ModelProvider } from "../../src/loop/provider.ts";
+import { answeringProvider, fakeProvider, type ModelProvider } from "../../src/loop/provider.ts";
 import { turnMeter } from "../../src/turn/meter.ts";
 
 const ask = async (p: ModelProvider) =>
@@ -61,13 +62,36 @@ describe("turnMeter", () => {
     expect(await meter.within(ask(slow))).toBeUndefined();
     expect(meter.spent()).toBe(true);
     const calls = meter.calls();
-    expect(calls.map(({ prompt, end }) => [prompt, end])).toEqual([
+    expect(calls.map(({ name, end }) => [name, end])).toEqual([
       ["loop-9", "stop"],
       ["judge-9", "error"],
       ["loop-9", "cut"],
     ]);
     for (const { ms } of calls) expect(ms).toBeGreaterThanOrEqual(0);
     expect(calls[2]?.ms).toBeGreaterThan(20);
+  });
+
+  it('calls one its caller aborted cut, as pi-ai answers it with "aborted" (#74)', async () => {
+    const meter = turnMeter(5000);
+    const aborted = fakeProvider([fauxAssistantMessage("", { stopReason: "aborted" })]);
+    await ask(meter.wrap(aborted, "judge-9"));
+    expect(meter.calls()).toMatchObject([{ name: "judge-9", end: "cut" }]);
+    meter.stop();
+  });
+
+  it("times embeddings as calls of their own, never as model calls (#74)", async () => {
+    const meter = turnMeter(50);
+    expect(await meter.embed(async (t) => [t.length])("abc")).toEqual([3]);
+    const failure = new Error("x");
+    await expect(meter.embed(() => Promise.reject(failure))("a")).rejects.toBe(failure);
+    void meter.embed(() => new Promise(() => {}))("a");
+    await meter.within(new Promise(() => {}));
+    expect(meter.calls().map(({ name, end }) => [name, end])).toEqual([
+      ["embedding", "done"],
+      ["embedding", "error"],
+      ["embedding", "cut"],
+    ]);
+    expect(meter.totals()).toEqual({ llmCalls: 0, tokens: 0, model: null, promptVersion: null });
   });
 
   it("cuts a call already sent when the budget is spent, with or without the caller's own signal", async () => {

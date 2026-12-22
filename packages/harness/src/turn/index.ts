@@ -35,7 +35,7 @@ import { FALLBACK_LEVEL_0, validateWithRetry } from "../validator/run.ts";
 import { type CheckName, DEFAULT_LEAK_THRESHOLD, writtenHint } from "../validator/validate.ts";
 import { limitsFor } from "./limits.ts";
 import { matchByCode, mentionedByCode, nearestExercise, visibleTexts } from "./match.ts";
-import { type ModelCall, turnMeter } from "./meter.ts";
+import { type TimedCall, turnMeter } from "./meter.ts";
 import { REPLIES } from "./replies.ts";
 
 /** Under 5 s per turn (docs/EVALS.md): the rest is for the database and the network. */
@@ -76,9 +76,19 @@ export interface TurnFacts {
   notChecked: Extract<ExerciseCheck, { check: "not_checked" }>["reason"] | null;
   budgetSpent: boolean;
   /** Why the model was not asked for a reply the turn needed. */
-  notAsked: "too_little_time" | "no_exercise_found" | "too_many_exercises" | null;
-  calls: ModelCall[];
+  notAsked:
+    | "too_little_time"
+    | "no_exercise_found"
+    | "too_many_exercises"
+    | `${Exclude<FailedStep, "model">}_failed`
+    | null;
+  /** What failed once the model was asked, when no check and no time limit stopped the reply. */
+  replyFailed: FailedStep | null;
+  calls: TimedCall[];
 }
+
+/** The kind of step an exception came from, never its text. */
+type FailedStep = "model" | "embedding" | "database" | "other";
 
 /** `userId` and `courseId` come from the session; `exerciseId` from the URL, null outside an exercise. */
 export interface TurnRequest {
@@ -153,11 +163,21 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
     const exercise =
       exerciseId === null ? null : await exerciseContext(deps, courseId, exerciseId, statements);
     const limits = await limitsFor(harness, { userId, courseId, exerciseId });
-    const facts: Pick<TurnFacts, "rejected" | "judgeFailures" | "notAsked"> = {
+    const facts: Pick<TurnFacts, "rejected" | "judgeFailures" | "notAsked" | "replyFailed"> = {
       rejected: [],
       judgeFailures: [],
       notAsked: null,
+      replyFailed: null,
     };
+    let embedFailure: unknown;
+    const embed = meter.embed(async (query) => {
+      try {
+        return await deps.embed(query);
+      } catch (e) {
+        embedFailure = e;
+        throw e;
+      }
+    });
     const judge: Judge = {
       ...deps.judge,
       provider: meter.wrap(deps.judge.provider, JUDGE_PROMPT_VERSION),
@@ -237,7 +257,7 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
         // The judge and the hint rules cover the exercises the text may be about. That is a guess, so the rules on key
         // values and the leak score also cover the rest of the course (uncovered below). The turn's own exercise
         // comes first; without one, the nearest does, at level 0.
-        const nearest = await meter.within(nearestExercise(app, courseId, deps.embed, text));
+        const nearest = await meter.within(nearestExercise(app, courseId, embed, text));
         if (!nearest) return notAsked("no_exercise_found");
         const ids = new Set([
           exercise?.id ?? nearest,
@@ -275,7 +295,7 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
             scope,
             embed: (query) => {
               if (!steps.includes("retrieval")) steps.push("retrieval");
-              return deps.embed(query);
+              return embed(query);
             },
           },
         );
@@ -328,6 +348,15 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
         return { reply, chunkIds: chunk_ids, validator: { failed: [], fallback: false } };
       } catch (e) {
         (deps.log ?? console.error)(`Model reply failed: ${e instanceof Error ? e.message : String(e)}`);
+        // An embedding that fails in search_notes is told to the model instead, and shows in the calls.
+        const step =
+          e === embedFailure
+            ? "embedding"
+            : typeof (e as { code?: unknown } | null)?.code === "string"
+              ? "database"
+              : "other";
+        if (!steps.includes("generate")) return notAsked(`${step}_failed`);
+        facts.replyFailed = step === "other" && meter.calls().at(-1)?.end === "error" ? "model" : step;
         return fallback([]);
       }
     };
@@ -367,12 +396,17 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
       return limits.model ? generate("diagnosis", REPLIES.wrong) : { reply: paragraphs(REPLIES.wrong, safe) };
     };
     const said = await say();
-    deps.observe?.({
-      ...facts,
-      notChecked: checked?.check === "not_checked" ? checked.reason : null,
-      budgetSpent: meter.spent(),
-      calls: meter.calls(),
-    });
+    try {
+      deps.observe?.({
+        ...facts,
+        notChecked: checked?.check === "not_checked" ? checked.reason : null,
+        budgetSpent: meter.spent(),
+        calls: meter.calls(),
+      });
+    } catch {
+      // The gate has settled: an observer must not cost the student the reply.
+      (deps.log ?? console.error)("Turn facts not observed");
+    }
 
     const outcome: TurnOutcome = {
       userId,

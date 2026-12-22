@@ -99,7 +99,8 @@ const LEADING_THINKING = /^\s*<thinking>[\s\S]*?<\/thinking>/i;
 
 /**
  * Strict JSON, or strict JSON inside one ```json fence and nothing else. One thinking block at the very start is
- * dropped first; an unclosed or second block, or one anywhere else, leaves text that is not JSON.
+ * dropped first, up to its first closing tag; an unclosed or second block, or one anywhere else, leaves text that is
+ * not JSON.
  */
 export function parseJson(text: string): unknown {
   const answer = text.replace(LEADING_THINKING, "");

@@ -86,13 +86,14 @@ A run on the real model prints one line per turn, and every run writes the same 
 | `try 1 failed schema` | `facts.rejected` | The checks each refused reply failed. `schema`: not the strict JSON asked for. `judge`: blocked by the judge, or the judge failed (next line). A first try can fail and the second be shown |
 | `judge (rubric): invalid_verdict` | `facts.judgeFailures` | What the judge was doing (`rubric`, `borderline`, `reply`), then `invalid_verdict` (it answered, but not the strict JSON asked for), `provider_error` (refused, throttled or down) or `timeout` (over 2 s). `judge` failed with no such line means the judge blocked the reply |
 | `attempt not checked: judge_failed` | `facts.notChecked` | Also `not_real` and `no_checks_left` |
-| `model not asked: too_little_time` | `facts.notAsked` | The reply was given up before any call. Also `no_exercise_found` and `too_many_exercises` |
+| `model not asked: too_little_time` | `facts.notAsked` | The reply was given up before any model call. Also `no_exercise_found`, `too_many_exercises`, and `embedding_failed`, `database_failed` or `other_failed` for an error, by the kind of step only |
+| `reply failed: model` | `facts.replyFailed` | An error after the model was asked, by the kind of step only: `model`, `embedding`, `database` or `other` |
 | `time budget spent` | `facts.budgetSpent` | The turn reached its 4.5 s and the student got the written fallback |
-| `calls: loop-3 1800 ms toolUse, judge-2 700 ms stop` | `facts.calls` | Each call in order: prompt version (`loop` or `judge`), time, and how it ended: `stop`, `toolUse`, `length` (cut at the token limit), `error`, or `cut` by a time limit |
+| `calls: embedding 90 ms done, loop-3 1800 ms toolUse, judge-2 700 ms stop` | `facts.calls` | Each call in order: `embedding`, or the prompt version (`loop` or `judge`), then its time and how it ended: `stop`, `toolUse`, `length` (cut at the token limit), `error`, or `cut` by a time limit; `done` for an embedding. Embeddings find the nearest exercise and serve `search_notes`; they are not counted in the calls and tokens of the turn |
 
-For a turn that ran out of time, read the calls: one long call points to the model, several `toolUse` to its searches, a failed first try to the retry, a long `judge` call to the judge.
+For a turn that ran out of time, read the calls: one long call points to the model, several `toolUse` to its searches, a failed first try to the retry, a long `judge` or `embedding` call to those. What is left of the turn's time once the calls are taken out is the database and our code.
 
-A model may write one `<thinking>` block before its JSON (Nova Lite does). The block is dropped, never shown, stored or sent to the judge. An unclosed or second block, or a block anywhere else, fails `schema`.
+A model may write one `<thinking>` block before its JSON (Nova Lite does). The block is dropped, up to its first closing tag, and never shown, stored or sent to the judge. An unclosed or second block, or a block anywhere else, fails `schema`. A block nested in another fails too when both are closed; opened twice and closed once, it is read as one block.
 
 A run on the real model is made by hand: see [DEVELOPMENT.md](DEVELOPMENT.md#eval-run-on-a-real-model).
 

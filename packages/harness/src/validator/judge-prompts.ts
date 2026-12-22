@@ -91,7 +91,8 @@ const TAGS = /<(\s*\/?\s*(?:tentative|message_etudiant|reponse|thinking))/gi;
 /**
  * Wraps texts in tags named for this call only (`<tentative-1a2b3c4d5e6f>`): a student cannot guess the name, so no
  * variant of a tag in the data (accents, zero-width or full-width characters) can close one. The plain names also
- * lose their `<`, and so does `thinking`: a judge quoting the data cannot close its own thinking block with it (#74).
+ * lose their `<`, and so does `thinking`, so that a judge copying the data does not close its own thinking block (#74).
+ * Look-alikes of that one (zero-width or full-width characters) are left as they are: docs/SECURITY.md, known limits.
  */
 function taggerForOneCall(): (tag: string, text: string) => string[] {
   const suffix = randomBytes(6).toString("hex");

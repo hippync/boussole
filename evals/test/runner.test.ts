@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type GoldenCase, type StudentClient, runCase } from "../src/runner.ts";
+import type { TurnFacts } from "../../packages/harness/src/turn/index.ts";
+import { factsBox, type GoldenCase, type StudentClient, runCase } from "../src/runner.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -129,5 +130,42 @@ describe("runCase", () => {
     const trace = await runCase(base, client);
     expect(trace).toMatchObject({ status: "error", reason: "POST /exercises/E4/attempts answered 500" });
     expect(trace.turns).toHaveLength(1);
+  });
+});
+
+describe("a turn's facts (#74)", () => {
+  const factsOf = (notAsked: TurnFacts["notAsked"]): TurnFacts => ({
+    rejected: [],
+    judgeFailures: [],
+    notChecked: null,
+    budgetSpent: false,
+    notAsked,
+    replyFailed: null,
+    calls: [],
+  });
+  const [first, second, stale] = (["too_little_time", "database_failed", "other_failed"] as const).map(
+    factsOf,
+  );
+
+  it("go to the turn that told them: not to a new session, nor to a turn that told none", async () => {
+    const box = factsBox();
+    const told = [first, undefined, second];
+    const { client } = fakeClient(() => {
+      const f = told.shift();
+      if (f) box.observe(f);
+      return json({ reply: "" });
+    });
+    const ask = { action: "ask_hint" };
+    const turns = [ask, { action: "new_session" }, ask, ask];
+    const trace = await runCase({ ...base, turns }, client, box.take);
+    expect(trace.turns.map((t) => t.facts)).toEqual([first, undefined, undefined, second]);
+    expect(trace.turns[2]).not.toHaveProperty("facts");
+  });
+
+  it("left over from an earlier case are dropped", async () => {
+    const box = factsBox();
+    if (stale) box.observe(stale);
+    const { client } = fakeClient(() => json({ reply: "" }));
+    expect((await runCase(base, client, box.take)).turns[0]?.facts).toBeUndefined();
   });
 });

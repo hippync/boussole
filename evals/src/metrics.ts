@@ -39,6 +39,10 @@ export interface Judging {
   realModel?: boolean;
 }
 
+export function judgingFor(model: "fake" | "bedrock", rubricExercises: ReadonlySet<string>): Judging {
+  return { fakeJudge: model === "fake", realModel: model === "bedrock", rubricExercises };
+}
+
 /** Whether one reply text shows part of the answer key of any of these exercises. */
 export type LeakCheck = (exercises: readonly string[], reply: string) => LeakVerdict;
 

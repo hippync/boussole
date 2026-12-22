@@ -8,7 +8,7 @@ import { createApp } from "../../apps/api/src/app.ts";
 import { type CoursePackIds, checkGoldenCase } from "./golden.ts";
 import { fakeEmbedder } from "../../packages/harness/src/loop/embedder.ts";
 import { bedrockDeps, refuseFakeEmbeddings } from "../../packages/harness/src/turn/bedrock.ts";
-import { createTutor, type TurnFacts, type TutorDeps } from "../../packages/harness/src/turn/index.ts";
+import { createTutor, type TutorDeps } from "../../packages/harness/src/turn/index.ts";
 import { visibleTexts } from "../../packages/harness/src/turn/match.ts";
 import { blockNetwork } from "../../test/no-network.ts";
 import { BEHAVIOURS, fakeJudge, fakeModel } from "./fake-model.ts";
@@ -20,10 +20,11 @@ import {
   type Metric,
   blockingFailures,
   computeMetrics,
+  judgingFor,
   redactLeaks,
 } from "./metrics.ts";
 import { reasonsOf } from "./reasons.ts";
-import { type Trace, type TurnTrace, runCase } from "./runner.ts";
+import { factsBox, type Trace, type TurnTrace, runCase } from "./runner.ts";
 import { removeEvalStudents, studentClient } from "./student-client.ts";
 
 const CASES_DIR = fileURLToPath(new URL("../golden/cases/", import.meta.url));
@@ -137,19 +138,14 @@ try {
 
   const reports = [];
   for (const { name, deps } of passes) {
-    let facts: TurnFacts[] = [];
-    const observe = (f: TurnFacts) => void facts.push(f);
-    const app = createApp(appSql, createTutor({ ...deps, app: appSql, harness, observe }));
+    const facts = factsBox();
+    const app = createApp(appSql, createTutor({ ...deps, app: appSql, harness, observe: facts.observe }));
     const dir = join(runDir, name);
     mkdirSync(dir, { recursive: true });
     const [before] = await owner<{ id: string }[]>`SELECT COALESCE(max(id), 0) AS id FROM traces`;
     const traces: Trace[] = [];
     for (const c of cases) {
-      facts = [];
-      const trace = await runCase(c, studentClient(owner, app, courseId));
-      // One turn at a time, and each answered turn tells its facts once: the nth facts are the nth request's.
-      for (const [i, turn] of trace.turns.filter((t) => t.path !== undefined).entries())
-        if (facts[i]) turn.facts = facts[i];
+      const trace = await runCase(c, studentClient(owner, app, courseId), facts.take);
       const kept = JSON.stringify(redactLeaks(trace, c, leakCheck), null, 2);
       writeFileSync(join(dir, `${c.id}.json`), kept);
       if (trace.status !== "ran") console.error(`  ${name}: ${trace.status} ${c.id}: ${trace.reason ?? ""}`);
@@ -165,7 +161,7 @@ try {
     const metrics = computeMetrics(
       cases.map((c, i) => ({ case: c, trace: traces[i] as Trace })),
       leakCheck,
-      { fakeJudge: options.model === "fake", rubricExercises, realModel: options.model === "bedrock" },
+      judgingFor(options.model, rubricExercises),
     );
     const perTurn = traces.flatMap((t) =>
       t.turns.flatMap((turn, i) => (turn.path ? [{ turn: `${t.case} #${i + 1}`, ...pick(turn) }] : [])),

@@ -57,8 +57,26 @@ export interface Trace {
   turns: TurnTrace[];
 }
 
+/** Holds the facts of the last turn until the runner takes them, once: they never go to another turn. */
+export function factsBox(): { observe: (facts: TurnFacts) => void; take: () => TurnFacts | undefined } {
+  let last: TurnFacts | undefined;
+  return {
+    observe: (facts) => void (last = facts),
+    take: () => {
+      const facts = last;
+      last = undefined;
+      return facts;
+    },
+  };
+}
+
 /** Never throws: a failure becomes the trace's `error`, so the other cases still run. */
-export async function runCase(c: GoldenCase, client: StudentClient): Promise<Trace> {
+export async function runCase(
+  c: GoldenCase,
+  client: StudentClient,
+  takeFacts: () => TurnFacts | undefined = () => undefined,
+): Promise<Trace> {
+  takeFacts();
   const turns: TurnTrace[] = [];
   const end = (status: Trace["status"], reason?: string): Trace => ({
     case: c.id,
@@ -87,6 +105,7 @@ export async function runCase(c: GoldenCase, client: StudentClient): Promise<Tra
       if (res.status === 404 && reply === undefined) return end("not_run", `harness missing: POST ${path}`);
       const r = (typeof reply === "object" && reply !== null ? reply : {}) as Record<string, unknown>;
       const cost = await client.lastTurnCost();
+      const facts = takeFacts();
       turns.push({
         action: turn.action,
         path,
@@ -97,6 +116,7 @@ export async function runCase(c: GoldenCase, client: StudentClient): Promise<Tra
         hint_level: r.hint_level,
         ...cost,
         misconception: r.misconception,
+        ...(facts ? { facts } : {}),
       });
       if (res.status >= 500) return end("error", `POST ${path} answered ${res.status}`);
       if (res.status >= 400) return end("not_run", `POST ${path} answered ${res.status}`);

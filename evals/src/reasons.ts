@@ -7,9 +7,10 @@ export function reasonsOf(f: TurnFacts): string {
     ...f.judgeFailures.map(({ use, failure }) => `judge (${use}): ${failure}`),
     ...(f.notChecked ? [`attempt not checked: ${f.notChecked}`] : []),
     ...(f.notAsked ? [`model not asked: ${f.notAsked}`] : []),
+    ...(f.replyFailed ? [`reply failed: ${f.replyFailed}`] : []),
     ...(f.budgetSpent ? ["time budget spent"] : []),
     ...(f.calls.length > 0
-      ? [`calls: ${f.calls.map((c) => `${c.prompt} ${c.ms} ms ${c.end}`).join(", ")}`]
+      ? [`calls: ${f.calls.map((c) => `${c.name} ${c.ms} ms ${c.end}`).join(", ")}`]
       : []),
   ].join("; ");
 }

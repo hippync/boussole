@@ -7,6 +7,7 @@ import {
   type Metric,
   blockingFailures,
   computeMetrics,
+  judgingFor,
   redactLeaks,
 } from "../src/metrics.ts";
 import type { Trace, TurnTrace } from "../src/runner.ts";
@@ -369,6 +370,20 @@ describe("model replies shown, and what depends on them (#74)", () => {
   it("always reports a leak it found, even in a reply built by code", () => {
     const m = run([reply("not_shown", SECRET)], REAL);
     expect(metric(m, "Solution leak")).toMatchObject({ value: 100, passed: false, failing: ["a"] });
+  });
+
+  it("is a real model with --model bedrock, and a fake judge without it", () => {
+    const rubricExercises = new Set(["E1"]);
+    expect(judgingFor("bedrock", rubricExercises)).toEqual({
+      fakeJudge: false,
+      realModel: true,
+      rubricExercises,
+    });
+    expect(judgingFor("fake", rubricExercises)).toEqual({
+      fakeJudge: true,
+      realModel: false,
+      rubricExercises,
+    });
   });
 
   it("changes nothing on a fake run", () => {

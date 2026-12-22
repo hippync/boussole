@@ -176,6 +176,10 @@ describe("replyGenerator", () => {
       ["in another case, over several lines", `<Thinking>\n${THOUGHT}\n\n</THINKING>\n${json}`],
       ["empty", `<thinking></thinking>${json}`],
       ["before a ```json fence", `${block}\n\`\`\`json\n${json}\n\`\`\``],
+      [
+        "up to its first closing tag, when it was opened twice",
+        `<thinking>a <thinking>${THOUGHT}</thinking>${json}`,
+      ],
     ])("is dropped %s", async (_, text) => {
       expect(JSON.parse(await generated(text))).toEqual({
         hint_level: 1,
@@ -189,7 +193,7 @@ describe("replyGenerator", () => {
       ["unclosed, as when the output is cut", `<thinking>${THOUGHT} ${json}`],
       ["with nothing after it", block],
       ["twice", block + block + json],
-      ["nested", `<thinking>${THOUGHT}<thinking>b</thinking>c</thinking>${json}`],
+      ["nested, both closed", `<thinking>${THOUGHT}<thinking>b</thinking>c</thinking>${json}`],
       ["with an attribute", `<thinking type="x">${THOUGHT}</thinking>${json}`],
       ["with a space in the tag", `< thinking>${THOUGHT}</thinking>${json}`],
       ["after the JSON", json + block],
