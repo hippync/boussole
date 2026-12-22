@@ -3,6 +3,7 @@ import type { StreamFn } from "@earendil-works/pi-agent-core";
 import {
   type Api,
   createModels,
+  fauxAssistantMessage,
   type FauxProviderHandle,
   type FauxResponseStep,
   fauxProvider,
@@ -34,6 +35,31 @@ export function piProvider(
     stream: (m, context, o) =>
       models.streamSimple(m, context, { ...o, ...extra, maxTokens: MAX_OUTPUT_TOKENS }),
   };
+}
+
+/**
+ * Answers every call with `answer`, given the prompts it was sent. No network: for the tests and the eval run of the
+ * whole turn, where the number of calls is not known in advance.
+ */
+export function answeringProvider(
+  answer: (userMessage: string, systemPrompt: string) => string | Promise<string>,
+): ModelProvider {
+  const step: FauxResponseStep = async ({ messages }) => {
+    provider.faux.appendResponses([step]);
+    const textOf = (role: string) =>
+      messages
+        .flatMap((m) => (m.role === role ? [contentText((m as { content?: unknown }).content)] : []))
+        .join("\n");
+    return fauxAssistantMessage(await answer(textOf("user"), textOf("system")));
+  };
+  const provider = fakeProvider(Array.from({ length: 16 }, () => step));
+  return provider;
+}
+
+function contentText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((c: { text?: string }) => c.text ?? "").join("");
 }
 
 /** Scripted replies, no network: for tests and CI, so `pnpm check` never calls AWS. */

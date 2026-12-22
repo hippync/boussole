@@ -86,6 +86,8 @@ describe("a turn", () => {
       tokens: 0,
       refusal: false,
       misconception: null,
+      answer_check: "wrong",
+      exercise_id: "E1",
     });
     const rows = await tracesOf(user);
     expect(rows).toHaveLength(1);

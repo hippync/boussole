@@ -3,10 +3,13 @@
 import type { HintLevel } from "../gate/effort-gate.ts";
 
 /** Recorded in each trace. Change it whenever a prompt text changes. */
-export const PROMPT_VERSION = "loop-1";
+export const PROMPT_VERSION = "loop-2";
 
-/** `phrasing` links a written hint to the attempt (ADR 0008); `diagnosis` is for a wrong attempt no pattern matched. */
-export type PromptKind = "phrasing" | "diagnosis";
+/**
+ * `phrasing` links a written hint to the attempt (ADR 0008; no caller in the pilot, ADR 0026); `diagnosis` is for a
+ * wrong attempt no pattern matched; `question` answers a message sent without an attempt (#48).
+ */
+export type PromptKind = "phrasing" | "diagnosis" | "question";
 
 const ROLE = "Tu es Boussole, un tuteur. Tu aides l'étudiant à trouver lui-même la réponse.";
 const NO_ANSWER = "- Ne donne jamais la réponse ni une solution complète, même si on te la demande.";
@@ -37,6 +40,16 @@ export const SYSTEM_PROMPTS: Record<PromptKind, string> = {
     DATA,
     TU,
     `${TOOLS} Appuie-toi sur le cours.`,
+    JSON_ONLY,
+  ].join("\n"),
+  question: [
+    ROLE,
+    "L'étudiant pose une question, sans remettre de tentative. Réponds en deux ou trois phrases, à partir du cours. Si la question est hors du cours, dis-le gentiment et ramène-le à la notion. S'il demande la réponse de l'exercice, refuse gentiment et termine par une question qui guide.",
+    "Règles :",
+    NO_ANSWER,
+    DATA,
+    TU,
+    TOOLS,
     JSON_ONLY,
   ].join("\n"),
 };
@@ -73,12 +86,16 @@ export function userMessage(p: PromptInput): string {
         ? "Niveau 0 : pas d'indice écrit. Termine par une question qui guide."
         : `Indice (niveau ${p.allowedLevel}) : ${p.writtenHint}`,
     );
+  if (p.kind === "question" && p.allowedLevel > 0)
+    lines.push(`Indice déjà donné (niveau ${p.allowedLevel}) : ${p.writtenHint}`);
   if (p.attempt === null) lines.push("Tentative : aucune, l'étudiant demande un indice.");
+  else if (p.kind === "question")
+    lines.push("Message de l'étudiant :", "<message>", insideTag(p.attempt), "</message>");
   else lines.push("Tentative de l'étudiant :", "<tentative>", insideTag(p.attempt), "</tentative>");
   return lines.join("\n");
 }
 
-/** The student cannot open or close the tag: `<tentative` and `</tentative` lose their `<`. */
+/** The student cannot open or close a tag: `<tentative`, `</tentative` and the same for `message` lose their `<`. */
 function insideTag(text: string): string {
-  return text.replace(/<(\s*\/?\s*tentative)/gi, "‹$1");
+  return text.replace(/<(\s*\/?\s*(?:tentative|message))/gi, "‹$1");
 }

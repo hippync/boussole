@@ -45,6 +45,8 @@ export interface TurnOutcome {
   /** null when no model reply was validated. */
   validator: { failed: CheckName[]; fallback: boolean } | null;
   refusal: boolean;
+  /** Checks the student has left on the exercise after the turn; null outside an exercise. */
+  checksLeft?: number | null;
   visual?: NotionVisual | AnswerVsExpected;
   latencyMs: number;
   /** The text shown to the student, after the validator. Returned, never traced. */
@@ -59,6 +61,11 @@ export interface ReplyFields {
   refusal: boolean;
   /** Only on an attempt: a hint or a question must not overwrite the attempt's tag. */
   misconception?: string | null;
+  /** Only on an attempt. The overall verdict, never which item is wrong. */
+  answer_check?: "correct" | "wrong" | "not_checked";
+  checks_left?: number | null;
+  /** The exercise the turn was about, matched by the server; null when none was. */
+  exercise_id: string | null;
   /** Only when the model wrote part of the reply: it cites visible chunks the validator accepted. */
   grounded?: boolean;
   visual?: NotionVisual | AnswerVsExpected;
@@ -78,7 +85,10 @@ export function replyFields(turn: TurnOutcome): ReplyFields {
     llm_calls: turn.llmCalls,
     tokens: turn.tokens,
     refusal: turn.refusal,
+    exercise_id: turn.exerciseId,
+    ...(turn.checksLeft === undefined ? {} : { checks_left: turn.checksLeft }),
     ...(turn.action === "submit_attempt" ? { misconception: turn.misconceptionId } : {}),
+    ...(turn.action === "submit_attempt" && turn.answerCheck ? { answer_check: turn.answerCheck } : {}),
     ...(grounded === undefined ? {} : { grounded }),
     ...(turn.visual === undefined ? {} : { visual: turn.visual }),
   };
@@ -116,6 +126,8 @@ export function traceRow(turn: TurnOutcome) {
 
 function groundedOf(turn: TurnOutcome): boolean | undefined {
   if (turn.llmCalls === 0) return undefined;
+  // Only the judge was called, to grade the attempt: the reply is built by code.
+  if (turn.steps.includes("judge") && !turn.steps.includes("generate") && !turn.validator) return undefined;
   // A fallback is built from the written hint only, and model text the validator did not see proves nothing.
   const { validator } = turn;
   if (!validator || validator.fallback) return false;
