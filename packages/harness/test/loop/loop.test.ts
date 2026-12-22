@@ -78,6 +78,14 @@ const ctx: ValidatorContext = {
   leakScore: 0,
   leakThreshold: 0.5,
 };
+/** A fake judge that lets every reply through. */
+const review = () => ({
+  judge: {
+    provider: fakeProvider([0, 1].map(() => fauxAssistantMessage('{"bloquer": false, "motif": "aucun"}'))),
+  },
+  key: null,
+  studentText: input.attempt,
+});
 const answer = (phrasing: string, chunkIds: string[] = []) =>
   fauxAssistantMessage([fauxText(JSON.stringify({ phrasing, chunk_ids: chunkIds }))]);
 
@@ -129,7 +137,7 @@ describe("replyGenerator", () => {
   it("goes through the validator: a bad reply is regenerated once, and usage counts both calls", async () => {
     const provider = fakeProvider([fauxAssistantMessage("pas du JSON"), answer("Relis ta phrase.")]);
     const generator = replyGenerator(input, provider, tools());
-    const result = await validateWithRetry(generator.generate, ctx);
+    const result = await validateWithRetry(generator.generate, ctx, review());
     expect(result.fallback).toBe(false);
     const { llmCalls, tokens } = generator.usage();
     expect(llmCalls).toBe(2);
@@ -138,7 +146,7 @@ describe("replyGenerator", () => {
 
   it("falls back to the written hint when both replies fail", async () => {
     const provider = fakeProvider([answer("Voir", ["inconnu"]), fauxAssistantMessage("rien")]);
-    const result = await validateWithRetry(replyGenerator(input, provider, tools()).generate, ctx);
+    const result = await validateWithRetry(replyGenerator(input, provider, tools()).generate, ctx, review());
     expect(result).toMatchObject({ fallback: true, failed: ["chunks", "schema"] });
     expect(result.reply.hint).toBe(input.writtenHint);
   });

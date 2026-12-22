@@ -93,7 +93,7 @@ function toolCallsOf(message: AssistantMessage) {
 }
 
 /** Strict JSON, or strict JSON inside one ```json fence and nothing else. */
-function parseJson(text: string): unknown {
+export function parseJson(text: string): unknown {
   const fenced = /^\s*```(?:json)?\n([\s\S]*)\n```\s*$/.exec(text);
   try {
     return JSON.parse(fenced?.[1] ?? text);

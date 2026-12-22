@@ -3,7 +3,7 @@ import type { AnswerKey, ItemCheck } from "@boussole/course-pack";
 
 /** The answer checker (ADR 0009): grades an attempt by its check type. Pure: no model call, no database call. */
 
-/** `needs_judge`: a rubric, left to the judge (#47). */
+/** `needs_judge`: a rubric, left to the judge (#47, `checkExerciseAttempt`). */
 export type CheckOutcome = "correct" | "wrong" | "needs_judge";
 export interface ItemResult {
   id: string;

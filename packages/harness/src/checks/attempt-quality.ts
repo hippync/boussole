@@ -1,7 +1,7 @@
-/** Why an attempt does not count. */
-export type NotRealReason = "empty" | "too_short" | "dont_know" | "statement_copy";
+/** Why an attempt does not count. `judge`: a borderline attempt the judge found not real (#47). */
+export type NotRealReason = "empty" | "too_short" | "dont_know" | "statement_copy" | "judge";
 
-/** Only `real` can climb the hint ladder. `borderline` goes to the judge (#47); until then, treat it as not real. */
+/** Only `real` can climb the hint ladder. `borderline` goes to the judge (#47); if the judge fails, it stays not real. */
 export type AttemptQuality =
   { outcome: "real" } | { outcome: "not_real"; reason: NotRealReason } | { outcome: "borderline" };
 

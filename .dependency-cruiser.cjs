@@ -12,6 +12,13 @@ module.exports = {
       to: { path: SOLUTIONS },
     },
     {
+      name: "loop-cannot-reach-judge",
+      comment: "The judge gets rubrics and keys: the model loop and its tools must never reach it (#47).",
+      severity: "error",
+      from: { path: "^packages/harness/src/loop" },
+      to: { path: "^packages/harness/src/validator/judge" },
+    },
+    {
       name: "web-cannot-read-solutions",
       comment: "Nothing in the student app may import answers, hints or feedback.",
       severity: "error",

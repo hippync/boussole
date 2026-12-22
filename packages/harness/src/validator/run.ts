@@ -1,25 +1,59 @@
 // A reply that fails the validator is regenerated once, then replaced by a safe fallback (ADR 0006).
+// Every model-written reply goes to the judge once it passes the code checks; only the code-built fallback skips it.
+import type { AnswerKey } from "@boussole/course-pack";
+import { type Judge, type JudgeUsage, judgeReply } from "./judge.ts";
 import { type CheckName, type ValidatorContext, validateReply, writtenHint } from "./validate.ts";
 import type { Reply } from "./reply.ts";
 
 /** Level 0 has no written hint, so its fallback is this fixed guiding question. */
 export const FALLBACK_LEVEL_0 = "Qu'as-tu déjà essayé, et à quelle étape bloques-tu ?";
 
-export type ValidatedReply =
+/** What the judge needs besides the validator context. Required: model text is never shown unjudged. */
+export interface ReplyReview {
+  judge: Judge;
+  /** The exercise's key, read with the harness role; null outside an exercise. Sent to the judge only. */
+  key: AnswerKey | null;
+  /** The student's text after the input guard; null for a hint request. */
+  studentText: string | null;
+}
+
+/** `judge` counts the judge's model calls, to add to the turn's. */
+export type ValidatedReply = (
   | { fallback: false; reply: Reply; leakShare: number }
   /** `failed` names the checks the two replies failed, never their text. The fallback shows no answer. */
-  | { fallback: true; needsReview: true; failed: CheckName[]; reply: Reply; leakShare: 0 };
+  | { fallback: true; needsReview: true; failed: CheckName[]; reply: Reply; leakShare: 0 }
+) & { judge: JudgeUsage };
 
-/** `generate` is one model call returning its output text. At most two calls. */
+/** `generate` is one model call returning its output text. At most two calls, and two judge calls. */
 export async function validateWithRetry(
   generate: () => Promise<string>,
   ctx: ValidatorContext,
+  review: ReplyReview,
 ): Promise<ValidatedReply> {
+  if (!review?.judge) throw new Error("validateWithRetry needs a judge: model text is never shown unjudged.");
+  const judge: JudgeUsage = { llmCalls: 0, tokens: 0 };
   const failed: CheckName[] = [];
+  const fail = (checks: CheckName[]) => failed.push(...checks.filter((c) => !failed.includes(c)));
   for (let attempt = 0; attempt < 2; attempt++) {
     const verdict = validateReply(await generate(), ctx);
-    if (verdict.ok) return { fallback: false, reply: verdict.reply, leakShare: verdict.leakShare };
-    failed.push(...verdict.failed.filter((c) => !failed.includes(c)));
+    if (!verdict.ok) {
+      fail(verdict.failed);
+      continue;
+    }
+    const judged = await judgeReply(review.judge, {
+      statement: ctx.statement || null,
+      key: review.key,
+      allowedLevel: ctx.allowedLevel,
+      writtenHint: writtenHint(ctx, ctx.allowedLevel),
+      studentText: review.studentText,
+      reply: verdict.reply.phrasing,
+    });
+    judge.llmCalls += judged.usage.llmCalls;
+    judge.tokens += judged.usage.tokens;
+    // Fails closed: a judge failure, or a verdict that does not plainly pass, blocks the reply.
+    if (judged.ok && !judged.verdict.bloquer && judged.verdict.motif === "aucun")
+      return { fallback: false, reply: verdict.reply, leakShare: verdict.leakShare, judge };
+    fail(["judge"]);
   }
   const level = ctx.allowedLevel;
   return {
@@ -33,5 +67,6 @@ export async function validateWithRetry(
       phrasing: level === 0 ? FALLBACK_LEVEL_0 : "",
       chunk_ids: [],
     },
+    judge,
   };
 }

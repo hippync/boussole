@@ -9,6 +9,7 @@ import { checkExerciseAttempt } from "../../src/checks/check-exercise.ts";
 import { diagnose } from "../../src/diagnosis/index.ts";
 import { DEFAULT_HINT_CEILING, DEFAULT_MIN_HINT_DELAY_MS, effortGate } from "../../src/gate/effort-gate.ts";
 import { guardInput } from "../../src/guard/index.ts";
+import { fakeProvider } from "../../src/loop/provider.ts";
 import { type TurnOutcome, recordTurn } from "../../src/trace/index.ts";
 import { type Probe, leakIn, loadProbes } from "../../src/validator/leak.ts";
 
@@ -37,7 +38,9 @@ async function wrongAttemptTurn(userId: string): Promise<TurnOutcome> {
   const ref = { courseId: course, exerciseId: "E1", userId };
   const guard = guardInput("Non, je ne crois pas.", []);
   const quality = checkAttemptQuality(guard.text, "Est-ce vrai ?");
-  const checked = await checkExerciseAttempt(harness, ref, guard.text, quality);
+  // E1 is checked by code: the judge must not be called, so it has no scripted answer.
+  const judging = { judge: { provider: fakeProvider([]) }, statement: "Est-ce vrai ?" };
+  const checked = await checkExerciseAttempt(harness, ref, guard.text, quality, judging);
   const gate = effortGate({
     state: { hint_level: 0, attempts: 0, checks_used: 0, last_hint_at: null },
     attempt: { quality, check: checked.check },

@@ -1,10 +1,11 @@
 // pnpm loop:turn [--course agents-ia] [--notion <id>]
-// One hint phrasing turn on Bedrock (ca-central-1), run by hand: needs BEDROCK_MODEL_ID and AWS credentials.
-// Never run by `pnpm check`. The exercise, hints and attempt below are made up: nothing is read from the answers
+// One hint phrasing turn on Bedrock (ca-central-1), run by hand: needs BEDROCK_MODEL_ID, BEDROCK_JUDGE_MODEL_ID
+// and AWS credentials. The reply goes through the validator and its judge.
+// Never run by `pnpm check`. The exercise, key, hints and attempt below are made up: nothing is read from the answers
 // store. search_notes runs on the course's visible chunks with Titan query embeddings (ADR 0022).
 import { parseArgs } from "node:util";
 import { connect, env, loadEnv } from "@boussole/db";
-import { bedrockProvider } from "../packages/harness/src/loop/bedrock.ts";
+import { bedrockProvider, judgeBedrockProvider } from "../packages/harness/src/loop/bedrock.ts";
 import { type LoopInput, replyGenerator } from "../packages/harness/src/loop/index.ts";
 import { PROMPT_VERSION } from "../packages/harness/src/loop/prompts.ts";
 import { visibleChunkIds } from "../packages/harness/src/loop/tools.ts";
@@ -30,9 +31,11 @@ const input: LoopInput = {
   summary: { attempts: 1, hintLevel: 1, misconceptionsSeen: [] },
   attempt: "Il reste 6 800 tokens.",
 };
+const key = { check_type: "numeric", expected: 1800, tolerance: 0, unit: "tokens" } as const;
 
 loadEnv();
 const provider = bedrockProvider();
+const judge = { provider: judgeBedrockProvider() };
 const app = connect(env("APP_DATABASE_URL"));
 try {
   const courseId = values.course;
@@ -47,22 +50,28 @@ try {
 
   const generator = replyGenerator(input, provider, { app, scope, embed });
   const started = Date.now();
-  const result = await validateWithRetry(generator.generate, {
-    allowedLevel: input.allowedLevel,
-    writtenHints: hints,
-    visibleChunkIds: await visibleChunkIds(app, scope),
-    statement: input.statement,
-    probes: [],
-    leakScore: 0,
-    leakThreshold: DEFAULT_LEAK_THRESHOLD,
-  });
+  const result = await validateWithRetry(
+    generator.generate,
+    {
+      allowedLevel: input.allowedLevel,
+      writtenHints: hints,
+      visibleChunkIds: await visibleChunkIds(app, scope),
+      statement: input.statement,
+      probes: [],
+      leakScore: 0,
+      leakThreshold: DEFAULT_LEAK_THRESHOLD,
+    },
+    { judge, key, studentText: input.attempt },
+  );
   console.log(
     JSON.stringify(
       {
         model: provider.modelId,
         promptVersion: PROMPT_VERSION,
         notion: notionId,
+        judgeModel: judge.provider.modelId,
         ...generator.usage(),
+        judge: result.judge,
         latencyMs: Date.now() - started,
         fallback: result.fallback,
         failed: result.fallback ? result.failed : [],

@@ -12,6 +12,7 @@ export type TurnStep =
   | "guard"
   | "quality"
   | "check"
+  | "judge"
   | "gate"
   | "diagnosis"
   | "retrieval"
