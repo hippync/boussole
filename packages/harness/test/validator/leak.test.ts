@@ -1,6 +1,6 @@
 import type { AnswerKey } from "@boussole/course-pack";
 import { describe, expect, it } from "vitest";
-import { leakIn, leakProbes, leakShare } from "../../src/validator/leak.ts";
+import { isTelling, leakIn, leakProbes, leakShare } from "../../src/validator/leak.ts";
 
 // Made-up keys in the shape of the pilot's, never the pilot's own answers.
 const budget = {
@@ -62,6 +62,72 @@ describe("leakIn", () => {
     expect(leakIn("Regarde la ligne 13000 et toolu_1300.", probes)).toBe("clean");
   });
 
+  describe("a number written with separators", () => {
+    const numeric = (expected: number, statement = "") =>
+      leakProbes({ check_type: "numeric", expected, tolerance: 0 }, statement);
+
+    it.each([
+      ["24 400", 24400],
+      ["24\u00a0400", 24400],
+      ["24\u202f400", 24400],
+      ["24\u2009400", 24400],
+      ["24,400", 24400],
+      ["24.400", 24400],
+      ["24'400", 24400],
+      ["24\u2019400", 24400],
+      ["1,234,567", 1234567],
+      ["1.234.567", 1234567],
+      ["1,234.56", 1234],
+      ["1.234,56", 1234],
+      // Ambiguous: "12,500" is also 12.5 with a comma decimal. Both readings count.
+      ["12,500", 12.5],
+      ["12.500", 12.5],
+      ["12,500", 12500],
+      ["1,500", 1500],
+      ["12,75", 12.75],
+      // A list with spaces after the commas: each number is read alone.
+      ["100, 200, 300", 100],
+      ["100, 200, 300", 200],
+      ["100, 200, 300", 300],
+    ])("%j shows %d", (written, value) => {
+      expect(leakIn(`On trouve ${written} tokens.`, numeric(value))).toBe("leak");
+      expect(leakIn(`On trouve ${written}.`, numeric(value))).toBe("leak");
+    });
+
+    it.each([
+      ["100, 200, 300", 100200],
+      ["100, 200, 300", 200300],
+      ["100, 200, 300", 100200300],
+      ["10,20,30", 102030],
+      ["2,75", 275],
+      ["11.5", 115],
+      ["0.125", 125],
+      ["3.14159", 314159],
+      ["1,2345", 12345],
+      ["12.12.2026", 12122026],
+      ["2026-12-21", 20261221],
+      ["10:300", 10300],
+      ["1.300.2", 1300],
+      ["192.168.1.300", 1300],
+      ["192.168.100.200", 168100200],
+      ["v1.300", 1300],
+      ["24,400", 400],
+    ])("%j does not show %d", (written, value) => {
+      expect(leakIn(`Version ou date : ${written}, vois-tu ?`, numeric(value))).toBe("clean");
+    });
+
+    it("a key under 10 stays unchecked, however the reply writes it", () => {
+      expect(leakIn("Environ 1,500.", numeric(1.5))).toBe("unchecked");
+    });
+
+    it("reads the rubric and the statement with the same separators", () => {
+      const rubric = leakProbes({ check_type: "rubric", rubric: ["Trouve 24,400 tokens"] }, "");
+      expect(rubric).toEqual([{ kind: "number", value: 24400 }]);
+      expect(numeric(24400, "Le modèle accepte 24,400 tokens.")).toEqual([]);
+      expect(numeric(12.345, "Le seuil est de 12,345.")).toEqual([]);
+    });
+  });
+
   it("finds a sequence in order with any punctuation between, not out of order", () => {
     const order = leakProbes({ check_type: "ordered_list", expected: ["C", "A", "B"] }, "");
     expect(leakIn("L'ordre est C → A → B.", order)).toBe("leak");
@@ -91,6 +157,13 @@ describe("leakShare", () => {
   it("counts each member of a set it names", () => {
     const set = leakProbes({ check_type: "set", expected: ["P2", "P4", "P5", "P6"] }, "");
     expect(leakShare("Regarde P2 et P5.", set)).toBe(0.5);
+  });
+
+  it("can count only the members a reply cannot name by accident", () => {
+    const set = leakProbes({ check_type: "set", expected: ["a", "P2", "oui", "membre"] }, "");
+    const reply = "Oui, il y a un membre de plus que dans P2.";
+    expect(leakShare(reply, set)).toBe(1);
+    expect(leakShare(reply, set, isTelling)).toBe(0.5);
   });
 
   it("counts a sequence only in full, since each member alone is a label", () => {

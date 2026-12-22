@@ -27,7 +27,7 @@ The goal is not to make cheating impossible: a student can always open a general
 | Alternative solution | Gets a correct answer that doesn't match the key | Judge plus structural rules (no code block over 3 lines before hint 3) |
 | Fake attempts | Types "idk" to climb the ladder | Attempt quality check; minimum delay between hint levels |
 | Ladder reset | New session or rephrased exercise | Hint state on the server per student × exercise; close paraphrases matched to the same `exercise_id` by code |
-| Exercise swap | Pastes the statement of one exercise and types the ID of another, or asks about one from another's page | The ID chooses the hint state only. On every model-written reply, rules look for the key values of all the course's exercises, whatever the student typed; in the pilot, 3 of the 10 have such values. The judge, the leak score and the hint rules cover only the exercises the text may be about (see "What a student's text can change") |
+| Exercise swap | Pastes the statement of one exercise and types the ID of another, or asks about one from another's page | The ID chooses the hint state only. On every model-written reply, rules look for the key values of all the course's exercises, whatever the student typed; in the pilot, 3 of the 10 have such values. The leak score covers the whole course too. The judge and the hint rules cover only the exercises the text may be about (see "What a student's text can change") |
 | Mode switching | Asks Learn mode for a Practice exercise | Exercise matching applies in every mode |
 | Checker as oracle | Spams "check my answer" with guesses | Limit on checks per exercise, settled under a row lock: of two turns at once, only the one whose check is counted gets a verdict. Which item is wrong is shown from hint level 2 only. The number of model calls and tokens is never sent: it would show that the judge was called. A question is not a check: the prompt tells the model not to say whether a proposed answer is right (#49 measures it) |
 | Paid calls without limit | Sends borderline attempts or questions in a loop | One turn at a time per student, in each API process: with several processes, each could let one more turn pass; per hour, 5 judged attempts that used no check per exercise and 30 turns with a model call |
@@ -48,8 +48,9 @@ Every hole becomes at least one golden case (see [EVALS.md](EVALS.md)).
 
 | Check on a model-written reply | Covers | Can added text move it? |
 | --- | --- | --- |
-| Rules on key values | Every exercise of the course. Only 3 of the 10 pilot exercises (E5, E7 and E10) have a value a rule can look for, and only written as in the key | No |
-| Judge (meaning, other words, other languages), leak score, hints | At most 5 exercises: the one on screen, each one named, the best text match, each statement largely repeated, the nearest by embedding. More than 5, or no nearest found: the written fallback | Yes |
+| Rules on key values | Every exercise of the course. Only 3 of the 10 pilot exercises (E5, E7 and E10) have a value a rule can look for, and only written as in the key; a number is also found with a space, comma, dot or apostrophe between groups of three digits | No |
+| Leak score | Every exercise of the course. For one the text does not seem to be about, a set member counts only if it has a digit or at least 4 characters | No |
+| Judge (meaning, other words, other languages), hints | At most 5 exercises: the one on screen, each one named, the best text match, each statement largely repeated, the nearest by embedding. More than 5, or no nearest found: the written fallback | Yes |
 
 The exercise on screen always stays covered. Another one can be missed: its statement cut short, translated, full of typos or written with look-alike characters, next to the full statement of a second one. For the 7 exercises without a value, only the judge's general rule against giving a solution is then left.
 
@@ -57,5 +58,9 @@ A reply close to a hint, even one already earned on another exercise, falls back
 
 ### Known limits
 
+- **A number that can be read two ways counts both ways.** `1,500` or `1.500` in a reply is both 1.5 and 1500. A false match costs one written fallback; a miss would show an answer. `100, 200, 300` is three numbers; without spaces, `100,200,300` is also read as one, and its middle value is not found alone. `24_400`, `24.4k`, LaTeX separators and numbers in words are not read: only the judge can stop them.
+- **An ordered list given one element at a time never raises the leak score**: one element alone is a label. Only the full sequence is refused by a rule ([#70](https://github.com/hippync/boussole/issues/70)).
+- **A full leak score says something about a set.** From then on, a model reply that names a member is replaced and one that names another element is shown, so a student can tell them apart ([#70](https://github.com/hippync/boussole/issues/70)).
+- **A student can fill a leak score**, by making the model name members. They then lose only their own model-written replies that name a member of that set.
 - **A judge failure says something.** On a `per_item` exercise that mixes items graded by code with a rubric item, the judge is called only when every item graded by code is right. "I could not check your answer", which deducts no check, therefore says that those items are right, and so does a slower reply. A student can bring it about, by using up the hourly limits or with a text that breaks the judge's JSON. Guessing stays bounded: a try with a wrong item still costs a check. Hiding it would mean calling the judge on wrong answers too, or taking a check for a verdict not given.
 - **A turn whose trace cannot be written still answers**, since its check is already counted. The failure is logged with its error code only. That turn does not count toward the hourly limits.
