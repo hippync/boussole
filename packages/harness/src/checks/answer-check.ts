@@ -218,12 +218,28 @@ export function listElements(attempt: string, expected: string[]): string[] {
 const LINK_WORDS =
   /(?<![\p{L}'])(?:puis|et|ensuite|enfin|d'abord|c'est|l'ordre est|(?:dans )?l'ordre|(?:(?:ma|la) )?réponse(?: est)?|je pense que|je dirais|then|and)(?![\p{L}'])/giu;
 
+/** A letter on its own: not the `d` of `d'abord`. */
+const LETTER = "(?<![\\p{L}'])[a-z](?![\\p{L}'])";
+/**
+ * Words whose place may mean another order than the one written: `d'abord` after a letter (`C, d'abord A`), `enfin`
+ * before two letters or more (`Enfin B, C, A`), or one that goes with the letter before it (`B ensuite, C, A`).
+ */
+const MISPLACED = new RegExp(
+  `${LETTER}.*d'abord|enfin.*${LETTER}.*${LETTER}|${LETTER}\\)? (?:ensuite|enfin|then) ?[^\\p{L}\\d\\s(].*${LETTER}`,
+  "iu",
+);
+
 /**
  * The letters of `D'abord C, puis A` or `1) C 2) A`, or of one compact word (`Ma réponse : CAB`). Undefined if the
  * text holds anything but link words, punctuation, right arrows and numbering from 1: it is not interpreted.
  */
 function orderedLetters(attempt: string, expected: string[]): string[] | undefined {
-  const text = attempt.normalize("NFC").replace(/[’‘]/g, "'").replace(/\s+/g, " ");
+  const text = attempt
+    .normalize("NFC")
+    .replace(/[’‘]/g, "'")
+    .replace(/\s*\n\s*/g, "; ")
+    .replace(/\s+/g, " ");
+  if (MISPLACED.test(text)) return undefined;
   const tokens = text
     .replace(LINK_WORDS, " ")
     .replace(/[-=]?>|[→,;:.!?()/"«»`–—-]/g, " ")
