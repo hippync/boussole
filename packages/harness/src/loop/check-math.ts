@@ -1,8 +1,19 @@
 // The arithmetic behind the `check_math` tool. Code, no `eval`: numbers, + - * / ^, parentheses, unary signs.
 // Symbolic math waits for the Python worker (SymPy, after the shed).
 
+/** Longer is not a calculation a hint needs, and it bounds the parser's recursion. */
+export const MAX_EXPRESSION_LENGTH = 200;
+
 /** The value of `expression`. Throws on anything else, or on a result that is not a finite number. */
 export function evaluate(expression: string): number {
+  if (expression.length > MAX_EXPRESSION_LENGTH)
+    throw new Error(`expression trop longue (plus de ${MAX_EXPRESSION_LENGTH} caractères)`);
+  // A decimal comma is accepted, but 1,000 may mean one thousand: ask instead of guessing.
+  const ambiguous = /\d+,\d{3}(?!\d)/.exec(expression);
+  if (ambiguous)
+    throw new Error(
+      `« ${ambiguous[0]} » est ambigu (séparateur de milliers ?) : écris les milliers sans virgule`,
+    );
   const tokens = expression.match(/\d+(?:[.,]\d+)?|\S/g) ?? [];
   let i = 0;
   const peek = () => tokens[i];

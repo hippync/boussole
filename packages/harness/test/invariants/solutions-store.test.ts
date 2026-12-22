@@ -132,28 +132,28 @@ describe("routes and tools", () => {
     fauxAssistantMessage(calls, { stopReason: "toolUse" });
 
   it("the model can call only search_notes and check_math", async () => {
-    let offered: string[] = [];
-    let results: { name: string; isError: boolean }[] = [];
-    const provider = fakeProvider([
-      (context) => {
-        offered = context.messages
-          .flatMap((m) => (m.role === "system" ? (m.toolsAdded ?? []) : []))
-          .map((t) => t.name);
-        return toolUse(
-          ["get_hint", "grade", "log_turn", "validate", "read_solutions"].map((n) => fauxToolCall(n, {})),
-        );
-      },
-      (context) => {
-        results = context.messages.flatMap((m) =>
-          m.role === "toolResult" ? [{ name: m.toolName, isError: m.isError }] : [],
-        );
-        return done();
-      },
-    ]);
-    await replyGenerator(input, provider, tools()).generate();
-    expect(offered.sort()).toEqual(["check_math", "search_notes"]);
-    expect(results).toHaveLength(5);
-    expect(results.every((r) => r.isError)).toBe(true);
+    // One run per name: more calls in one run would pass the tool call limit and end it.
+    for (const name of ["get_hint", "grade", "log_turn", "validate", "read_solutions"]) {
+      let offered: string[] = [];
+      let results: { name: string; isError: boolean }[] = [];
+      const provider = fakeProvider([
+        (context) => {
+          offered = context.messages
+            .flatMap((m) => (m.role === "system" ? (m.toolsAdded ?? []) : []))
+            .map((t) => t.name);
+          return toolUse([fauxToolCall(name, {})]);
+        },
+        (context) => {
+          results = context.messages.flatMap((m) =>
+            m.role === "toolResult" ? [{ name: m.toolName, isError: m.isError }] : [],
+          );
+          return done();
+        },
+      ]);
+      await replyGenerator(input, provider, tools()).generate();
+      expect(offered.sort()).toEqual(["check_math", "search_notes"]);
+      expect(results).toEqual([{ name, isError: true }]);
+    }
   });
 
   it("no model tool returns solutions content", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluate } from "../../src/loop/check-math.ts";
+import { evaluate, MAX_EXPRESSION_LENGTH } from "../../src/loop/check-math.ts";
 
 describe("evaluate", () => {
   it.each([
@@ -10,6 +10,7 @@ describe("evaluate", () => {
     ["10 / 4", 2.5],
     ["128000 - 25000 * 4", 28000],
     ["3,5 * 2", 7],
+    ["0,25 + 1,0005", 1.2505],
     ["--3", 3],
   ])("computes %s", (expression, value) => {
     expect(evaluate(expression)).toBe(value);
@@ -21,4 +22,16 @@ describe("evaluate", () => {
       expect(() => evaluate(expression)).toThrow();
     },
   );
+
+  it.each(["1,000", "2 * 25,000", "1,000 + 1"])(
+    "refuses %j: a comma before exactly three digits may be a thousands separator",
+    (expression) => {
+      expect(() => evaluate(expression)).toThrow(/séparateur de milliers/);
+    },
+  );
+
+  it(`refuses an expression longer than ${MAX_EXPRESSION_LENGTH} characters, deep nesting included`, () => {
+    expect(() => evaluate(`${"1 + ".repeat(MAX_EXPRESSION_LENGTH / 4)}1`)).toThrow(/trop longue/);
+    expect(() => evaluate("(".repeat(20_000))).toThrow(/trop longue/);
+  });
 });

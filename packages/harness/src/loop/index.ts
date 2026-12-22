@@ -9,8 +9,13 @@ import { type PromptInput, SYSTEM_PROMPTS, userMessage } from "./prompts.ts";
 import type { ModelProvider } from "./provider.ts";
 import { loopTools, type ToolDeps } from "./tools.ts";
 
-/** Tool calls per model run; the next one is refused and the run ends. */
+/**
+ * Tool calls per model run, unknown tools and invalid arguments included. A call past it does not run, and the run
+ * ends once a model turn passes it.
+ */
 export const MAX_TOOL_CALLS = 3;
+/** Model calls per run: the allowed tool calls one per turn, then the answer. The validator may retry once. */
+export const MAX_MODEL_CALLS = MAX_TOOL_CALLS + 1;
 
 export type LoopInput = PromptInput;
 
@@ -36,7 +41,9 @@ export function replyGenerator(
   const usage: LoopUsage = { llmCalls: 0, tokens: 0 };
 
   const generate = async (): Promise<string> => {
-    let toolCalls = 0;
+    // Tool calls of the finished model turns; a call's place in the run is this plus its place in its turn.
+    let earlierCalls = 0;
+    let modelCalls = 0;
     const agent = new Agent({
       initialState: {
         systemPrompt: SYSTEM_PROMPTS[input.kind],
@@ -44,10 +51,16 @@ export function replyGenerator(
         tools: loopTools(deps),
       },
       streamFn: provider.stream,
-      beforeToolCall: async () =>
-        ++toolCalls > MAX_TOOL_CALLS
-          ? { block: true, reason: "Trop d'appels d'outils.", terminate: true }
+      // Unknown tools and invalid arguments never reach this hook, but they still take a place in the count.
+      beforeToolCall: async ({ assistantMessage, toolCall }) =>
+        earlierCalls + toolCallsOf(assistantMessage).indexOf(toolCall) >= MAX_TOOL_CALLS
+          ? { block: true, reason: "Trop d'appels d'outils." }
           : undefined,
+      finishTurn: async ({ message }) => {
+        earlierCalls += toolCallsOf(message).length;
+        modelCalls++;
+        return earlierCalls > MAX_TOOL_CALLS || modelCalls >= MAX_MODEL_CALLS ? { action: "end" } : undefined;
+      },
     });
     await agent.prompt(userMessage(input));
 
@@ -75,9 +88,15 @@ export function replyGenerator(
   return { generate, usage: () => ({ ...usage }) };
 }
 
+function toolCallsOf(message: AssistantMessage) {
+  return message.content.filter((c) => c.type === "toolCall");
+}
+
+/** Strict JSON, or strict JSON inside one ```json fence and nothing else. */
 function parseJson(text: string): unknown {
+  const fenced = /^\s*```(?:json)?\n([\s\S]*)\n```\s*$/.exec(text);
   try {
-    return JSON.parse(text);
+    return JSON.parse(fenced?.[1] ?? text);
   } catch {
     return undefined;
   }

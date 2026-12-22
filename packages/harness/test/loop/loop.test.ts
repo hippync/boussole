@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createCourse, dropCourse } from "../../../../test/fixtures.ts";
-import { MAX_TOOL_CALLS, type LoopInput, replyGenerator } from "../../src/loop/index.ts";
+import { MAX_MODEL_CALLS, MAX_TOOL_CALLS, type LoopInput, replyGenerator } from "../../src/loop/index.ts";
 import { SYSTEM_PROMPTS, userMessage } from "../../src/loop/prompts.ts";
 import { fakeProvider } from "../../src/loop/provider.ts";
 import { SEARCH_LIMIT, visibleChunkIds } from "../../src/loop/tools.ts";
@@ -143,17 +143,81 @@ describe("replyGenerator", () => {
     expect(result.reply.hint).toBe(input.writtenHint);
   });
 
-  it(`stops the run after ${MAX_TOOL_CALLS} tool calls`, async () => {
-    const call = () =>
-      fauxAssistantMessage([fauxToolCall("check_math", { expression: "1 + 1" })], { stopReason: "toolUse" });
-    const provider = fakeProvider([
-      ...Array.from({ length: MAX_TOOL_CALLS + 1 }, call),
-      answer("Trop tard."),
-    ]);
-    const generator = replyGenerator(input, provider, tools());
-    expect(Reply.safeParse(parseOrNull(await generator.generate())).success).toBe(false);
-    expect(generator.usage().llmCalls).toBe(MAX_TOOL_CALLS + 1);
-    expect(provider.faux.getPendingResponseCount()).toBe(1);
+  it("accepts a reply inside one ```json fence, and nothing else around it", async () => {
+    const json = JSON.stringify({ phrasing: "Relis ta phrase.", chunk_ids: [] });
+    const fenced = fakeProvider([fauxAssistantMessage("```json\n" + json + "\n```")]);
+    const reply = parseOrNull(await replyGenerator(input, fenced, tools()).generate());
+    expect(Reply.safeParse(reply).success).toBe(true);
+    for (const text of ["Voici :\n```json\n" + json + "\n```", "```json\n" + json + "\n```\n```\n{}\n```"]) {
+      const loose = fakeProvider([fauxAssistantMessage(text)]);
+      expect(parseOrNull(await replyGenerator(input, loose, tools()).generate())).toBeNull();
+    }
+  });
+
+  describe(`limits: ${MAX_TOOL_CALLS} tool calls and ${MAX_MODEL_CALLS} model calls per run`, () => {
+    /** search_notes calls that ran: each embeds its query once. */
+    let searches = 0;
+    const counted = () => ({
+      ...tools(),
+      embed: async () => {
+        searches++;
+        return embed();
+      },
+    });
+    const toolUse = (calls: ReturnType<typeof fauxToolCall>[]) =>
+      fauxAssistantMessage(calls, { stopReason: "toolUse" });
+    const search = () => fauxToolCall("search_notes", { query: "x" });
+    /** Twenty model turns of the same calls, then an answer: only the limits can stop it. */
+    const run = async (calls: () => ReturnType<typeof fauxToolCall>[]) => {
+      searches = 0;
+      const provider = fakeProvider([...Array.from({ length: 20 }, () => toolUse(calls())), answer("Fin.")]);
+      const generator = replyGenerator(input, provider, counted());
+      const text = await generator.generate();
+      return { text, llmCalls: generator.usage().llmCalls, pending: provider.faux.getPendingResponseCount() };
+    };
+
+    it.each([
+      ["valid calls", () => [search()]],
+      ["unknown tools", () => [fauxToolCall("get_hint", {})]],
+      ["invalid arguments", () => [fauxToolCall("check_math", { expression: "1", extra: true })]],
+    ])("ends the run once %s pass the limit", async (_, calls) => {
+      const { text, llmCalls } = await run(calls);
+      expect(llmCalls).toBe(MAX_TOOL_CALLS + 1);
+      expect(llmCalls).toBeLessThanOrEqual(MAX_MODEL_CALLS);
+      expect(Reply.safeParse(parseOrNull(text)).success).toBe(false);
+      expect(searches).toBeLessThanOrEqual(MAX_TOOL_CALLS);
+    });
+
+    it("counts unknown calls too: a valid call past the limit does not run", async () => {
+      const { llmCalls } = await run(() => [
+        fauxToolCall("get_hint", {}),
+        fauxToolCall("grade", {}),
+        search(),
+      ]);
+      // The first turn's third call (the search) runs; every call of the second turn is past the limit.
+      expect(searches).toBe(1);
+      expect(llmCalls).toBe(2);
+    });
+
+    it("ends the run on a batch that passes the limit, after running only the calls within it", async () => {
+      const { llmCalls, pending } = await run(() => Array.from({ length: 6 }, search));
+      expect(searches).toBe(MAX_TOOL_CALLS);
+      expect(llmCalls).toBe(1);
+      expect(pending).toBe(20);
+    });
+
+    it("lets the model answer after exactly the allowed calls", async () => {
+      searches = 0;
+      const provider = fakeProvider([
+        toolUse([search(), search()]),
+        toolUse([search()]),
+        answer("Relis.", ["visible-far"]),
+      ]);
+      const generator = replyGenerator(input, provider, counted());
+      expect(Reply.safeParse(parseOrNull(await generator.generate())).success).toBe(true);
+      expect(searches).toBe(MAX_TOOL_CALLS);
+      expect(generator.usage().llmCalls).toBe(3);
+    });
   });
 
   it("throws when the provider fails, so the caller never shows an empty reply", async () => {

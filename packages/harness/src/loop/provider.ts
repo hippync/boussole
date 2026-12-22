@@ -24,7 +24,7 @@ export interface ModelProvider {
 export function piProvider(
   provider: Provider,
   model: Model<Api>,
-  extra: { region?: string } = {},
+  extra: { env?: Record<string, string> } = {},
 ): ModelProvider {
   const models = createModels();
   models.setProvider(provider);

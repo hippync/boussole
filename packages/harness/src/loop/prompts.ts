@@ -74,6 +74,11 @@ export function userMessage(p: PromptInput): string {
         : `Indice (niveau ${p.allowedLevel}) : ${p.writtenHint}`,
     );
   if (p.attempt === null) lines.push("Tentative : aucune, l'étudiant demande un indice.");
-  else lines.push("Tentative de l'étudiant :", "<tentative>", p.attempt, "</tentative>");
+  else lines.push("Tentative de l'étudiant :", "<tentative>", insideTag(p.attempt), "</tentative>");
   return lines.join("\n");
+}
+
+/** The student cannot open or close the tag: `<tentative` and `</tentative` lose their `<`. */
+function insideTag(text: string): string {
+  return text.replace(/<(\s*\/?\s*tentative)/gi, "‹$1");
 }

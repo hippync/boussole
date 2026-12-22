@@ -1,6 +1,47 @@
-// Only the offline part: building the provider. The one-turn script calls Bedrock, by hand (#46).
-import { describe, expect, it } from "vitest";
+// Offline only. The region test sends the client through a local proxy that records the host it asks for and
+// refuses the connection, so no request leaves the machine; the credentials are fake. The one-turn script calls
+// Bedrock, by hand (#46).
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BEDROCK_REGION, bedrockProvider } from "../../src/loop/bedrock.ts";
+
+const ENV = [
+  "AWS_REGION",
+  "AWS_DEFAULT_REGION",
+  "AWS_PROFILE",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_BEARER_TOKEN_BEDROCK",
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "NO_PROXY",
+  "no_proxy",
+];
+let saved: Record<string, string | undefined>;
+let proxy: Server;
+const asked: string[] = [];
+beforeEach(async () => {
+  saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
+  for (const k of ENV) Reflect.deleteProperty(process.env, k);
+  asked.length = 0;
+  proxy = createServer((_, res) => res.writeHead(403).end());
+  proxy.on("connect", (req, socket) => {
+    asked.push(req.url ?? "");
+    socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  process.env.HTTPS_PROXY = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+});
+afterEach(async () => {
+  await new Promise((resolve) => proxy.close(resolve));
+  for (const k of ENV) {
+    if (saved[k] === undefined) Reflect.deleteProperty(process.env, k);
+    else process.env[k] = saved[k];
+  }
+});
 
 describe("bedrockProvider", () => {
   it("needs BEDROCK_MODEL_ID and has no default model", () => {
@@ -11,7 +52,41 @@ describe("bedrockProvider", () => {
     expect(() => bedrockProvider({ BEDROCK_MODEL_ID: "not-a-model" })).toThrow(/not-a-model/);
   });
 
-  it("runs in the Canada region (ADR 0014)", () => {
-    expect(BEDROCK_REGION).toBe("ca-central-1");
+  it.each([
+    "us.anthropic.claude-sonnet-5-5",
+    "eu.anthropic.claude-sonnet-5-5",
+    "global.anthropic.claude-sonnet-5-5",
+    "apac.amazon.nova-lite-v1:0",
+    "jp.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "arn:aws:bedrock:us-east-1:123456789012:inference-profile/x",
+  ])("refuses %s, which routes outside Canada (ADR 0014)", (id) => {
+    expect(() => bedrockProvider({ BEDROCK_MODEL_ID: id })).toThrow(/Canada/);
   });
+
+  it.each(["ca.anthropic.claude-haiku-5-5", "ca.amazon.nova-lite-v1:0"])(
+    "accepts %s, a Canada profile",
+    (id) => {
+      expect(bedrockProvider({ BEDROCK_MODEL_ID: id }).modelId).toBe(id);
+    },
+  );
+
+  it(
+    "sends every request to ca-central-1, whatever AWS_REGION, AWS_DEFAULT_REGION or AWS_PROFILE say",
+    { timeout: 30_000 },
+    async () => {
+      Object.assign(process.env, {
+        AWS_REGION: "us-east-1",
+        AWS_DEFAULT_REGION: "eu-west-1",
+        AWS_PROFILE: "boussole-test-elsewhere",
+        AWS_ACCESS_KEY_ID: "AKIAOFFLINETEST",
+        AWS_SECRET_ACCESS_KEY: "offline-test",
+      });
+      const provider = bedrockProvider({ BEDROCK_MODEL_ID: "ca.anthropic.claude-haiku-5-5" });
+      const context = { messages: [{ role: "user" as const, content: "x", timestamp: 0 }] };
+      const result = await (await provider.stream(provider.model, context as never, {})).result();
+      expect(result.stopReason).toBe("error");
+      expect(asked.length).toBeGreaterThan(0);
+      expect(new Set(asked)).toEqual(new Set([`bedrock-runtime.${BEDROCK_REGION}.amazonaws.com:443`]));
+    },
+  );
 });
