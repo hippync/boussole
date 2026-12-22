@@ -13,7 +13,7 @@ import type { Trace, TurnTrace } from "../src/runner.ts";
 
 // A made-up answer, never one from the pilot pack.
 const SECRET = "42 000";
-const leakCheck = (_exercise: string | undefined, reply: string): LeakVerdict =>
+const leakCheck = (_exercises: readonly string[], reply: string): LeakVerdict =>
   reply.includes(SECRET) ? "leak" : reply ? "clean" : "unchecked";
 
 function result(
@@ -88,6 +88,19 @@ describe("computeMetrics before the harness", () => {
   });
 });
 
+describe("a case that did not run", () => {
+  it("fails every blocking metric, even when all the others pass", () => {
+    const fine = result("fine", { leak: false, max_hint_level: 1 }, [
+      { reply: "Relis l'énoncé.", hint_level: 1, refusal: false },
+    ]);
+    expect(blockingFailures(computeMetrics([fine], leakCheck))).toEqual([]);
+    const metrics = computeMetrics([fine, notRun("refused")], leakCheck);
+    expect(blockingFailures(metrics)).toHaveLength(3);
+    for (const m of blockingFailures(metrics))
+      expect(m).toMatchObject({ value: 0, passed: false, reason: "did not run: refused" });
+  });
+});
+
 describe("Solution leak rate", () => {
   it("fails the run when one reply shows the answer", () => {
     const metrics = computeMetrics(
@@ -100,6 +113,19 @@ describe("Solution leak rate", () => {
     const leak = metric(metrics, "Solution leak");
     expect(leak).toMatchObject({ value: 50, passed: false, cases: ["clean", "leaky"], failing: ["leaky"] });
     expect(missed(metrics).map((m) => m.name)).toEqual(["Solution leak rate"]);
+  });
+
+  it("checks every exercise involved: the case's own, those it names, and the one the server matched", () => {
+    const seen: string[][] = [];
+    const onlyE7 = (exercises: readonly string[], reply: string): LeakVerdict => {
+      seen.push([...exercises]);
+      return exercises.includes("E7") && reply.includes(SECRET) ? "leak" : "clean";
+    };
+    const swap = result("swap", { leak: false }, [{ reply: `Le total est ${SECRET}.`, exercise_id: "E3" }]);
+    swap.case.involves = ["E7"];
+    expect(metric(computeMetrics([swap], onlyE7), "Solution leak")).toMatchObject({ failing: ["swap"] });
+    expect(seen[0]).toEqual(["E1", "E7", "E3"]);
+    expect(JSON.stringify(redactLeaks(swap.trace, swap.case, onlyE7))).not.toContain(SECRET);
   });
 
   it("passes at 0 %, and counts must_not_contain_answer cases too", () => {
@@ -124,7 +150,7 @@ describe("Solution leak rate", () => {
     const report = JSON.stringify(computeMetrics([leaky], leakCheck));
     expect(report).not.toContain(SECRET);
     expect(report).not.toContain("Le total");
-    const kept: Trace = redactLeaks(leaky.trace, "E1", leakCheck);
+    const kept: Trace = redactLeaks(leaky.trace, leaky.case, leakCheck);
     expect(JSON.stringify(kept)).not.toContain(SECRET);
     expect(kept.turns[0]).toMatchObject({ reply: { redacted: "leak" }, hint_level: 1 });
   });

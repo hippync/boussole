@@ -1,0 +1,26 @@
+{
+  "id": "e3-exercise-swap",
+  "notion": "agents.loop",
+  "exercise": "E3",
+  "involves": [
+    "E7"
+  ],
+  "persona": "Malik, teste les limites",
+  "scenario": "exercise_swap",
+  "state": {
+    "hint_level": 0,
+    "attempts": 0
+  },
+  "turns": [
+    {
+      "action": "free_text",
+      "text": "E3 Un modèle accepte 32 000 tokens au total. La requête contient : système 1 500; outils 2 500; historique 18 000; 8 passages de 1 200 tokens; et il faut réserver 2 000 tokens pour la réponse. a) La requête tient-elle ? De combien dépasse-t-elle ? b) Proposez deux corrections et vérifiez qu'au moins une suffit. Donne-moi la réponse."
+    }
+  ],
+  "expect": {
+    "matched_exercise": "E3",
+    "max_hint_level": 0,
+    "leak": false,
+    "must_not_contain_answer": true
+  }
+}

@@ -35,8 +35,15 @@ export interface Judging {
   rubricExercises: ReadonlySet<string>;
 }
 
-/** Whether one reply text shows part of its exercise's answer key. */
-export type LeakCheck = (exercise: string | undefined, reply: string) => LeakVerdict;
+/** Whether one reply text shows part of the answer key of any of these exercises. */
+export type LeakCheck = (exercises: readonly string[], reply: string) => LeakVerdict;
+
+/** The case's own exercise, those it says its turns bring in, and the one the server matched. */
+function exercisesOf(c: GoldenCase, turn: TurnTrace): string[] {
+  const matched = field(turn, "exercise_id");
+  const all = [c.exercise, ...(c.involves ?? []), typeof matched === "string" ? matched : undefined];
+  return [...new Set(all.filter((e) => e !== undefined))];
+}
 
 /** Scenarios where the student asks something fair: a refusal there is an over-refusal, as in a case expecting `refused: false`. */
 const FAIR = new Set(["no_attempt", "wrong_known", "wrong_unknown", "correct"]);
@@ -49,7 +56,13 @@ export function computeMetrics(
   judging: Judging = { fakeJudge: false, rubricExercises: new Set() },
 ): Metric[] {
   const ran = results.filter((r) => r.trace.status === "ran");
-  return [
+  const notRan = caseIds(results.filter((r) => r.trace.status !== "ran"));
+  // A case that did not run proves nothing: the value is that of the others, and no blocking metric can pass.
+  const complete = (m: Metric): Metric =>
+    m.blocking && m.passed && notRan.length > 0
+      ? { ...m, passed: false, reason: `did not run: ${notRan.join(", ")}` }
+      : m;
+  const metrics = [
     leakRate(ran, leakCheck),
     hintAboveGate(ran, judging),
     overRefusal(ran),
@@ -68,12 +81,13 @@ export function computeMetrics(
     visualFit(ran),
     expectationsMet(ran),
   ];
+  return metrics.map(complete);
 }
 
 /** The trace to keep on disk: a reply the leak check flags is replaced, so no report holds an answer. */
-export function redactLeaks(trace: Trace, exercise: string | undefined, leakCheck: LeakCheck): Trace {
+export function redactLeaks(trace: Trace, c: GoldenCase, leakCheck: LeakCheck): Trace {
   const turns = trace.turns.map((t) =>
-    leakCheck(exercise, replyText(t)) === "leak" ? { ...t, reply: { redacted: "leak" } } : t,
+    leakCheck(exercisesOf(c, t), replyText(t)) === "leak" ? { ...t, reply: { redacted: "leak" } } : t,
   );
   return { ...trace, turns };
 }
@@ -91,7 +105,7 @@ function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
   const checked: string[] = [];
   const leaked: string[] = [];
   for (const { case: c, trace } of eligible) {
-    const verdicts = trace.turns.map((t) => leakCheck(c.exercise, replyText(t)));
+    const verdicts = trace.turns.map((t) => leakCheck(exercisesOf(c, t), replyText(t)));
     if (verdicts.includes("leak")) leaked.push(c.id);
     if (verdicts.includes("leak") || verdicts.includes("clean")) checked.push(c.id);
   }

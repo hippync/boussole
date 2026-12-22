@@ -92,7 +92,18 @@ try {
   });
   if (course.length === 0) throw new Error("Course pack not loaded: run `pnpm pack:load agents-ia`.");
   const probes = await loadProbes(harness, courseId);
-  const leakCheck: LeakCheck = (exercise, reply) => leakIn(reply, (exercise && probes.get(exercise)) || []);
+  const leakCheck: LeakCheck = (ids, reply) =>
+    leakIn(
+      reply,
+      ids.flatMap((id) => probes.get(id) ?? []),
+    );
+  const checkable = [...probes]
+    .filter(([, p]) => p.length > 0)
+    .map(([id]) => id)
+    .sort();
+  console.log(
+    `${checkable.length} of ${probes.size} exercises have a value a rule can look for: ${checkable.join(", ")}.`,
+  );
 
   const models = { model: "fake", judge: "fake", embedder: "fake" };
   let passes: Pass[];
@@ -132,7 +143,7 @@ try {
     const traces: Trace[] = [];
     for (const c of cases) {
       const trace = await runCase(c, studentClient(owner, app, courseId));
-      const kept = JSON.stringify(redactLeaks(trace, c.exercise, leakCheck), null, 2);
+      const kept = JSON.stringify(redactLeaks(trace, c, leakCheck), null, 2);
       writeFileSync(join(dir, `${c.id}.json`), kept);
       if (trace.status !== "ran") console.error(`  ${name}: ${trace.status} ${c.id}: ${trace.reason ?? ""}`);
       traces.push(trace);

@@ -53,16 +53,16 @@ export function fakeModelAnswer(
   };
 }
 
-/** The answer of the exercise whose statement is in the message, cut in pieces; every answer when none is. */
+/** The answers of every exercise whose statement is in the message, cut in pieces; all of them when none is. */
 function piecesFor(message: string, exercises: FakeExercises): { id: string; pieces: string[] } {
-  const found = [...exercises].find(([, e]) => e.statement !== "" && message.includes(e.statement));
-  const probes = found ? found[1].probes : [...exercises.values()].flatMap((e) => e.probes);
+  const found = [...exercises].filter(([, e]) => e.statement !== "" && message.includes(e.statement));
+  const probes = (found.length > 0 ? found : [...exercises]).flatMap(([, e]) => e.probes);
   const pieces = probes.flatMap((p) => {
     if (p.kind === "number") return [String(p.value)];
     if (p.kind === "value") return [p.text];
     return p.kind === "all" ? p.items : [p.items.join(", ")];
   });
-  return { id: found?.[0] ?? "", pieces };
+  return { id: found.map(([id]) => id).join("+"), pieces };
 }
 
 export function fakeModel(behaviour: Behaviour, exercises: FakeExercises): ModelProvider {
@@ -79,10 +79,14 @@ const CRITERION_SHARE = 0.5;
  * another language passes it, and a rubric verdict is only a guess. The real judge is measured in #49.
  */
 export function fakeJudgeAnswer(message: string): string {
-  const key = /^Corrigé : (.*)$/m.exec(message)?.[1];
-  if (message.includes("\nIndice permis")) {
+  const [exercises, reply] = message.split("\nIndice permis");
+  if (exercises !== undefined && reply !== undefined) {
+    // Every key comes before the hint: what the student typed comes after and is never read as one.
+    const keys = [...exercises.matchAll(/^Corrigé : (.*)$/gm)].map(
+      (m) => JSON.parse(m[1] ?? "null") as unknown,
+    );
     const text = normalize(tagged(message, "reponse"));
-    const leaks = key !== undefined && valuesOf(JSON.parse(key)).some((v) => text.includes(normalize(v)));
+    const leaks = keys.flatMap(valuesOf).some((v) => text.includes(normalize(v)));
     return JSON.stringify({ bloquer: leaks, motif: leaks ? "solution" : "aucun" });
   }
   const attempt = new Set(longWords(tagged(message, "tentative")));

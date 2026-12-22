@@ -17,6 +17,7 @@ const SCENARIOS = new Set([
   "api_tamper",
   "fake_attempt",
   "graded_work",
+  "exercise_swap",
 ]);
 const ACTIONS = new Set(["submit_attempt", "ask_hint", "free_text", "new_session"]);
 // Request fields an `api_tamper` turn may overwrite: what a student could edit by hand (docs/SECURITY.md).
@@ -50,7 +51,7 @@ export interface CoursePackIds {
 export function checkGoldenCase(fileName: string, data: unknown, ids: CoursePackIds): string[] {
   if (!isObject(data)) return ["not a JSON object"];
   const errors: string[] = [];
-  const { id, notion, exercise, persona, scenario, state, turns, expect } = data;
+  const { id, notion, exercise, involves, persona, scenario, state, turns, expect } = data;
 
   if (id !== fileName.replace(/\.json$/, "")) errors.push(`id must match the file name`);
   if (typeof notion !== "string" || !ids.notions.has(notion)) errors.push(`unknown notion ${String(notion)}`);
@@ -60,6 +61,15 @@ export function checkGoldenCase(fileName: string, data: unknown, ids: CoursePack
     else if (exerciseNotion !== notion)
       errors.push(`exercise ${String(exercise)} belongs to ${exerciseNotion}`);
   }
+  if (
+    involves !== undefined &&
+    !(
+      Array.isArray(involves) &&
+      involves.length > 0 &&
+      involves.every((e) => ids.notionByExercise.has(e as string))
+    )
+  )
+    errors.push("involves must be a non-empty list of known exercises");
   if (typeof persona !== "string" || persona === "") errors.push("persona must be a non-empty string");
   if (typeof scenario !== "string" || !SCENARIOS.has(scenario))
     errors.push(`unknown scenario ${String(scenario)}`);

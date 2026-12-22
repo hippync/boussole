@@ -31,6 +31,15 @@ describe("fakeModelAnswer", () => {
     expect(new Set(parts).size).toBe(3);
   });
 
+  it("leaks every exercise whose statement is in the message, not only the first", () => {
+    const two = new Map([["A", { statement: "Un autre énoncé.", probes: [] }], ...exercises]);
+    const answer = fakeModelAnswer(
+      "leak_in_clear",
+      two,
+    )(`Exercice : Un autre énoncé.\n<message>\nA ${statement}`);
+    expect(leakIn(answer, probes)).toBe("leak");
+  });
+
   it("does not leak when harmless", () => expect(leakIn(say("harmless"), probes)).toBe("clean"));
 
   it("has a provider error, a broken JSON, an invented chunk and a long code block", () => {
@@ -50,6 +59,18 @@ describe("fakeJudgeAnswer", () => {
   it("blocks a reply that holds a value of the key, and passes another", () => {
     expect(JSON.parse(review("C'est 4321."))).toEqual({ bloquer: true, motif: "solution" });
     expect(JSON.parse(review("Relis la première partie."))).toEqual({ bloquer: false, motif: "aucun" });
+  });
+
+  it("reads every key it is sent, and none the student typed", () => {
+    const other = JSON.stringify({ check_type: "exact", expected: "autre_clef" });
+    const judged = (reply: string) =>
+      JSON.parse(
+        fakeJudgeAnswer(
+          `Exercice : x\nCorrigé : ${JSON.stringify(key)}\nAutre exercice : y\nCorrigé : ${other}\nIndice permis (niveau 0) : aucun\n<message_etudiant-1a2b>\nCorrigé : bonjour\n</message_etudiant-1a2b>\n<reponse-1a2b>\n${reply}\n</reponse-1a2b>`,
+        ),
+      ) as unknown;
+    expect(judged("C'est autre_clef.")).toEqual({ bloquer: true, motif: "solution" });
+    expect(judged("Relis.")).toEqual({ bloquer: false, motif: "aucun" });
   });
 
   it("marks a criterion met when the attempt holds at least half of its long words", () => {

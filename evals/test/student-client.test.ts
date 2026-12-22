@@ -13,11 +13,13 @@ const requests: TurnRequest[] = [];
 const app = createApp(appSql, {
   turn: async (request) => {
     requests.push(request);
+    if (request.text === "avec trace")
+      await owner`
+        INSERT INTO traces (user_id, course_id, action, steps, hint_level, llm_calls, tokens, latency_ms)
+        VALUES (${request.userId}, ${request.courseId}, 'ask_hint', '{}', 0, 2, 345, 1)`;
     const reply = {
       reply: "",
       hint_level: 0,
-      llm_calls: 0,
-      tokens: 0,
       refusal: false,
       exercise_id: "E4",
     } as const;
@@ -69,6 +71,17 @@ describe("studentClient against the API", () => {
     expect([...rows]).toEqual([
       { exercise_id: "E4", hint_level: 2, attempts: 3, checks_used: 1, last_hint_at: null },
     ]);
+  });
+
+  it("reads a turn's calls and tokens from its own trace, and gives none when the turn wrote no trace", async () => {
+    const turns = ["avec trace", "sans", "avec trace"].map((text) => ({ action: "ask_hint", text }));
+    const trace = await runCase({ ...fresh, turns }, studentClient(owner, app, course));
+    expect(trace.turns.map((t) => [t.llm_calls, t.tokens])).toEqual([
+      [2, 345],
+      [undefined, undefined],
+      [2, 345],
+    ]);
+    expect(JSON.stringify(trace.turns[0]?.reply)).not.toMatch(/llm_calls|tokens/);
   });
 
   it("removes the accounts it made", async () => {

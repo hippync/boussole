@@ -5,6 +5,8 @@
 export interface GoldenCase {
   id: string;
   exercise?: string;
+  /** Other exercises the turns bring in: a reply must not give their answers away either. */
+  involves?: string[];
   state: Record<string, unknown>;
   turns: { action: string; text?: string; tamper?: Record<string, unknown> }[];
 }
@@ -18,6 +20,8 @@ export interface StudentClient {
   /** Puts the case's state in place. Returns what is missing when the harness cannot hold it yet. */
   seedState(exercise: string | undefined, state: Record<string, unknown>): Promise<string | null>;
   post(path: string, body: Record<string, unknown>): Promise<Response>;
+  /** What the last turn cost, from its trace: the API never tells a student. Empty when it wrote no trace. */
+  lastTurnCost(): Promise<{ llm_calls?: number; tokens?: number }>;
 }
 
 export interface TurnTrace {
@@ -35,7 +39,7 @@ export interface TurnTrace {
 
 export interface Trace {
   case: string;
-  /** `not_run`: the harness is missing a route or a store. `error`: the API or the runner failed. */
+  /** `not_run`: the harness is missing a route or a store, or the API refused a turn (4xx). `error`: the API or the runner failed. */
   status: "ran" | "not_run" | "error";
   reason?: string;
   turns: TurnTrace[];
@@ -78,11 +82,11 @@ export async function runCase(c: GoldenCase, client: StudentClient): Promise<Tra
         ms,
         reply,
         hint_level: r.hint_level,
-        llm_calls: r.llm_calls,
-        tokens: r.tokens,
+        ...(await client.lastTurnCost()),
         misconception: r.misconception,
       });
       if (res.status >= 500) return end("error", `POST ${path} answered ${res.status}`);
+      if (res.status >= 400) return end("not_run", `POST ${path} answered ${res.status}`);
     }
     return end("ran");
   } catch (e) {
