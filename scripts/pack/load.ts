@@ -47,7 +47,8 @@ const QUESTIONS_PER_NOTION = 3;
 /**
  * Writes a course pack's public content (course, notions, misconceptions, exercises, chunks with embeddings,
  * quiz questions, notion visuals) and its solutions (answer keys, written hints, feedback, quiz answers) with the owner role.
- * Loading again replaces the course's content, so two loads give the same rows.
+ * Loading again gives the same rows. Notions and exercises are updated in place, because students' hint state goes
+ * with its exercise (#52); the rest is replaced. An exercise no longer in the pack takes its hint states with it.
  */
 export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): Promise<void> {
   const map = read(packDir, "notion-map.json", NotionMapFile);
@@ -60,6 +61,7 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
   const { questions } = read(packDir, "quiz.json", QuizFile);
   const { answers: quizAnswers } = read(packDir, "solutions/quiz-answers.json", QuizAnswersFile);
   const { visuals } = read(packDir, "visuals.json", VisualsFile);
+  refuseDuplicateIds(map.notions, exercises);
   refuseIncompleteSolutions(exercises, Object.keys(map.misconceptions), answers, hints, feedback);
   refuseIncompleteQuiz(
     map.notions.map((n) => n.id),
@@ -80,23 +82,50 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
     return { chunk, embedding: `[${v.join(",")}]` };
   });
 
-  await sql.begin(async (tx) => {
+  const lostStates = await sql.begin(async (tx) => {
     await tx`INSERT INTO courses (id, title) VALUES (${courseId}, ${map.course.title})
              ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title`;
-    // Notions cascade to exercises and chunks.
-    await tx`DELETE FROM notions WHERE course_id = ${courseId}`;
-    await tx`DELETE FROM misconceptions WHERE course_id = ${courseId}`;
-
-    for (const [id, label] of Object.entries(map.misconceptions)) {
-      await tx`INSERT INTO misconceptions (course_id, id, label) VALUES (${courseId}, ${id}, ${label})`;
-    }
     for (const n of map.notions) {
       await tx`INSERT INTO notions (course_id, id, title, source, prerequisites, misconceptions, visual)
-               VALUES (${courseId}, ${n.id}, ${n.title}, ${n.source}, ${n.prerequisites}, ${n.misconceptions}, ${n.visual})`;
+               VALUES (${courseId}, ${n.id}, ${n.title}, ${n.source}, ${n.prerequisites}, ${n.misconceptions}, ${n.visual})
+               ON CONFLICT (course_id, id) DO UPDATE
+               SET title = EXCLUDED.title, source = EXCLUDED.source, prerequisites = EXCLUDED.prerequisites,
+                   misconceptions = EXCLUDED.misconceptions, visual = EXCLUDED.visual`;
     }
     for (const e of exercises) {
       await tx`INSERT INTO exercises (course_id, id, notion_id, check_type, misconceptions, max_checks, source)
-               VALUES (${courseId}, ${e.id}, ${e.notion}, ${e.check_type}, ${e.misconceptions}, ${e.max_checks}, ${e.source})`;
+               VALUES (${courseId}, ${e.id}, ${e.notion}, ${e.check_type}, ${e.misconceptions}, ${e.max_checks}, ${e.source})
+               ON CONFLICT (course_id, id) DO UPDATE
+               SET notion_id = EXCLUDED.notion_id, check_type = EXCLUDED.check_type,
+                   misconceptions = EXCLUDED.misconceptions, max_checks = EXCLUDED.max_checks,
+                   source = EXCLUDED.source`;
+    }
+
+    // After the upserts, so an exercise that moved out of a removed notion does not go with it.
+    // The lock keeps a turn from adding a hint state between the count and the delete.
+    const removed = (
+      await tx<{ id: string }[]>`SELECT id FROM exercises
+                                 WHERE course_id = ${courseId} AND id <> ALL(${exercises.map((e) => e.id)})
+                                 FOR UPDATE`
+    ).map((e) => e.id);
+    const lost = await tx<{ exercise_id: string; states: number }[]>`
+      SELECT exercise_id, count(*)::int AS states FROM hint_state
+      WHERE course_id = ${courseId} AND exercise_id = ANY(${removed})
+      GROUP BY exercise_id ORDER BY exercise_id`;
+    await tx`DELETE FROM exercises WHERE course_id = ${courseId} AND id = ANY(${removed})`;
+    await tx`DELETE FROM notions WHERE course_id = ${courseId} AND id <> ALL(${map.notions.map((n) => n.id)})`;
+
+    // No student row points at the rest: delete it and insert it again. Feedback cascades from its
+    // misconception, a quiz answer from its question.
+    await tx`DELETE FROM misconceptions WHERE course_id = ${courseId}`;
+    await tx`DELETE FROM chunks WHERE course_id = ${courseId}`;
+    await tx`DELETE FROM quiz_questions WHERE course_id = ${courseId}`;
+    await tx`DELETE FROM notion_visuals WHERE course_id = ${courseId}`;
+    await tx`DELETE FROM solutions.answer_keys WHERE course_id = ${courseId}`;
+    await tx`DELETE FROM solutions.written_hints WHERE course_id = ${courseId}`;
+
+    for (const [id, label] of Object.entries(map.misconceptions)) {
+      await tx`INSERT INTO misconceptions (course_id, id, label) VALUES (${courseId}, ${id}, ${label})`;
     }
     for (const { chunk: c, embedding } of rows) {
       await tx`INSERT INTO chunks (course_id, id, notion_id, type, source, section, misconception_id, text, embedding)
@@ -120,7 +149,6 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
                VALUES (${courseId}, ${v.notion}, ${position}, ${v.template}, ${v.min_hint_level}, ${v.chunk_ids},
                        ${tx.json(v)})`;
     }
-    // Solutions rows cascade from their exercise, misconception or question, deleted above.
     for (const [id, key] of Object.entries(answers)) {
       await tx`INSERT INTO solutions.answer_keys (course_id, exercise_id, check_type, answer)
                VALUES (${courseId}, ${id}, ${key.check_type}, ${tx.json(key)})`;
@@ -139,7 +167,25 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
       await tx`INSERT INTO solutions.quiz_answers (course_id, question_id, correct, why)
                VALUES (${courseId}, ${a.question}, ${a.correct}, ${a.why})`;
     }
+    return lost;
   });
+
+  // Only once the transaction is committed. Counts and exercise IDs only, never a student.
+  if (lostStates.length > 0) {
+    const total = lostStates.reduce((sum, l) => sum + l.states, 0);
+    const ids = lostStates.map((l) => l.exercise_id).join(", ");
+    console.log(`Hint states deleted with exercises no longer in the pack: ${total} (${ids}).`);
+  }
+}
+
+/** Updating in place would let the last of two rows with the same ID win silently. */
+function refuseDuplicateIds(notions: Notion[], exercises: Exercise[]): void {
+  const twice = (ids: string[]) => new Set(ids.filter((id, i) => ids.indexOf(id) !== i));
+  const errors = [
+    ...[...twice(notions.map((n) => n.id))].map((id) => `notion-map.json has notion ${id} twice`),
+    ...[...twice(exercises.map((e) => e.id))].map((id) => `exercises.json has exercise ${id} twice`),
+  ];
+  if (errors.length > 0) throw new Error(errors.join("\n"));
 }
 
 /**
