@@ -256,8 +256,9 @@ const LINK_WORDS = new RegExp(
 );
 
 /**
- * The letters of `D'abord C, puis A` or `1) C 2) A`, or of one compact word in capitals (`Ma réponse : CAB`, or `CB` with a letter missing). Undefined if the
- * text holds anything but link words, punctuation, right arrows and numbering from 1: it is not interpreted.
+ * The letters of `D'abord C, puis A` or `1) C 2) A`, or of one compact word in capitals (`Ma réponse : CAB`, or `CB`
+ * with a letter missing). Undefined if the text holds anything but link words, punctuation, right arrows and numbering
+ * from 1: it is not interpreted.
  */
 function orderedLetters(attempt: string, expected: string[]): string[] | undefined {
   const text = attempt
