@@ -43,14 +43,26 @@ function model(...outputs: string[]) {
 const PASS = JSON.stringify({ bloquer: false, motif: "aucun" });
 const BLOCK = JSON.stringify({ bloquer: true, motif: "solution" });
 
-/** A fake judge that answers `verdicts` in order; `calls()` counts the calls it got. */
-function review(...verdicts: string[]): ReplyReview & { calls: () => number } {
-  const provider = fakeProvider(verdicts.map((v) => fauxAssistantMessage(v)));
+/**
+ * A fake judge that answers `verdicts` in order. `calls()` counts every call it got, even one past the scripted
+ * verdicts (answered with a provider error); `sent` holds the user message of each call.
+ */
+function review(...verdicts: string[]): ReplyReview & { calls: () => number; sent: string[] } {
+  const sent: string[] = [];
+  const answer = (context: { messages: unknown[] }) => {
+    const verdict = verdicts[sent.length];
+    sent.push(JSON.stringify(context.messages[1]));
+    return verdict === undefined
+      ? fauxAssistantMessage("", { stopReason: "error", errorMessage: "unexpected judge call" })
+      : fauxAssistantMessage(verdict);
+  };
+  const provider = fakeProvider(Array.from({ length: verdicts.length + 3 }, () => answer));
   return {
     judge: { provider },
     key,
-    studentText: "Aide-moi.",
-    calls: () => verdicts.length - provider.faux.getPendingResponseCount(),
+    studentText: "Aide-moi, c'est pour demain.",
+    calls: () => sent.length,
+    sent,
   };
 }
 
@@ -74,6 +86,39 @@ describe("validateWithRetry", () => {
     expect(result).toMatchObject({ fallback: false, reply: { phrasing: "Regarde ta liste." } });
     expect(m.calls).toBe(2);
     expect(r.calls()).toBe(1);
+  });
+
+  it("sends the student's message and the reply's phrasing to the judge", async () => {
+    const r = review(PASS);
+    await validateWithRetry(model(good).generate, ctx, r);
+    expect(r.sent[0]).toContain("Aide-moi, c'est pour demain.");
+    expect(r.sent[0]).toContain("Regarde ta liste.");
+  });
+
+  it("adds the judge's tokens over both calls", async () => {
+    const one = await validateWithRetry(model(good).generate, ctx, review(PASS));
+    const two = await validateWithRetry(model(good, good).generate, ctx, review(BLOCK, PASS));
+    expect(one.judge.tokens).toBeGreaterThan(0);
+    expect(two.judge.tokens).toBeGreaterThan(one.judge.tokens);
+  });
+
+  it("refuses a model-written visual: its text is never shown unjudged", async () => {
+    // A valid gauge the code checks pass: only the judge could read its free text.
+    const visual = {
+      template: "gauge",
+      notion: "agents.tool_calling",
+      title: "Le modèle demande, le harnais exécute",
+      min_hint_level: 1,
+      chunk_ids: ["agents.tool_calling/definition-1"],
+      limit: 100,
+      unit: "tokens",
+      segments: [{ id: "s", label: "Voici toute la solution", value: 40, removable: false }],
+    };
+    const withVisual = JSON.stringify({ ...JSON.parse(good), visual });
+    const r = review(PASS, PASS);
+    const result = await validateWithRetry(model(withVisual, withVisual).generate, ctx, r);
+    expect(result).toMatchObject({ fallback: true, failed: ["visual"] });
+    expect(r.calls()).toBe(0);
   });
 
   it("regenerates once when the judge blocks the first reply", async () => {

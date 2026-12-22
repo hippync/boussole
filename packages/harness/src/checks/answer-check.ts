@@ -3,7 +3,7 @@ import type { AnswerKey, ItemCheck } from "@boussole/course-pack";
 
 /** The answer checker (ADR 0009): grades an attempt by its check type. Pure: no model call, no database call. */
 
-/** `needs_judge`: a rubric, left to the judge (#47, `checkExerciseAttempt`). */
+/** `needs_judge`: a rubric the attempt answers, left to the judge (#47, `checkExerciseAttempt`). */
 export type CheckOutcome = "correct" | "wrong" | "needs_judge";
 export interface ItemResult {
   id: string;
@@ -96,7 +96,8 @@ export function checkPerItem(items: Record<string, ItemCheck>, attempt: string):
 function outcomeOf(check: ItemCheck, text: string): CheckOutcome {
   switch (check.type) {
     case "rubric":
-      return "needs_judge";
+      // A part the attempt lacks is wrong by code, as for the other checks: no judge call.
+      return text.trim() === "" ? "wrong" : "needs_judge";
     case "exact":
       return verdict(checkExact(check.expected, text));
     case "set":

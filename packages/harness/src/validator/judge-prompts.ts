@@ -1,5 +1,6 @@
 // The small judge's prompts, in French and short (ADR 0020). The system prompt is the same for every call of a use,
 // so it comes first for Bedrock prompt caching; the exercise comes next, the texts under review last.
+import { randomBytes } from "node:crypto";
 import type { AnswerKey } from "@boussole/course-pack";
 
 /** Change it whenever a prompt text changes. */
@@ -49,6 +50,7 @@ export interface RubricPart {
 }
 
 export function attemptMessage(p: { statement: string; attempt: string; rubric?: RubricPart[] }): string {
+  const tagged = taggerForOneCall();
   const lines = [`Exercice : ${p.statement}`];
   let n = 0;
   for (const { part, criteria } of p.rubric ?? []) {
@@ -68,6 +70,7 @@ export function replyMessage(p: {
   studentText: string | null;
   reply: string;
 }): string {
+  const tagged = taggerForOneCall();
   const lines = [`Exercice : ${p.statement ?? "aucun"}`];
   if (p.key !== null) lines.push(`Corrigé : ${JSON.stringify(p.key)}`);
   lines.push(`Indice permis (niveau ${p.allowedLevel}) : ${p.writtenHint || "aucun"}`);
@@ -79,7 +82,12 @@ export function replyMessage(p: {
 
 const TAGS = /<(\s*\/?\s*(?:tentative|message_etudiant|reponse))/gi;
 
-/** The text cannot open or close any of the judge's tags: their `<` becomes `‹`. */
-function tagged(tag: string, text: string): string[] {
-  return [`<${tag}>`, text.replace(TAGS, "‹$1"), `</${tag}>`];
+/**
+ * Wraps texts in tags named for this call only (`<tentative-1a2b3c4d5e6f>`): a student cannot guess the name, so no
+ * variant of a tag in the data (accents, zero-width or full-width characters) can close one. The plain names also
+ * lose their `<`.
+ */
+function taggerForOneCall(): (tag: string, text: string) => string[] {
+  const suffix = randomBytes(6).toString("hex");
+  return (tag, text) => [`<${tag}-${suffix}>`, text.replace(TAGS, "‹$1"), `</${tag}-${suffix}>`];
 }

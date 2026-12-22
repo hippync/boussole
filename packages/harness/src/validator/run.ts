@@ -40,6 +40,11 @@ export async function validateWithRetry(
       fail(verdict.failed);
       continue;
     }
+    // Authored visuals are attached by code; one in the model's output would show text the judge does not read.
+    if (verdict.reply.visual !== undefined) {
+      fail(["visual"]);
+      continue;
+    }
     const judged = await judgeReply(review.judge, {
       statement: ctx.statement || null,
       key: review.key,

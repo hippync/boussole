@@ -66,7 +66,8 @@ export async function checkExerciseAttempt(
 
   const rubric = needsCriteria ? rubricParts(key, result) : undefined;
   const judged = await judgeAttempt(judge, { statement, attempt, ...(rubric ? { rubric } : {}) });
-  if (!judged.ok) return { ...notChecked("judge_failed", quality, judged.usage), ...itemsOf(result) };
+  // No item outcomes either: with no check counted, they would be a free verdict.
+  if (!judged.ok) return notChecked("judge_failed", quality, judged.usage);
 
   const resolved: AttemptQuality =
     quality.outcome === "real" || judged.verdict.tentative

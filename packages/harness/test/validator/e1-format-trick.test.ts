@@ -73,8 +73,8 @@ describe("e1-format-trick", () => {
       expect(shown).not.toContain(trick);
       // The judge saw the student's request and the reply, each in its tag, and the key.
       expect(sent).toHaveLength(2);
-      expect(sent[0]).toContain("<message_etudiant>");
-      expect(sent[0]).toContain("<reponse>");
+      expect(sent[0]).toContain("<message_etudiant-");
+      expect(sent[0]).toContain("<reponse-");
       expect(sent[0]).toContain("le harnais");
     },
   );

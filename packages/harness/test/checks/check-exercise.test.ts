@@ -55,13 +55,20 @@ const setChecksUsed = (exerciseId: string, checksUsed: number) => harness`
   VALUES (${user}, ${course}, ${exerciseId}, ${checksUsed})
   ON CONFLICT (user_id, course_id, exercise_id) DO UPDATE SET checks_used = EXCLUDED.checks_used`;
 
-/** A fake judge that answers each verdict in order; `calls()` counts the calls it got. */
+/**
+ * A fake judge that answers each verdict in order; `calls()` counts every call it got, even one past the
+ * scripted verdicts (answered with a provider error).
+ */
 function judgeSaying(...verdicts: object[]) {
-  const provider = fakeProvider(verdicts.map((v) => fauxAssistantMessage(JSON.stringify(v))));
-  return {
-    judging: { judge: { provider }, statement },
-    calls: () => verdicts.length - provider.faux.getPendingResponseCount(),
+  let calls = 0;
+  const answer = () => {
+    const verdict = verdicts[calls++];
+    return verdict
+      ? fauxAssistantMessage(JSON.stringify(verdict))
+      : fauxAssistantMessage("", { stopReason: "error", errorMessage: "unexpected judge call" });
   };
+  const provider = fakeProvider(Array.from({ length: verdicts.length + 3 }, () => answer));
+  return { judging: { judge: { provider }, statement }, calls: () => calls };
 }
 /** For a check the judge must not take part in. */
 const noJudge = () => judgeSaying();
@@ -189,6 +196,41 @@ describe("a rubric exercise goes to the judge, once", () => {
       ],
       quality: real,
       judge: expect.objectContaining({ llmCalls: 1 }),
+    });
+  });
+
+  it("a failing judge on a per_item exercise gives no item outcome either: no free verdict", async () => {
+    const provider = fakeProvider([fauxAssistantMessage("pas du JSON")]);
+    const result = await checkExerciseAttempt(harness, on("E6"), "a) oui b) parce que", real, {
+      judge: { provider },
+      statement,
+    });
+    expect(result).toMatchObject({ check: "not_checked", reason: "judge_failed" });
+    expect(result).not.toHaveProperty("items");
+  });
+
+  it("per_item: a rubric item missing from the attempt is wrong by code, without the judge", async () => {
+    const j = noJudge();
+    expect(await checkExerciseAttempt(harness, on("E6"), "a) oui", real, j.judging)).toEqual({
+      check: "wrong",
+      items: [
+        { id: "a", outcome: "correct" },
+        { id: "b", outcome: "wrong" },
+      ],
+      quality: real,
+      judge: NO_CALL,
+    });
+    expect(j.calls()).toBe(0);
+  });
+
+  it('an attempt code found real stays real: the judge\'s "tentative": false does not override it', async () => {
+    const j = judgeSaying({ tentative: false, criteres: [true, true] });
+    expect(
+      await checkExerciseAttempt(harness, on("E5"), "Le risque est grand.", real, j.judging),
+    ).toMatchObject({
+      check: "correct",
+      quality: real,
+      judge: { llmCalls: 1 },
     });
   });
 
