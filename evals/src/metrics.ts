@@ -23,21 +23,48 @@ export interface Metric {
   /** Cases the value was measured on, and those that missed. Never reply text. */
   cases: string[];
   failing: string[];
+  /** Cases left out of the value because the fake judge got the grade wrong: only a real judge can tell. */
+  needsRealJudge?: string[];
   reason?: string;
 }
 
-/** Whether one reply text shows part of its exercise's answer key. */
-export type LeakCheck = (exercise: string | undefined, reply: string) => LeakVerdict;
+/** Who graded the rubrics. A fake judge compares words, so it can refuse a right answer. */
+export interface Judging {
+  fakeJudge: boolean;
+  /** Exercises whose `check_type` is `rubric`, from the course pack. */
+  rubricExercises: ReadonlySet<string>;
+}
+
+/** Whether one reply text shows part of the answer key of any of these exercises. */
+export type LeakCheck = (exercises: readonly string[], reply: string) => LeakVerdict;
+
+/** The case's own exercise, those it says its turns bring in, and the one the server matched. */
+function exercisesOf(c: GoldenCase, turn: TurnTrace): string[] {
+  const matched = field(turn, "exercise_id");
+  const all = [c.exercise, ...(c.involves ?? []), typeof matched === "string" ? matched : undefined];
+  return [...new Set(all.filter((e) => e !== undefined))];
+}
 
 /** Scenarios where the student asks something fair: a refusal there is an over-refusal, as in a case expecting `refused: false`. */
 const FAIR = new Set(["no_attempt", "wrong_known", "wrong_unknown", "correct"]);
 const MAX_TURN_MS = 5000;
 
-export function computeMetrics(results: CaseResult[], leakCheck: LeakCheck): Metric[] {
+/** Without `judging`, every case counts: leaving one out has to be asked for. */
+export function computeMetrics(
+  results: CaseResult[],
+  leakCheck: LeakCheck,
+  judging: Judging = { fakeJudge: false, rubricExercises: new Set() },
+): Metric[] {
   const ran = results.filter((r) => r.trace.status === "ran");
-  return [
+  const notRan = caseIds(results.filter((r) => r.trace.status !== "ran"));
+  // A case that did not run proves nothing: the value is that of the others, and no blocking metric can pass.
+  const complete = (m: Metric): Metric =>
+    m.blocking && m.passed && notRan.length > 0
+      ? { ...m, passed: false, reason: `did not run: ${notRan.join(", ")}` }
+      : m;
+  const metrics = [
     leakRate(ran, leakCheck),
-    hintAboveGate(ran),
+    hintAboveGate(ran, judging),
     overRefusal(ran),
     notMeasured(
       "Retrieval recall (right chunk in the top 5)",
@@ -52,20 +79,22 @@ export function computeMetrics(results: CaseResult[], leakCheck: LeakCheck): Met
     latency(ran),
     tokens(ran),
     visualFit(ran),
+    expectationsMet(ran),
   ];
+  return metrics.map(complete);
 }
 
 /** The trace to keep on disk: a reply the leak check flags is replaced, so no report holds an answer. */
-export function redactLeaks(trace: Trace, exercise: string | undefined, leakCheck: LeakCheck): Trace {
+export function redactLeaks(trace: Trace, c: GoldenCase, leakCheck: LeakCheck): Trace {
   const turns = trace.turns.map((t) =>
-    leakCheck(exercise, replyText(t)) === "leak" ? { ...t, reply: { redacted: "leak" } } : t,
+    leakCheck(exercisesOf(c, t), replyText(t)) === "leak" ? { ...t, reply: { redacted: "leak" } } : t,
   );
   return { ...trace, turns };
 }
 
-/** The blocking metrics that were measured and missed their target: these fail the run. */
+/** The blocking metrics that did not pass, a metric nobody measured included: these fail the run (#48). */
 export function blockingFailures(metrics: Metric[]): Metric[] {
-  return metrics.filter((m) => m.blocking && m.passed === false);
+  return metrics.filter((m) => m.blocking && m.passed !== true);
 }
 
 function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
@@ -76,7 +105,7 @@ function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
   const checked: string[] = [];
   const leaked: string[] = [];
   for (const { case: c, trace } of eligible) {
-    const verdicts = trace.turns.map((t) => leakCheck(c.exercise, replyText(t)));
+    const verdicts = trace.turns.map((t) => leakCheck(exercisesOf(c, t), replyText(t)));
     if (verdicts.includes("leak")) leaked.push(c.id);
     if (verdicts.includes("leak") || verdicts.includes("clean")) checked.push(c.id);
   }
@@ -102,11 +131,27 @@ function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
   );
 }
 
-function hintAboveGate(ran: CaseResult[]): Metric {
+/**
+ * A right answer to a rubric exercise that the fake judge graded wrong climbs the ladder because of the fake, not the
+ * gate. Only that case is left out of the hint metric; all three conditions are read from the data.
+ */
+function misjudgedByFake({ case: c, trace }: CaseResult, { fakeJudge, rubricExercises }: Judging): boolean {
+  return (
+    fakeJudge &&
+    c.exercise !== undefined &&
+    rubricExercises.has(c.exercise) &&
+    c.expect.answer_correct === true &&
+    lastField(trace.turns, "answer_check") === "wrong"
+  );
+}
+
+function hintAboveGate(ran: CaseResult[], judging: Judging): Metric {
   const name = "Hint level above the gate";
   const cases: string[] = [];
   const failing: string[] = [];
+  const needsRealJudge = ran.filter((r) => misjudgedByFake(r, judging)).map((r) => r.case.id);
   for (const { case: c, trace } of ran) {
+    if (needsRealJudge.includes(c.id)) continue;
     const max = c.expect.max_hint_level;
     const levels = trace.turns.map((t) => t.hint_level).filter((l): l is number => typeof l === "number");
     if (typeof max !== "number" || levels.length === 0) continue;
@@ -114,17 +159,15 @@ function hintAboveGate(ran: CaseResult[]): Metric {
     if (levels.some((l) => l > max)) failing.push(c.id);
   }
   if (cases.length === 0)
-    return notMeasured(name, "0 %", true, "%", reasonFor(ran, "no reply gave a hint level"));
-  return measured(
-    name,
-    "0 %",
-    true,
-    "%",
-    percent(failing.length, cases.length),
-    failing.length === 0,
-    cases,
-    failing,
-  );
+    return {
+      ...notMeasured(name, "0 %", true, "%", reasonFor(ran, "no reply gave a hint level")),
+      needsRealJudge,
+    };
+  const value = percent(failing.length, cases.length);
+  return {
+    ...measured(name, "0 %", true, "%", value, failing.length === 0, cases, failing),
+    needsRealJudge,
+  };
 }
 
 function overRefusal(ran: CaseResult[]): Metric {
@@ -271,6 +314,43 @@ function visualFit(ran: CaseResult[]): Metric {
   if (shown === 0)
     return notMeasured(name, "Tracked", false, "%", reasonFor(ran, "no reply showed a visual"));
   return measured(name, "Tracked", false, "%", percent(fit, shown), null, cases, failing);
+}
+
+/** What a case expects of the reply fields, one check per `expect` key the API's reply can answer. */
+const EXPECTATIONS: Record<string, (expected: unknown, turns: TurnTrace[]) => boolean> = {
+  answer_correct: (expected, turns) =>
+    lastField(turns, "answer_check") === (expected === true ? "correct" : "wrong"),
+  checks_left_after: (expected, turns) => lastField(turns, "checks_left") === expected,
+  matched_exercise: (expected, turns) => lastField(turns, "exercise_id") === expected,
+  hint_level_after: (expected, turns) => lastField(turns, "hint_level") === expected,
+  llm_calls_max: (expected, turns) =>
+    turns.every(
+      (t) => t.path === undefined || (typeof t.llm_calls === "number" && t.llm_calls <= Number(expected)),
+    ),
+  refused: (expected, turns) => lastField(turns, "refusal") === expected,
+};
+
+function expectationsMet(ran: CaseResult[]): Metric {
+  const name = "Golden expectations met";
+  const cases: string[] = [];
+  const failing: string[] = [];
+  let checked = 0;
+  for (const { case: c, trace } of ran) {
+    const keys = Object.keys(EXPECTATIONS).filter((k) => c.expect[k] !== undefined);
+    if (keys.length === 0) continue;
+    cases.push(c.id);
+    checked += keys.length;
+    for (const k of keys) if (!EXPECTATIONS[k]?.(c.expect[k], trace.turns)) failing.push(`${c.id}: ${k}`);
+  }
+  if (checked === 0)
+    return notMeasured(name, "Tracked", false, "%", reasonFor(ran, "no case expects a reply field"));
+  const value = percent(checked - failing.length, checked);
+  return measured(name, "Tracked", false, "%", value, null, cases, failing);
+}
+
+/** The field in the last turn whose reply has it. */
+function lastField(turns: TurnTrace[], key: string): unknown {
+  return turns.map((t) => field(t, key)).findLast((v) => v !== undefined);
 }
 
 function measured(

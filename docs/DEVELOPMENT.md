@@ -58,6 +58,32 @@ pnpm check
 
 `pnpm check` applies the migrations before the tests, so the database only has to be running. `pnpm db:migrate` applies them by hand; `pnpm pack:load agents-ia` loads the pilot course (fake embeddings unless `--embedder titan`); `pnpm invite --email <email> --course <course_id>` prints a one-time invitation token.
 
+`pnpm dev` starts the API on the real model: it refuses to start without `BEDROCK_MODEL_ID` and `BEDROCK_JUDGE_MODEL_ID`, or when a course was loaded with fake embeddings. It never falls back to a fake.
+
+## Eval run on a real model
+
+By hand only (#49), never by `pnpm check` nor in CI. It calls Bedrock in `ca-central-1` and is paid. `pnpm evals` without the option always uses the fake model, whatever `.env` or `AWS_PROFILE` say.
+
+1. In `.env`, set the two model IDs. Base IDs and `ca.` profiles only.
+
+   ```bash
+   BEDROCK_MODEL_ID=ca.<vendor>.<model>
+   BEDROCK_JUDGE_MODEL_ID=ca.<vendor>.<model>
+   ```
+
+2. In the shell, name the AWS profile, then load the course with real embeddings and run the cases:
+
+   ```bash
+   export AWS_PROFILE=<profile>          # PowerShell: $env:AWS_PROFILE = "<profile>"
+   pnpm db:migrate
+   pnpm pack:load agents-ia --embedder titan
+   pnpm evals --model bedrock
+   ```
+
+3. Read `evals/reports/<run>.json`: the model, judge and embedder, every metric, and the calls, tokens and time of each turn. The terminal also says how many replies the validator replaced and how many turns the model did not answer in time.
+4. To compare two models, change the IDs in `.env` and run `pnpm evals --model bedrock` again.
+5. Before the next `pnpm check`, nothing to undo. `pnpm pack:load agents-ia` puts the fake embeddings back if you want them.
+
 ## Orca worktrees
 
 Each Orca worker works in its own git worktree with an isolated Postgres database. The `orca.yaml` at the repo root automates the lifecycle via `scripts/worktree-db.ts`, but only if the project is set in Orca to use the repo's `orca.yaml` (see `docs/agents/orca.md`). Before the first `pnpm check`, check that `.env` names a `boussole_wt_` database.

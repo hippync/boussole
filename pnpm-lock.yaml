@@ -8,9 +8,6 @@ importers:
 
   .:
     devDependencies:
-      '@aws-sdk/client-bedrock-runtime':
-        specifier: ^3.1189.0
-        version: 3.1189.0
       '@boussole/course-pack':
         specifier: workspace:*
         version: link:packages/course-pack
@@ -83,6 +80,9 @@ importers:
 
   packages/harness:
     dependencies:
+      '@aws-sdk/client-bedrock-runtime':
+        specifier: ^3.1189.0
+        version: 3.1189.0
       '@boussole/course-pack':
         specifier: workspace:*
         version: link:../course-pack

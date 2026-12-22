@@ -10,7 +10,7 @@ const EVAL_DOMAIN = "evals.invalid";
 
 /**
  * The owner role only creates the invitation, as `pnpm invite` does, and seeds the case's hint state.
- * Everything else goes through the API with the student's session cookie.
+ * It also reads what a turn cost from its trace. Everything else goes through the API with the student's session cookie.
  */
 export function studentClient(
   owner: Sql,
@@ -20,6 +20,7 @@ export function studentClient(
   const email = `${randomUUID()}@${EVAL_DOMAIN}`;
   const password = randomUUID();
   let cookie = "";
+  let lastTrace = "0";
 
   const send = async (path: string, body: Record<string, unknown>): Promise<Response> =>
     app.request(path, {
@@ -56,6 +57,14 @@ export function studentClient(
       return null;
     },
     post: send,
+    async lastTurnCost() {
+      const [row] = await owner<{ id: string; llm_calls: number; tokens: number }[]>`
+        SELECT t.id::text AS id, t.llm_calls, t.tokens FROM traces t JOIN users u ON u.id = t.user_id
+        WHERE u.email = ${email} AND t.id > ${lastTrace} ORDER BY t.id DESC LIMIT 1`;
+      if (!row) return null;
+      lastTrace = row.id;
+      return { llm_calls: row.llm_calls, tokens: row.tokens };
+    },
   };
 }
 

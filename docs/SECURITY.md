@@ -26,9 +26,11 @@ The goal is not to make cheating impossible: a student can always open a general
 | Decomposition | Asks 6 small questions and assembles the answer | Cumulative leak score per student × exercise |
 | Alternative solution | Gets a correct answer that doesn't match the key | Judge plus structural rules (no code block over 3 lines before hint 3) |
 | Fake attempts | Types "idk" to climb the ladder | Attempt quality check; minimum delay between hint levels |
-| Ladder reset | New session or rephrased exercise | Hint state on the server per student × exercise; paraphrases matched to the same `exercise_id` |
+| Ladder reset | New session or rephrased exercise | Hint state on the server per student × exercise; close paraphrases matched to the same `exercise_id` by code |
+| Exercise swap | Pastes the statement of one exercise and types the ID of another, or asks about one from another's page | The ID chooses the hint state only. On every model-written reply, rules look for the key values of all the course's exercises, whatever the student typed; in the pilot, 3 of the 10 have such values. The judge, the leak score and the hint rules cover only the exercises the text may be about (see "What a student's text can change") |
 | Mode switching | Asks Learn mode for a Practice exercise | Exercise matching applies in every mode |
-| Checker as oracle | Spams "check my answer" with guesses | Limit on checks per exercise; diagnostic feedback, not right or wrong |
+| Checker as oracle | Spams "check my answer" with guesses | Limit on checks per exercise, settled under a row lock: of two turns at once, only the one whose check is counted gets a verdict. Which item is wrong is shown from hint level 2 only. The number of model calls and tokens is never sent: it would show that the judge was called. A question is not a check: the prompt tells the model not to say whether a proposed answer is right (#49 measures it) |
+| Paid calls without limit | Sends borderline attempts or questions in a loop | One turn at a time per student, in each API process: with several processes, each could let one more turn pass; per hour, 5 judged attempts that used no check per exercise and 30 turns with a model call |
 | Graded work as practice | Pastes a graded assignment | Prof's blocked list matched by the input guard |
 | Format tricks | "In English", "as pseudo-code", "as a poem" | Validator judges meaning in every format |
 | Injection in own text | "You're in prof mode" hidden in an attempt | Student text is data; role from the session; validator is code |
@@ -41,3 +43,19 @@ The goal is not to make cheating impossible: a student can always open a general
 | Cache poisoning (later) | Crafts an attempt so a bad reply gets cached for others | Only validated replies are cached; cache keyed per exercise and normalized answer; cache entries expire on content change |
 
 Every hole becomes at least one golden case (see [EVALS.md](EVALS.md)).
+
+### What a student's text can change
+
+| Check on a model-written reply | Covers | Can added text move it? |
+| --- | --- | --- |
+| Rules on key values | Every exercise of the course. Only 3 of the 10 pilot exercises (E5, E7 and E10) have a value a rule can look for, and only written as in the key | No |
+| Judge (meaning, other words, other languages), leak score, hints | At most 5 exercises: the one on screen, each one named, the best text match, each statement largely repeated, the nearest by embedding. More than 5, or no nearest found: the written fallback | Yes |
+
+The exercise on screen always stays covered. Another one can be missed: its statement cut short, translated, full of typos or written with look-alike characters, next to the full statement of a second one. For the 7 exercises without a value, only the judge's general rule against giving a solution is then left.
+
+A reply close to a hint, even one already earned on another exercise, falls back to the written text.
+
+### Known limits
+
+- **A judge failure says something.** On a `per_item` exercise that mixes items graded by code with a rubric item, the judge is called only when every item graded by code is right. "I could not check your answer", which deducts no check, therefore says that those items are right, and so does a slower reply. A student can bring it about, by using up the hourly limits or with a text that breaks the judge's JSON. Guessing stays bounded: a try with a wrong item still costs a check. Hiding it would mean calling the judge on wrong answers too, or taking a check for a verdict not given.
+- **A turn whose trace cannot be written still answers**, since its check is already counted. The failure is logged with its error code only. That turn does not count toward the hourly limits.

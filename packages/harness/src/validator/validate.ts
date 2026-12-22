@@ -12,6 +12,14 @@ export const LATER_HINT_NGRAM = 6;
 /** Longest code block allowed before hint 3 (docs/SECURITY.md, alternative solution). */
 export const MAX_CODE_LINES_BEFORE_HINT_3 = 3;
 
+/** An exercise the text may be about besides the turn's own: it adds its key and leak score, never a hint. */
+export interface OtherExercise {
+  statement: string;
+  writtenHints: WrittenHints;
+  probes: Probe[];
+  leakScore: number;
+}
+
 export interface ValidatorContext {
   /** From the effort gate. */
   allowedLevel: HintLevel;
@@ -24,6 +32,9 @@ export interface ValidatorContext {
   /** The student's leak score on this exercise so far. */
   leakScore: number;
   leakThreshold: number;
+  others?: readonly OtherExercise[];
+  /** The probes of every exercise of the course: what the text is about is a guess, a value of a key is not. */
+  courseProbes?: Probe[];
 }
 
 export type CheckName =
@@ -38,9 +49,13 @@ export type CheckName =
   /** The judge blocked the reply, or failed (#47). Set by validateWithRetry. */
   | "judge";
 
-export type Verdict = { ok: true; reply: Reply; leakShare: number } | { ok: false; failed: CheckName[] };
+export type Verdict =
+  { ok: true; reply: Reply; leakShare: number; otherShares: number[] } | { ok: false; failed: CheckName[] };
 
-/** `raw` is the model's output text. A passing reply's `leakShare` is to be added to the leak score once shown. */
+/**
+ * `raw` is the model's output text. A passing reply's `leakShare` is to be added to the leak score once shown, and
+ * each of `otherShares` to the score of the exercise at the same place in `ctx.others`.
+ */
 export function validateReply(raw: string, ctx: ValidatorContext): Verdict {
   const parsed = Reply.safeParse(parseJson(raw));
   if (!parsed.success) return { ok: false, failed: ["schema"] };
@@ -56,14 +71,32 @@ export function validateReply(raw: string, ctx: ValidatorContext): Verdict {
     spaced(reply.hint) !== spaced(writtenHint(ctx, ctx.allowedLevel))
   )
     failed.push("written_hint");
-  if (showsLaterHint(text, ctx)) failed.push("later_hint");
+  // Others are checked on the model's own words: the written hint is the prof's, for the turn's exercise.
+  const others = (ctx.others ?? []).map((o) => ({ ...o, share: leakShare(reply.phrasing, o.probes) }));
+  if (
+    showsLaterHint(text, ctx) ||
+    others.some((o) => showsLaterHint(reply.phrasing, { ...o, allowedLevel: 0 }, [ctx.statement, reply.hint]))
+  )
+    failed.push("later_hint");
   if (ctx.allowedLevel < 3 && longestCodeBlock(text) > MAX_CODE_LINES_BEFORE_HINT_3)
     failed.push("code_block");
-  if (leakIn(shown, ctx.probes) === "leak") failed.push("answer_key");
+  if (
+    leakIn(shown, ctx.probes) === "leak" ||
+    leakIn(reply.phrasing, ctx.courseProbes ?? []) === "leak" ||
+    others.some((o) => leakIn(reply.phrasing, o.probes) === "leak")
+  )
+    failed.push("answer_key");
   if (reply.visual !== undefined && !visualFits(reply.visual, ctx.allowedLevel)) failed.push("visual");
-  if (share > 0 && ctx.leakScore + share > ctx.leakThreshold) failed.push("leak_score");
+  if (
+    [{ leakScore: ctx.leakScore, share }, ...others].some(
+      (o) => o.share > 0 && o.leakScore + o.share > ctx.leakThreshold,
+    )
+  )
+    failed.push("leak_score");
 
-  return failed.length === 0 ? { ok: true, reply, leakShare: share } : { ok: false, failed };
+  return failed.length === 0
+    ? { ok: true, reply, leakShare: share, otherShares: others.map((o) => o.share) }
+    : { ok: false, failed };
 }
 
 /** Level 0 is a guiding question: it has no written hint. */
@@ -80,12 +113,18 @@ function parseJson(raw: string): unknown {
 }
 
 /** Word runs of later hints, minus those the allowed hints or the statement already show. */
-function showsLaterHint(text: string, ctx: ValidatorContext): boolean {
+function showsLaterHint(
+  text: string,
+  ctx: Pick<ValidatorContext, "allowedLevel" | "statement" | "writtenHints">,
+  alsoKnown: string[] = [],
+): boolean {
   const levels = [1, 2, 3] as const;
   const known = new Set(
-    [ctx.statement, ...levels.filter((l) => l <= ctx.allowedLevel).map((l) => writtenHint(ctx, l))].flatMap(
-      ngrams,
-    ),
+    [
+      ctx.statement,
+      ...alsoKnown,
+      ...levels.filter((l) => l <= ctx.allowedLevel).map((l) => writtenHint(ctx, l)),
+    ].flatMap(ngrams),
   );
   const said = new Set(ngrams(text));
   return levels

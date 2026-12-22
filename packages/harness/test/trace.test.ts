@@ -39,15 +39,39 @@ const gauge: NotionVisual = {
 };
 
 describe("replyFields", () => {
-  it("carries the reply text, hint level, LLM calls, tokens, refusal and the tag of an attempt", () => {
-    expect(replyFields(turn())).toEqual({
+  it("carries the reply text, hint level, refusal and the tag of an attempt, never the calls nor the tokens", () => {
+    expect(replyFields(turn({ steps: ["check", "judge", "gate"], llmCalls: 1, tokens: 90 }))).toEqual({
       reply: "Relis l'indice.",
       hint_level: 1,
-      llm_calls: 0,
-      tokens: 0,
       refusal: false,
       misconception: "model_executes_tool",
+      answer_check: "wrong",
+      exercise_id: "E1",
     });
+  });
+
+  it("gives the overall verdict on an attempt only, and never which item is wrong", () => {
+    expect(replyFields(turn({ action: "ask_hint" }))).not.toHaveProperty("answer_check");
+    expect(replyFields(turn({ checksLeft: 2 }))).toMatchObject({ checks_left: 2 });
+    expect(replyFields(turn())).not.toHaveProperty("items");
+  });
+
+  it("says nothing about grounding when only the judge was called, to grade the attempt", () => {
+    const steps: TurnOutcome["steps"] = ["guard", "quality", "check", "judge", "gate"];
+    expect(replyFields(turn({ steps, llmCalls: 1, tokens: 90 }))).not.toHaveProperty("grounded");
+  });
+
+  it("is the same for a fallback whether or not the judge graded the attempt: a judge call says items are right", () => {
+    const byCode = replyFields(turn({ validator: { failed: [], fallback: true } }));
+    const judged = replyFields(
+      turn({
+        steps: ["check", "judge", "gate", "fallback"],
+        llmCalls: 1,
+        tokens: 90,
+        validator: { failed: [], fallback: true },
+      }),
+    );
+    expect(judged).toEqual(byCode);
   });
 
   it("says null for an attempt with no known misconception", () => {

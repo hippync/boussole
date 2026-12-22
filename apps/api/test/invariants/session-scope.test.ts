@@ -3,11 +3,11 @@ import { connect, env } from "@boussole/db";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createCourse, dropCourse, testEmail } from "../../../../test/fixtures.ts";
 import { createApp } from "../../src/app.ts";
-import { invite, post, sessionCookie } from "../helpers.ts";
+import { invite, noTutor, post, sessionCookie } from "../helpers.ts";
 
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
-const app = createApp(appSql);
+const app = createApp(appSql, noTutor);
 let enrolled: string;
 let other: string;
 const email = testEmail();

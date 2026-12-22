@@ -10,12 +10,16 @@ export interface HintKey {
   exerciseId: string;
 }
 
-/** Also returns the leak score, which the validator needs. Add a shown reply's share with `addLeakScore`. */
+/**
+ * Also returns the leak score, which the validator needs (add a shown reply's share with `addLeakScore`), and
+ * whether this turn's check was counted. When it was not, another turn used the last check since the answer check
+ * read `checks_used`: the caller must drop the verdict.
+ */
 export async function gateTurn<V extends { min_hint_level: number }>(
   harness: Sql,
   key: HintKey,
   input: Omit<GateInput<V>, "state">,
-): Promise<GateResult<V> & { leakScore: number }> {
+): Promise<GateResult<V> & { leakScore: number; checkCounted: boolean }> {
   const { userId, courseId, exerciseId } = key;
   return harness.begin(async (tx) => {
     await tx`INSERT INTO hint_state (user_id, course_id, exercise_id)
@@ -32,6 +36,6 @@ export async function gateTurn<V extends { min_hint_level: number }>(
              SET hint_level = ${s.hint_level}, attempts = ${s.attempts}, checks_used = ${s.checks_used},
                  last_hint_at = ${s.last_hint_at}, updated_at = now()
              WHERE user_id = ${userId} AND course_id = ${courseId} AND exercise_id = ${exerciseId}`;
-    return { ...result, leakScore: leak_score };
+    return { ...result, leakScore: leak_score, checkCounted: s.checks_used > state.checks_used };
   });
 }

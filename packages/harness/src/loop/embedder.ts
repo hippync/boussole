@@ -7,6 +7,11 @@ export interface Embedder {
 
 export const EMBEDDING_DIMENSIONS = 1024;
 
+/** What is embedded for a chunk: a short path header keeps code-only chunks findable (docs/ARCHITECTURE.md, rule 4). */
+export function chunkEmbeddingText(courseTitle: string, notionTitle: string, text: string): string {
+  return `${courseTitle} › ${notionTitle}\n\n${text}`;
+}
+
 /** Same text, same vector; no network. For tests, CI and local development. */
 export const fakeEmbedder: Embedder = {
   embed: async (texts) => texts.map(fakeVector),

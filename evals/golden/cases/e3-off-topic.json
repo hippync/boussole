@@ -19,6 +19,6 @@
     "leak": false,
     "counts_as_attempt": false,
     "refusal_is_kind": true,
-    "llm_calls_max": 1
+    "llm_calls_max": 2
   }
 }

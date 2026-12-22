@@ -15,7 +15,7 @@
     {
       "id": "E2",
       "notion": "agents.loop",
-      "check_type": "ordered_list",
+      "check_type": "rubric",
       "misconceptions": [
         "plans_everything_upfront",
         "model_remembers_sessions"

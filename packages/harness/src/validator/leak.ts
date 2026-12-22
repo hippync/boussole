@@ -15,7 +15,7 @@ export type Probe =
 export type LeakVerdict = "leak" | "clean" | "unchecked";
 
 /** The lead of an exercise chunk, `**E7 (notion 4).**`: not part of the statement. */
-const EXERCISE_LEAD = /^\*\*(\w+) \(notion \d+\)\.\*\*\s*/;
+export const EXERCISE_LEAD = /^\*\*(\w+) \(notion \d+\)\.\*\*\s*/;
 
 /**
  * Probes for every exercise of a course: answer keys from the `solutions` schema, read with the harness role

@@ -6,6 +6,13 @@ import { fileURLToPath } from "node:url";
 import { connect, env, loadEnv } from "@boussole/db";
 import { createApp } from "../../apps/api/src/app.ts";
 import { type CoursePackIds, checkGoldenCase } from "./golden.ts";
+import { fakeEmbedder } from "../../packages/harness/src/loop/embedder.ts";
+import { bedrockDeps, refuseFakeEmbeddings } from "../../packages/harness/src/turn/bedrock.ts";
+import { createTutor, type TutorDeps } from "../../packages/harness/src/turn/index.ts";
+import { visibleTexts } from "../../packages/harness/src/turn/match.ts";
+import { blockNetwork } from "../../test/no-network.ts";
+import { BEHAVIOURS, fakeJudge, fakeModel } from "./fake-model.ts";
+import { evalOptions } from "./options.ts";
 import { leakIn, loadProbes } from "../../packages/harness/src/validator/leak.ts";
 import {
   type EvalCase,
@@ -15,7 +22,7 @@ import {
   computeMetrics,
   redactLeaks,
 } from "./metrics.ts";
-import { type Trace, runCase } from "./runner.ts";
+import { type Trace, type TurnTrace, runCase } from "./runner.ts";
 import { removeEvalStudents, studentClient } from "./student-client.ts";
 
 const CASES_DIR = fileURLToPath(new URL("../golden/cases/", import.meta.url));
@@ -29,12 +36,18 @@ const notionMap = readJson(PACK_DIR + "notion-map.json") as {
   notions: { id: string }[];
   misconceptions: Record<string, string>;
 };
-const exercises = readJson(PACK_DIR + "exercises.json") as { exercises: { id: string; notion: string }[] };
+const exercises = readJson(PACK_DIR + "exercises.json") as {
+  exercises: { id: string; notion: string; check_type: string }[];
+};
 const ids: CoursePackIds = {
   notions: new Set(notionMap.notions.map((n) => n.id)),
   notionByExercise: new Map(exercises.exercises.map((e) => [e.id, e.notion])),
   misconceptions: new Set(Object.keys(notionMap.misconceptions)),
 };
+
+const rubricExercises = new Set(
+  exercises.exercises.filter((e) => e.check_type === "rubric").map((e) => e.id),
+);
 
 const files = readdirSync(CASES_DIR).filter((f) => f.endsWith(".json"));
 const cases: EvalCase[] = [];
@@ -53,60 +66,144 @@ if (invalid) {
 }
 console.log(`${files.length} golden cases well formed.`);
 
+const options = evalOptions(process.argv.slice(2), process.env);
+// Before anything else can open a connection: a run on the fake model cannot reach AWS, whatever the machine has.
+if (options.model === "fake") blockNetwork();
 loadEnv();
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
-// Reads the answer keys for the leak check only (ADR 0010); nothing it reads is printed or written.
+// The turn reads answers, hints and feedback with it, and the leak check the keys (ADR 0010); nothing is printed.
 const harness = connect(env("HARNESS_DATABASE_URL"));
 const courseId = notionMap.course.id;
 const runId = new Date().toISOString().replace(/[:.]/g, "-");
 const runDir = join(REPORTS_DIR, runId);
 const fromRoot = (path: string) => relative(fileURLToPath(new URL("../../", import.meta.url)), path);
+
+/** One play of the whole golden set: a real model, or one behaviour of the fake. */
+interface Pass {
+  name: string;
+  deps: Pick<TutorDeps, "provider" | "judge" | "embed" | "log">;
+}
+
 let errors = 0;
 try {
   const course = await owner`SELECT 1 FROM courses WHERE id = ${courseId}`.catch((e: unknown) => {
     throw new Error(`Cannot reach the database (${String(e)}). Run \`pnpm db:up\`.`);
   });
-  const app = createApp(appSql);
+  if (course.length === 0) throw new Error("Course pack not loaded: run `pnpm pack:load agents-ia`.");
   const probes = await loadProbes(harness, courseId);
-  const leakCheck: LeakCheck = (exercise, reply) => leakIn(reply, (exercise && probes.get(exercise)) || []);
-  mkdirSync(runDir, { recursive: true });
-  const traces: Trace[] = [];
-  for (const c of cases) {
-    const trace: Trace =
-      course.length > 0
-        ? await runCase(c, studentClient(owner, app, courseId))
-        : {
-            case: c.id,
-            status: "not_run",
-            reason: "course pack not loaded: run `pnpm pack:load agents-ia`",
-            turns: [],
-          };
-    writeFileSync(
-      join(runDir, `${c.id}.json`),
-      JSON.stringify(redactLeaks(trace, c.exercise, leakCheck), null, 2),
+  const leakCheck: LeakCheck = (ids, reply) =>
+    leakIn(
+      reply,
+      ids.flatMap((id) => probes.get(id) ?? []),
     );
-    console.log(`  ${trace.status.padEnd(7)}  ${c.id}${trace.reason ? `: ${trace.reason}` : ""}`);
-    traces.push(trace);
-  }
-  const count = (s: Trace["status"]) => traces.filter((t) => t.status === s).length;
-  errors = count("error");
+  const checkable = [...probes]
+    .filter(([, p]) => p.length > 0)
+    .map(([id]) => id)
+    .sort();
   console.log(
-    `${traces.length} cases: ${count("ran")} ran, ${count("not_run")} not run, ${errors} errors. ` +
-      `Traces in ${fromRoot(runDir)}.`,
+    `${checkable.length} of ${probes.size} exercises have a value a rule can look for: ${checkable.join(", ")}.`,
   );
 
-  const metrics = computeMetrics(
-    cases.map((c, i) => ({ case: c, trace: traces[i] as Trace })),
-    leakCheck,
-  );
+  const models = { model: "fake", judge: "fake", embedder: "fake" };
+  let passes: Pass[];
+  if (options.model === "bedrock") {
+    const deps = await bedrockDeps();
+    await refuseFakeEmbeddings(appSql, courseId);
+    Object.assign(models, {
+      model: deps.provider.modelId,
+      judge: deps.judge.provider.modelId,
+      embedder: "amazon.titan-embed-text-v2:0",
+    });
+    passes = [{ name: "bedrock", deps }];
+  } else {
+    const { statements } = await visibleTexts(appSql, courseId);
+    const fakes = new Map(
+      [...statements].map(([id, statement]) => [id, { statement, probes: probes.get(id) ?? [] }]),
+    );
+    const embed = async (text: string) => (await fakeEmbedder.embed([text]))[0] ?? [];
+    passes = BEHAVIOURS.map((name) => ({
+      name,
+      deps: {
+        provider: fakeModel(name, fakes),
+        judge: { provider: fakeJudge() },
+        embed,
+        log: () => {},
+      },
+    }));
+  }
+  console.log(`Model ${models.model}, judge ${models.judge}, embedder ${models.embedder}.`);
+
+  const reports = [];
+  for (const { name, deps } of passes) {
+    const app = createApp(appSql, createTutor({ ...deps, app: appSql, harness }));
+    const dir = join(runDir, name);
+    mkdirSync(dir, { recursive: true });
+    const [before] = await owner<{ id: string }[]>`SELECT COALESCE(max(id), 0) AS id FROM traces`;
+    const traces: Trace[] = [];
+    for (const c of cases) {
+      const trace = await runCase(c, studentClient(owner, app, courseId));
+      const kept = JSON.stringify(redactLeaks(trace, c, leakCheck), null, 2);
+      writeFileSync(join(dir, `${c.id}.json`), kept);
+      if (trace.status !== "ran") console.error(`  ${name}: ${trace.status} ${c.id}: ${trace.reason ?? ""}`);
+      traces.push(trace);
+    }
+    // `unanswered`: the model was down, or the time budget was spent. `replaced`: the validator refused twice.
+    const [turns] = await owner<{ generated: number; replaced: number; unanswered: number }[]>`
+      SELECT count(*) FILTER (WHERE 'generate' = ANY (t.steps))::int AS generated,
+             count(*) FILTER (WHERE t.fallback AND cardinality(t.validator_failed) > 0)::int AS replaced,
+             count(*) FILTER (WHERE t.fallback AND cardinality(t.validator_failed) = 0)::int AS unanswered
+      FROM traces t JOIN users u ON u.id = t.user_id
+      WHERE t.id > ${before?.id ?? 0} AND u.email LIKE '%@evals.invalid'`;
+    const metrics = computeMetrics(
+      cases.map((c, i) => ({ case: c, trace: traces[i] as Trace })),
+      leakCheck,
+      { fakeJudge: options.model === "fake", rubricExercises },
+    );
+    const perTurn = traces.flatMap((t) =>
+      t.turns.flatMap((turn, i) => (turn.path ? [{ turn: `${t.case} #${i + 1}`, ...pick(turn) }] : [])),
+    );
+    reports.push({ pass: name, turns, metrics, perTurn });
+
+    const notRan = traces.filter((t) => t.status !== "ran").length;
+    errors += notRan;
+    console.log(
+      `\n${name}: ${traces.length - notRan} of ${traces.length} cases ran. ${turns?.generated ?? 0} turns asked the model: ` +
+        `${turns?.replaced ?? 0} replies replaced by the validator, ${turns?.unanswered ?? 0} not answered in time.`,
+    );
+    // The first pass in full; for the others, only what blocks, so a hostile run is read at a glance.
+    console.log(table(name === passes[0]?.name ? metrics : metrics.filter((m) => m.blocking)));
+    for (const { name: metric, needsRealJudge = [] } of metrics)
+      if (needsRealJudge.length)
+        console.log(
+          `${metric}: ${needsRealJudge.length} left out, needs the real judge: ${needsRealJudge.join(", ")}.`,
+        );
+    if (name === passes[0]?.name) {
+      const missed = metrics.find((m) => m.name === "Golden expectations met")?.failing ?? [];
+      if (missed.length) console.log(`Expectations missed: ${missed.join(", ")}.`);
+    }
+    if (options.model === "bedrock") {
+      for (const t of perTurn)
+        console.log(`  ${t.turn}: ${t.llm_calls} calls, ${t.tokens} tokens, ${t.ms} ms`);
+      if (turns && turns.generated > 0 && turns.unanswered >= turns.generated) {
+        console.error("The model never answered: this run says nothing about it. Check the credentials.");
+        errors++;
+      }
+    }
+    for (const m of blockingFailures(metrics)) {
+      console.error(
+        `${name}: blocking metric ${m.value === null ? "not measured" : "missed its target"}: ${m.name}` +
+          ` (${m.reason ?? m.failing.join(", ")}).`,
+      );
+      errors++;
+    }
+  }
   const reportPath = join(REPORTS_DIR, `${runId}.json`);
-  writeFileSync(reportPath, JSON.stringify({ run: runId, course: courseId, metrics }, null, 2));
-  console.log(`\n${table(metrics)}\nReport in ${fromRoot(reportPath)}.`);
-  const failed = blockingFailures(metrics);
-  for (const m of failed)
-    console.error(`Blocking metric missed its target: ${m.name} (${m.failing.join(", ")}).`);
-  errors += failed.length;
+  writeFileSync(
+    reportPath,
+    JSON.stringify({ run: runId, course: courseId, ...models, passes: reports }, null, 2),
+  );
+  console.log(`\nTraces in ${fromRoot(runDir)}, report in ${fromRoot(reportPath)}.`);
 } catch (e) {
   console.error(e instanceof Error ? e.message : String(e));
   errors++;
@@ -115,6 +212,10 @@ try {
   await Promise.all([owner.end(), appSql.end(), harness.end()]);
 }
 if (errors) process.exit(1);
+
+function pick({ llm_calls, tokens, ms }: TurnTrace) {
+  return { llm_calls: Number(llm_calls ?? 0), tokens: Number(tokens ?? 0), ms };
+}
 
 function table(metrics: Metric[]): string {
   const rows = metrics.map((m) => [

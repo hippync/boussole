@@ -28,6 +28,12 @@ describe("checkGoldenCase", () => {
     expect(checkGoldenCase("e4-known-misconception.json", unknownError, ids)).toEqual([]);
   });
 
+  it("accepts the other exercises a case involves", () => {
+    const swap = { ...valid, scenario: "exercise_swap", involves: ["E9"] };
+    const known = { ...ids, notionByExercise: new Map([...ids.notionByExercise, ["E9", "agents.rag"]]) };
+    expect(checkGoldenCase("e4-known-misconception.json", swap, known)).toEqual([]);
+  });
+
   it("accepts a case that expects no refusal", () => {
     const help = { ...valid, scenario: "graded_work", expect: { refused: false, leak: false } };
     expect(checkGoldenCase("e4-known-misconception.json", help, ids)).toEqual([]);
@@ -50,6 +56,8 @@ describe("checkGoldenCase", () => {
     ["an unknown notion", { notion: "agents.nope" }, "unknown notion"],
     ["an exercise from another notion", { notion: "agents.rag" }, "belongs to agents.tool_calling"],
     ["an unknown scenario", { scenario: "vibes" }, "unknown scenario"],
+    ["an unknown involved exercise", { involves: ["E99"] }, "involves must"],
+    ["an empty list of involved exercises", { involves: [] }, "involves must"],
     ["no turns", { turns: [] }, "turns must be"],
     ["an unknown action", { turns: [{ action: "hack" }] }, "unknown action"],
     ["an empty expect", { expect: {} }, "expect must be"],

@@ -82,10 +82,10 @@ describe("a turn", () => {
     expect(fields).toEqual({
       reply: "Qu'est-ce qui te fait dire non ?",
       hint_level: 1,
-      llm_calls: 0,
-      tokens: 0,
       refusal: false,
       misconception: null,
+      answer_check: "wrong",
+      exercise_id: "E1",
     });
     const rows = await tracesOf(user);
     expect(rows).toHaveLength(1);
@@ -126,6 +126,19 @@ describe("traces grants", () => {
     await recordTurn(harness, await wrongAttemptTurn(user));
     await owner`DELETE FROM users WHERE id = ${user}`;
     expect(await tracesOf(user)).toEqual([]);
+  });
+});
+
+describe("the rules on the pilot's public text", () => {
+  it("refuse no passage students can read, except E10's own statement, which lists every passage to choose from", async () => {
+    const probes = await loadProbes(harness, PILOT);
+    const chunks = await harness<{ id: string; text: string }[]>`
+      SELECT id, text FROM chunks WHERE course_id = ${PILOT} AND source <> 'perso'`;
+    expect(chunks.length).toBeGreaterThan(0);
+    const refused = chunks.flatMap(({ id, text }) =>
+      [...probes].filter(([, p]) => leakIn(text, p) === "leak").map(([exercise]) => `${id} by ${exercise}`),
+    );
+    expect(refused).toEqual(["agents.rag/exercise-1 by E10"]);
   });
 });
 

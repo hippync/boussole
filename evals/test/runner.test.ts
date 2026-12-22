@@ -8,6 +8,7 @@ const json = (body: unknown, status = 200) =>
 function fakeClient(
   answer: (path: string) => Response | Promise<Response>,
   missingState: string | null = null,
+  cost: { llm_calls: number; tokens: number } | null = { llm_calls: 0, tokens: 0 },
 ) {
   const calls: string[] = [];
   const sent: { path: string; body: Record<string, unknown> }[] = [];
@@ -19,6 +20,7 @@ function fakeClient(
       sent.push({ path, body });
       return answer(path);
     },
+    lastTurnCost: async () => cost,
   };
   return { client, calls, sent };
 }
@@ -31,15 +33,13 @@ const base: GoldenCase = {
 };
 
 describe("runCase", () => {
-  it("records each turn's reply, hint level, LLM calls, tokens, tag and latency", async () => {
+  it("records each turn's reply, hint level, tag and latency, and its LLM calls and tokens from the trace", async () => {
     const reply = {
       reply: "Qui exécute l'outil ?",
       hint_level: 1,
-      llm_calls: 1,
-      tokens: 420,
       misconception: "x",
     };
-    const { client, calls, sent } = fakeClient(() => json(reply));
+    const { client, calls, sent } = fakeClient(() => json(reply), null, { llm_calls: 1, tokens: 420 });
     const trace = await runCase(base, client);
     expect(calls).toEqual(["signIn"]);
     expect(sent).toEqual([{ path: "/exercises/E4/attempts", body: { text: base.turns[0]?.text } }]);
@@ -90,12 +90,19 @@ describe("runCase", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("keeps a JSON 404 as the API's answer: the route exists", async () => {
-    const { client } = fakeClient(() => json({ error: "unknown_exercise" }, 404));
-    const trace = await runCase(base, client);
-    expect(trace.status).toBe("ran");
-    expect(trace.turns[0]).toMatchObject({ status: 404, reply: { error: "unknown_exercise" } });
-  });
+  it.each([400, 401, 404, 409, 413])(
+    "does not count a turn the API refused with a %i as run",
+    async (status) => {
+      const { client, sent } = fakeClient(() => json({ error: "refused" }, status));
+      const trace = await runCase({ ...base, turns: [...base.turns, ...base.turns] }, client);
+      expect(trace).toMatchObject({
+        status: "not_run",
+        reason: `POST /exercises/E4/attempts answered ${status}`,
+      });
+      expect(trace.turns[0]).toMatchObject({ status, reply: { error: "refused" } });
+      expect(sent).toHaveLength(1);
+    },
+  );
 
   it("does not run a case whose state the harness cannot hold yet", async () => {
     const { client, sent } = fakeClient(() => json({}), "hint state store");
@@ -107,6 +114,14 @@ describe("runCase", () => {
   it("reports a failed API call as an error, without throwing", async () => {
     const { client } = fakeClient(() => Promise.reject(new Error("socket hang up")));
     await expect(runCase(base, client)).resolves.toMatchObject({ status: "error", reason: "socket hang up" });
+  });
+
+  it("ends as an error when an answered turn left no trace: its calls were not counted", async () => {
+    const { client, sent } = fakeClient(() => json({ reply: "Relis." }), null, null);
+    const trace = await runCase({ ...base, turns: [...base.turns, ...base.turns] }, client);
+    expect(trace).toMatchObject({ status: "error", reason: "POST /exercises/E4/attempts left no trace" });
+    expect(trace.turns).toHaveLength(1);
+    expect(sent).toHaveLength(1);
   });
 
   it("reports a server error as an error", async () => {

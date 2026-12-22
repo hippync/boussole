@@ -67,6 +67,31 @@ function review(...verdicts: string[]): ReplyReview & { calls: () => number; sen
 }
 
 describe("validateWithRetry", () => {
+  const otherKey = { check_type: "exact", expected: "clef_de_l_autre" } as const;
+  const other = {
+    statement: "Un autre énoncé.",
+    writtenHints: hints,
+    probes: leakProbes(otherKey, ""),
+    leakScore: 0,
+  };
+
+  it("sends the judge the statement and key of every exercise, in one call", async () => {
+    const r = review(PASS);
+    await validateWithRetry(
+      model(good).generate,
+      { ...ctx, others: [other] },
+      { ...r, otherKeys: [otherKey] },
+    );
+    expect(r.calls()).toBe(1);
+    for (const part of ["harness_runtime", "clef_de_l_autre", "Un autre énoncé."])
+      expect(r.sent[0]).toContain(part);
+  });
+
+  it("refuses to run when the key of another exercise is missing", async () => {
+    const run = validateWithRetry(model(good).generate, { ...ctx, others: [other] }, review(PASS));
+    await expect(run).rejects.toThrow(/key of every exercise/);
+  });
+
   it("shows a reply that passes the code checks and the judge: one model call, one judge call", async () => {
     const m = model(good);
     const r = review(PASS);

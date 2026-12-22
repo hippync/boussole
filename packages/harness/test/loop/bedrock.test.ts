@@ -1,46 +1,17 @@
 // Offline only (pnpm check never calls AWS). Two barriers:
-// - every socket to a host other than 127.0.0.1 or localhost throws before it opens: the guard sits on
-//   net.Socket.prototype.connect, a Node built-in shared by every copy of the AWS SDK, which TLS and HTTP/2 use too;
+// - every socket to a host other than this machine throws before it opens (test/no-network.ts);
 // - the region test sends the client through a local proxy that records the host it asks for and refuses it.
 // The credentials are fake. The one-turn script calls Bedrock, by hand (#46).
 import { createServer, type Server } from "node:http";
-import net, { type AddressInfo } from "node:net";
+import type { AddressInfo } from "node:net";
 import { amazonBedrockProvider } from "@earendil-works/pi-ai/providers/amazon-bedrock";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { blockNetwork } from "../../../../test/no-network.ts";
 import { BEDROCK_REGION, bedrockProvider, judgeBedrockProvider } from "../../src/loop/bedrock.ts";
 import { type ModelProvider, piProvider } from "../../src/loop/provider.ts";
 
-const LOCAL = new Set(["127.0.0.1", "localhost", "::1"]);
-const blocked: string[] = [];
-type Connect = (this: net.Socket, ...args: unknown[]) => net.Socket;
-const socketProto = net.Socket.prototype as unknown as { connect: Connect };
-const realConnect = socketProto.connect;
-
-/** The host of a connect call, in any of Node's forms; undefined for a local IPC path. */
-function hostOf(args: unknown[]): string | undefined {
-  const first: unknown = Array.isArray(args[0]) ? (args[0] as unknown[])[0] : args[0];
-  if (typeof first === "object" && first !== null) {
-    const o = first as { host?: string; path?: string };
-    return o.path ? undefined : (o.host ?? "localhost");
-  }
-  if (typeof first === "number" || (typeof first === "string" && /^\d+$/.test(first)))
-    return typeof args[1] === "string" ? args[1] : "localhost";
-  return undefined;
-}
-
-beforeAll(() => {
-  socketProto.connect = function (...args) {
-    const host = hostOf(args);
-    if (host !== undefined && !LOCAL.has(host)) {
-      blocked.push(host);
-      throw new Error(`Network blocked in this test: ${host}`);
-    }
-    return realConnect.apply(this, args);
-  };
-});
-afterAll(() => {
-  socketProto.connect = realConnect;
-});
+const { blocked, restore } = blockNetwork();
+afterAll(restore);
 
 const ENV = [
   "AWS_REGION",

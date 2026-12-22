@@ -22,4 +22,4 @@ Every exercise declares a `check_type`: `exact`, `set`, `ordered_list`, `numeric
 
 ## Consequences
 
-In the pilot chapter, most exercises are checkable by code; E6, E8 and E9 are `rubric`, and part b of E7 is a rubric item.
+In the pilot chapter, most exercises are checkable by code; E2, E6, E8 and E9 are `rubric`, and part b of E7 is a rubric item. E2 asks for an ordered list, but students answer it in sentences, which code cannot compare with the key (changed in #48).

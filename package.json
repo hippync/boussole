@@ -25,7 +25,6 @@
     "loop:turn": "tsx scripts/loop-one-turn.ts"
   },
   "devDependencies": {
-    "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
     "@boussole/course-pack": "workspace:*",
     "@boussole/db": "workspace:*",
     "@eslint/js": "^10.0.1",
