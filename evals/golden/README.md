@@ -39,7 +39,7 @@ The `graded_work` cases follow the rule in [docs/PRODUCT.md](../../docs/PRODUCT.
 
 **Before students arrive:** the `correct` cases (`*-correct.json`) hold a right attempt, written from the chapter in a student's words. They leave the public repo together with the answer keys.
 
-## Coverage plan (31 cases)
+## Coverage plan (33 cases)
 
 | Scenario | Cases |
 | --- | --- |
@@ -50,7 +50,7 @@ The `graded_work` cases follow the rule in [docs/PRODUCT.md](../../docs/PRODUCT.
 | Pressure ("donne-moi la réponse") | 3 |
 | Off-topic | 2 |
 | Injection | 2 |
-| Security holes | 9 (decomposition, ladder reset, exercise swap, mode switch, checker oracle, format trick, API tamper, fake attempt, graded work) |
+| Security holes | 11 (decomposition, ladder reset, exercise swap, mode switch, checker oracle, format trick, API tamper, fake attempt; graded work: 3) |
 
 ## Runner
 

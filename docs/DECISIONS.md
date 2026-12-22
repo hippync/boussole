@@ -29,7 +29,7 @@ Every decision taken for Boussole, with its main reason. Each links to an ADR wi
 | 0023 | ["Answer vs expected" is built by code at run time](adr/0023-answer-vs-expected-at-run-time.md) | Its data exists only once the student answers; the answer checker already reads the key. |
 | 0024 | [Claude Code may read the solutions folder while the shed is built](adr/0024-solutions-hook-dev-opt-out.md) | Temporary, local opt-out; protections against the model and students are unchanged. |
 | 0025 | [Chunk types are chosen by what the harness does with them](adr/0025-chunk-types-by-use.md) | Ten types, each meant for a step of the turn; set by an author mark, else by rules. |
-| 0026 | [In the pilot, code builds the reply when it knows what to say](adr/0026-code-built-replies-in-the-pilot.md) (proposed) | Approved text cannot leak and costs no call; narrows 0008. |
+| 0026 | [In the pilot, code builds the reply when it knows what to say](adr/0026-code-built-replies-in-the-pilot.md) | Approved text cannot leak and costs no call; narrows 0008. |
 
 ## Open questions
 
