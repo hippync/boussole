@@ -96,67 +96,63 @@ describe("checkOrderedList", () => {
   });
 });
 
-/** Common ways to write an order of three letters. */
+/** Every way of writing an order that is read: only link words, punctuation, right arrows and numbering around it. */
 const LETTER_FORMS: [string, (l: string[]) => string][] = [
   ["commas", (l) => l.join(", ")],
   ["puis", (l) => l.join(" puis ")],
   ["puis, lower case", (l) => l.join(" puis ").toLowerCase()],
+  ["then, and", ([x, y, z]) => `${x} then ${y} and ${z}`],
   ["a last et", ([x, y, z]) => `${x}, ${y} et ${z}`],
   ["hyphens", (l) => l.join("-")],
   ["hyphens, lower case", (l) => l.join("-").toLowerCase()],
+  ["spaced hyphens", (l) => l.join(" - ")],
+  ["spaced slashes", (l) => l.join(" / ")],
   ["numbers on one line", ([x, y, z]) => `1) ${x} 2) ${y} 3) ${z}`],
   ["numbers and points on one line", ([x, y, z]) => `1. ${x} 2. ${y} 3. ${z}`],
   ["bare numbers", ([x, y, z]) => `1 ${x} 2 ${y} 3 ${z}`],
-  ["spaced hyphens", (l) => l.join(" - ")],
-  ["spaced slashes", (l) => l.join(" / ")],
   ["closing brackets", (l) => l.map((x) => `${x})`).join(", ")],
   ["closing brackets, one per line", (l) => l.map((x) => `${x})`).join("\n")],
-  ["quotes", (l) => l.map((x) => `'${x}'`).join(", ")],
-  ["D'abord", ([x, y, z]) => `D'abord ${x}, ensuite ${y}, enfin ${z}`],
+  ["D'abord", ([x, y, z]) => `D'abord ${x}, ensuite ${y}, enfin ${z}.`],
   ["a curly apostrophe", ([x, y, z]) => `D’abord ${x}, ensuite ${y}, enfin ${z}`],
   ["C'est", ([x, y, z]) => `C'est ${x}, puis ${y}, puis ${z}`],
-  ["the verb a in a sentence", ([x, y, z]) => `Le modèle fait ${x}, puis ${y}, et il a fini avec ${z}.`],
-  ["A mon avis", (l) => `A mon avis, ${l.join(", ")}`],
-  ["À mon avis", (l) => `À mon avis, ${l.join(", ")}`],
-  ["à in a sentence", ([x, y, z]) => `On passe de ${x} à ${y}, puis on finit à l'étape ${z}`],
-  ["a temperature", ([x, y, z]) => `${x}, puis ${y} qui renvoie −5 °C, puis ${z}`],
-  ["ranks in words", ([x, y, z]) => `${x} en premier, ${y} en deuxième, ${z} en dernier`],
-  ["ranks in digits", ([x, y, z]) => `${x} = 1, ${y} = 2, ${z} = 3`],
-  ["a count of steps", (l) => `Les 3 étapes : ${l.join(", ")}`],
-  ["a compact word in a sentence", (l) => `Ma réponse : ${l.join("")}`],
-  ["a doubt before", (l) => `Je ne suis pas sûr : ${l.join(", ")}`],
-  ["a doubt after", (l) => `${l.join(" puis ")}, mais je ne suis pas sûr`],
+  ["L'ordre est", (l) => `L'ordre est ${l.join(" → ")}`],
+  ["Dans l'ordre", (l) => `Dans l'ordre : ${l.join(" -> ")}`],
+  ["Ma réponse est", (l) => `Ma réponse est ${l.join(" => ")}`],
+  ["La réponse", (l) => `La réponse : ${l.join(" > ")}`],
+  ["je pense que", (l) => `Je pense que c'est ${l.join(" puis ")}`],
+  ["je dirais", (l) => `je dirais ${l.join(", ")}`],
+  ["a compact word after link words", (l) => `Ma réponse : ${l.join("")}`],
 ];
 
 describe("checkOrderedList on a key of single letters", () => {
   const key = ["C", "A", "B"];
-  const wrongOrders = ["ABC", "ACB", "BAC", "BCA", "CBA"].map((o) => [...o]);
+  const orders = ["CAB", "ABC", "ACB", "BAC", "BCA", "CBA"].map((o) => [...o]);
 
-  it.each(LETTER_FORMS)("with %s: accepts the right order, refuses the five others", (_, write) => {
-    expect(checkOrderedList(key, write(key))).toBe(true);
-    for (const order of wrongOrders) {
-      expect([order, checkOrderedList(key, write(order))]).toEqual([order, false]);
-      // The same text is right for the key it spells: it was read, not just rejected.
-      expect([order, checkOrderedList(order, write(order))]).toEqual([order, true]);
-    }
+  it.each(LETTER_FORMS)("with %s: each order is right for its own key only", (_, write) => {
+    for (const written of orders)
+      for (const expected of orders) {
+        const right = written === expected;
+        expect([written, expected, checkOrderedList(expected, write(written))]).toEqual([
+          written,
+          expected,
+          right,
+        ]);
+      }
   });
 
   it.each([
     ["a missing letter", "C puis B"],
     ["a repeated letter", "C puis A puis A puis B"],
     ["a letter that is not in the key", "C puis A puis B puis D"],
-    ["a corrected order", "C, B, A, non plutôt C, A, B"],
-    ["two orders", "C, A, B ou C, B, A"],
-    ["two compact orders", "CAB ou CBA"],
     ["the same order twice", "C, A, B. Donc C, A, B"],
-    ["a denied order", "Ce n'est pas C, A, B"],
-    ["a denied compact order", "Ce n'est pas CAB"],
+    ["the same order twice, with link words only", "C, A, B, enfin C, A, B"],
+    ["a compact word with a missing letter", "Ma réponse : CB"],
+    ["a compact word with a repeated letter", "Ma réponse : CAAB"],
+    ["a compact word in lower case", "Ma réponse : cab"],
+    ["a compact word and other letters", "Ma réponse : CAB, C"],
     ["the C of C'est as a letter", "C'est A puis B"],
-    ["the word A as a letter", "C, puis A mon avis B"],
     ["à as a letter", "C puis à puis B"],
-    ["the verb a as a letter", "Le modèle fait C, il a fini, puis B"],
-    ["the C of °C as a letter", "−5 °C, puis A, puis B"],
-    ["a text with no letter", "je ne sais pas"],
+    ["a text with no letter", "Je pense que"],
   ])("refuses %s", (_, attempt) => {
     expect(checkOrderedList(key, attempt)).toBe(false);
   });
@@ -165,31 +161,23 @@ describe("checkOrderedList on a key of single letters", () => {
     expect(checkOrderedList(["D", "A", "B"], "D'abord A puis B")).toBe(false);
   });
 
-  // Each text cites the letters in the order of the key next to it, but means another order.
   it.each([
-    ["CAB", "C après A après B"],
-    ["CAB", "C ← A ← B"],
-    ["CAB", "C <- A <- B"],
-    ["CAB", "C, précédé de A, précédé de B"],
-    ["CAB", "C, A, B dans l'ordre inverse"],
-    ["CAB", "C, mais d'abord A, puis B"],
-    ["ACB", "Avant A il y a C, et B à la fin"],
-    ["BCA", "B en dernier, C en premier, A en deuxième"],
-    ["BCA", "B en dernier, C, A"],
-    ["ACB", "2) A 1) C 3) B"],
-    ["ACB", "A = 2, C = 1, B = 3"],
-    ["ACB", "A, C en premier, B"],
-  ])("with the key %s, refuses %j", (order, attempt) => {
-    expect(checkOrderedList([...order], attempt)).toBe(false);
-  });
-
-  it.each([
-    "C, A, B : C vient en premier car A en dépend",
-    "C, après A, après B",
-    "a) C b) A c) B",
-    "je pense que c'est c puis a puis b",
-  ])("known limit: loses the right answer %j rather than guess", (attempt) => {
-    expect(checkOrderedList(key, attempt)).toBe(false);
+    ["another word", "C, A, B, mais c'est faux"],
+    ["another word", "C après A après B"],
+    ["another word", "A mon avis, C, A, B"],
+    ["another word", "C en premier, A en deuxième, B en dernier"],
+    ["a corrected order", "C, B, A, non plutôt C, A, B"],
+    ["a left arrow", "C ← A ← B"],
+    ["a left arrow", "C <- A <- B"],
+    ["another sign", "C = A = B"],
+    ["numbers that do not go up", "2) C 1) A 3) B"],
+    ["numbers that do not start at 1", "2) C 3) A 4) B"],
+    ["numbers on some letters only", "1) C A 2) B"],
+    ["numbers after the letters", "C 1 A 2 B 3"],
+    ["another number", "D'abord C, puis A, puis B 4"],
+  ])("does not interpret a text with %s, whatever the key order: %j", (_, attempt) => {
+    for (const expected of orders)
+      expect([expected, checkOrderedList(expected, attempt)]).toEqual([expected, false]);
   });
 });
 
