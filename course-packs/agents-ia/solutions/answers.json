@@ -30,14 +30,14 @@
     }
   },
   "E2": {
-    "check_type": "ordered_list",
-    "expected": [
-      "system+tools",
-      "user:question",
-      "assistant:tool_use(Québec)",
-      "user:tool_result(-5 °C, même tool_use_id)"
-    ],
-    "normalize": "labels; the UI offers message blocks to order"
+    "check_type": "rubric",
+    "rubric": [
+      "Le premier message est la question de l'utilisateur sur la météo. Citer aussi les instructions système ou la liste des outils est accepté, mais pas exigé.",
+      "Le message suivant est la demande d'appel de get_weather pour Québec, faite par le modèle (assistant, tool_use).",
+      "Le message suivant est le résultat de l'outil pour Québec, −5 °C (tool_result).",
+      "Ces messages sont dans cet ordre et la liste s'arrête au résultat pour Québec."
+    ]
+
   },
   "E3": {
     "check_type": "per_item",
