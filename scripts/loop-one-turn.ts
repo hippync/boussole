@@ -11,7 +11,7 @@ import { PROMPT_VERSION } from "../packages/harness/src/loop/prompts.ts";
 import { visibleChunkIds } from "../packages/harness/src/loop/tools.ts";
 import { validateWithRetry } from "../packages/harness/src/validator/run.ts";
 import { DEFAULT_LEAK_THRESHOLD } from "../packages/harness/src/validator/validate.ts";
-import { titanEmbedder } from "./pack/embedder.ts";
+import { titanEmbedder } from "../packages/harness/src/loop/embedder.ts";
 
 const { values } = parseArgs({
   options: { course: { type: "string", default: "agents-ia" }, notion: { type: "string" } },

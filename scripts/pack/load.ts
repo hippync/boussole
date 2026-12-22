@@ -14,7 +14,11 @@ import {
 } from "@boussole/course-pack";
 import type { Sql } from "@boussole/db";
 import { z } from "zod";
-import { EMBEDDING_DIMENSIONS, type Embedder } from "./embedder.ts";
+import {
+  chunkEmbeddingText,
+  EMBEDDING_DIMENSIONS,
+  type Embedder,
+} from "../../packages/harness/src/loop/embedder.ts";
 
 const NotionMapFile = z.object({
   course: z.object({ id: z.string().min(1), title: z.string().min(1) }),
@@ -65,10 +69,9 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
   refuseBadVisuals(map.notions, chunks, exercises, answers, visuals);
   refuseHiddenText(chunks, hints, feedback);
 
-  // A short path header keeps code-only chunks findable (docs/ARCHITECTURE.md, chunking rule 4).
   const titles = new Map(map.notions.map((n) => [n.id, n.title]));
   const vectors = await embedder.embed(
-    chunks.map((c) => `${map.course.title} › ${titles.get(c.notion) ?? c.notion}\n\n${c.text}`),
+    chunks.map((c) => chunkEmbeddingText(map.course.title, titles.get(c.notion) ?? c.notion, c.text)),
   );
   const rows = chunks.map((chunk, i) => {
     const v = vectors[i];

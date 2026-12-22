@@ -4,7 +4,7 @@
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { connect, env, loadEnv } from "@boussole/db";
-import { fakeEmbedder, titanEmbedder } from "./pack/embedder.ts";
+import { fakeEmbedder, titanEmbedder } from "../packages/harness/src/loop/embedder.ts";
 import { loadPack } from "./pack/load.ts";
 
 const { positionals, values } = parseArgs({

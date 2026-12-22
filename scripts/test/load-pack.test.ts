@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, env } from "@boussole/db";
 import { afterAll, describe, expect, it } from "vitest";
-import { fakeEmbedder } from "../pack/embedder.ts";
+import { fakeEmbedder } from "../../packages/harness/src/loop/embedder.ts";
 import { proposeChunks } from "@boussole/course-pack";
 import { loadPack } from "../pack/load.ts";
 import { createStudent } from "../../test/fixtures.ts";
