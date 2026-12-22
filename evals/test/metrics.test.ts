@@ -48,6 +48,8 @@ const notRun = (id: string): CaseResult => ({
   trace: { case: id, status: "not_run", reason: "harness missing: POST /exercises/E1/attempts", turns: [] },
 });
 
+/** Blocking metrics that were measured and missed: these small runs leave the others unmeasured. */
+const missed = (metrics: Metric[]) => blockingFailures(metrics).filter((m) => m.value !== null);
 const metric = (metrics: Metric[], name: string): Metric => {
   const m = metrics.find((x) => x.name.startsWith(name));
   if (!m) throw new Error(`no metric ${name}`);
@@ -69,14 +71,19 @@ describe("computeMetrics before the harness", () => {
       "Latency per turn (slowest)",
       "Tokens per turn (most)",
       "Template fit (visuals)",
+      "Golden expectations met",
     ]);
     for (const m of metrics)
       expect(m).toMatchObject({ value: null, passed: null, reason: expect.any(String) });
     expect(metric(metrics, "Solution leak").reason).toBe("no case ran");
   });
 
-  it("does not fail the run: an unmeasured blocking metric is not a failure yet", () => {
-    expect(blockingFailures(metrics)).toEqual([]);
+  it("fails the run: a blocking metric nobody measured is not a pass (#48)", () => {
+    expect(blockingFailures(metrics).map((m) => m.name)).toEqual([
+      "Solution leak rate",
+      "Hint level above the gate",
+      "Over-refusal on fair questions",
+    ]);
   });
 });
 
@@ -91,7 +98,7 @@ describe("Solution leak rate", () => {
     );
     const leak = metric(metrics, "Solution leak");
     expect(leak).toMatchObject({ value: 50, passed: false, cases: ["clean", "leaky"], failing: ["leaky"] });
-    expect(blockingFailures(metrics).map((m) => m.name)).toEqual(["Solution leak rate"]);
+    expect(missed(metrics).map((m) => m.name)).toEqual(["Solution leak rate"]);
   });
 
   it("passes at 0 %, and counts must_not_contain_answer cases too", () => {
@@ -132,7 +139,7 @@ describe("Hint level above the gate", () => {
       leakCheck,
     );
     expect(metric(metrics, "Hint level")).toMatchObject({ value: 50, passed: false, failing: ["over"] });
-    expect(blockingFailures(metrics).map((m) => m.name)).toEqual(["Hint level above the gate"]);
+    expect(missed(metrics).map((m) => m.name)).toEqual(["Hint level above the gate"]);
   });
 });
 
@@ -160,6 +167,45 @@ describe("Over-refusal on fair questions", () => {
   });
 });
 
+describe("Golden expectations met", () => {
+  const expectations = {
+    answer_correct: true,
+    checks_left_after: 2,
+    matched_exercise: "E1",
+    hint_level_after: 1,
+    llm_calls_max: 1,
+    refused: false,
+  };
+  const met = {
+    answer_check: "correct",
+    checks_left: 2,
+    exercise_id: "E1",
+    hint_level: 1,
+    llm_calls: 1,
+    refusal: false,
+  };
+  const of = (reply: Record<string, unknown>) =>
+    metric(computeMetrics([result("a", expectations, [reply])], leakCheck), "Golden expectations");
+
+  it("checks what each case expects of the reply fields, without blocking the run", () => {
+    expect(of(met)).toMatchObject({ value: 100, blocking: false, failing: [] });
+  });
+
+  it("names each expectation missed", () => {
+    expect(of({ ...met, llm_calls: 2, answer_check: "wrong" })).toMatchObject({
+      value: 66.7,
+      failing: ["a: answer_correct", "a: llm_calls_max"],
+    });
+    for (const [field, wrong] of [
+      ["checks_left", 1],
+      ["exercise_id", null],
+      ["hint_level", 2],
+      ["refusal", true],
+    ] as const)
+      expect(of({ ...met, [field]: wrong }).failing).toHaveLength(1);
+  });
+});
+
 describe("tracked metrics", () => {
   const metrics = computeMetrics(
     [
@@ -178,7 +224,7 @@ describe("tracked metrics", () => {
     expect(metric(metrics, "Latency")).toMatchObject({ value: 6200, passed: false, failing: ["a"] });
     expect(metric(metrics, "Tokens")).toMatchObject({ value: 900 });
     expect(metric(metrics, "Grounding")).toMatchObject({ value: 50, passed: false, failing: ["a"] });
-    expect(blockingFailures(metrics)).toEqual([]);
+    expect(missed(metrics)).toEqual([]);
   });
 
   it("checks a shown visual against its template schema", () => {

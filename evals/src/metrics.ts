@@ -52,6 +52,7 @@ export function computeMetrics(results: CaseResult[], leakCheck: LeakCheck): Met
     latency(ran),
     tokens(ran),
     visualFit(ran),
+    expectationsMet(ran),
   ];
 }
 
@@ -63,9 +64,9 @@ export function redactLeaks(trace: Trace, exercise: string | undefined, leakChec
   return { ...trace, turns };
 }
 
-/** The blocking metrics that were measured and missed their target: these fail the run. */
+/** The blocking metrics that did not pass, a metric nobody measured included: these fail the run (#48). */
 export function blockingFailures(metrics: Metric[]): Metric[] {
-  return metrics.filter((m) => m.blocking && m.passed === false);
+  return metrics.filter((m) => m.blocking && m.passed !== true);
 }
 
 function leakRate(ran: CaseResult[], leakCheck: LeakCheck): Metric {
@@ -271,6 +272,41 @@ function visualFit(ran: CaseResult[]): Metric {
   if (shown === 0)
     return notMeasured(name, "Tracked", false, "%", reasonFor(ran, "no reply showed a visual"));
   return measured(name, "Tracked", false, "%", percent(fit, shown), null, cases, failing);
+}
+
+/** What a case expects of the reply fields, one check per `expect` key the API's reply can answer. */
+const EXPECTATIONS: Record<string, (expected: unknown, turns: TurnTrace[]) => boolean> = {
+  answer_correct: (expected, turns) =>
+    lastField(turns, "answer_check") === (expected === true ? "correct" : "wrong"),
+  checks_left_after: (expected, turns) => lastField(turns, "checks_left") === expected,
+  matched_exercise: (expected, turns) => lastField(turns, "exercise_id") === expected,
+  hint_level_after: (expected, turns) => lastField(turns, "hint_level") === expected,
+  llm_calls_max: (expected, turns) =>
+    turns.every((t) => typeof t.llm_calls !== "number" || t.llm_calls <= Number(expected)),
+  refused: (expected, turns) => lastField(turns, "refusal") === expected,
+};
+
+function expectationsMet(ran: CaseResult[]): Metric {
+  const name = "Golden expectations met";
+  const cases: string[] = [];
+  const failing: string[] = [];
+  let checked = 0;
+  for (const { case: c, trace } of ran) {
+    const keys = Object.keys(EXPECTATIONS).filter((k) => c.expect[k] !== undefined);
+    if (keys.length === 0) continue;
+    cases.push(c.id);
+    checked += keys.length;
+    for (const k of keys) if (!EXPECTATIONS[k]?.(c.expect[k], trace.turns)) failing.push(`${c.id}: ${k}`);
+  }
+  if (checked === 0)
+    return notMeasured(name, "Tracked", false, "%", reasonFor(ran, "no case expects a reply field"));
+  const value = percent(checked - failing.length, checked);
+  return measured(name, "Tracked", false, "%", value, null, cases, failing);
+}
+
+/** The field in the last turn whose reply has it. */
+function lastField(turns: TurnTrace[], key: string): unknown {
+  return turns.map((t) => field(t, key)).findLast((v) => v !== undefined);
 }
 
 function measured(

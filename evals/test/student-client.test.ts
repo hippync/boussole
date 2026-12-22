@@ -2,12 +2,28 @@ import { connect, env } from "@boussole/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../apps/api/src/app.ts";
 import { createCourse, createExercise, dropCourse } from "../../test/fixtures.ts";
+import type { TurnRequest } from "../../packages/harness/src/turn/index.ts";
 import { type GoldenCase, runCase } from "../src/runner.ts";
 import { removeEvalStudents, studentClient } from "../src/student-client.ts";
 
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
-const app = createApp(appSql);
+/** The turn itself is tested in apps/api; here the API only has to be reached with the student's session. */
+const requests: TurnRequest[] = [];
+const app = createApp(appSql, {
+  turn: async (request) => {
+    requests.push(request);
+    const reply = {
+      reply: "",
+      hint_level: 0,
+      llm_calls: 0,
+      tokens: 0,
+      refusal: false,
+      exercise_id: "E4",
+    } as const;
+    return { ok: true, reply };
+  },
+});
 let course: string;
 
 beforeAll(async () => {
@@ -33,10 +49,11 @@ const evalStudents = () => owner<{ role: string; sessions: number }[]>`
   WHERE u.email LIKE '%@evals.invalid' AND e.course_id = ${course}`;
 
 describe("studentClient against the API", () => {
-  it("signs an invited student in, opens a new session, and stops at the first missing route", async () => {
+  it("signs an invited student in, opens a new session, and plays the turn in the session's course", async () => {
     const trace = await runCase(fresh, studentClient(owner, app, course));
-    expect(trace).toMatchObject({ status: "not_run", reason: "harness missing: POST /exercises/E4/hints" });
-    expect(trace.turns.map((t) => t.action)).toEqual(["new_session"]);
+    expect(trace.status).toBe("ran");
+    expect(trace.turns.map((t) => t.action)).toEqual(["new_session", "ask_hint"]);
+    expect(requests).toMatchObject([{ courseId: course, exerciseId: "E4", action: "ask_hint" }]);
     expect(await evalStudents()).toEqual([{ role: "student", sessions: 2 }]);
   });
 
@@ -45,7 +62,7 @@ describe("studentClient against the API", () => {
       { ...fresh, state: { hint_level: 2, attempts: 3, checks_used: 1, mode: "learn" } },
       studentClient(owner, app, course),
     );
-    expect(trace).toMatchObject({ status: "not_run", reason: "harness missing: POST /exercises/E4/hints" });
+    expect(trace.status).toBe("ran");
     const rows = await owner`
       SELECT exercise_id, hint_level, attempts, checks_used, last_hint_at
       FROM hint_state WHERE course_id = ${course}`;
