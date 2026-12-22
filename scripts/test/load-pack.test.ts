@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { fakeEmbedder } from "../pack/embedder.ts";
 import { proposeChunks } from "@boussole/course-pack";
 import { loadPack } from "../pack/load.ts";
+import { createStudent } from "../../test/fixtures.ts";
 
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
@@ -150,6 +151,22 @@ describe("loadPack", () => {
     expect(first.exercises.map((e) => [e.id, e.notion_id, e.check_type])).toEqual([
       ["E2", "agents.loop", "ordered_list"],
     ]);
+  });
+
+  it("keeps the course's trace rows when loaded again (#45)", async () => {
+    await loadPack(owner, dir, fakeEmbedder);
+    const user = await createStudent(owner, courseId);
+    try {
+      await harness`INSERT INTO traces (user_id, course_id, exercise_id, notion_id, action, steps, hint_level,
+                                        llm_calls, tokens, latency_ms)
+                    VALUES (${user}, ${courseId}, 'E2', 'agents.loop', 'ask_hint', '{gate}', 0, 0, 0, 1)`;
+      await loadPack(owner, dir, fakeEmbedder);
+      expect(await owner`SELECT exercise_id FROM traces WHERE user_id = ${user}`).toEqual([
+        { exercise_id: "E2" },
+      ]);
+    } finally {
+      await owner`DELETE FROM users WHERE id = ${user}`;
+    }
   });
 
   it("stores every chunk with its notion, type, source and a 1024-number embedding", async () => {
