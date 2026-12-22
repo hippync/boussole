@@ -474,6 +474,8 @@ describe("a model reply is checked against every exercise the text may be about"
       expect((await send(a, "/exercises/X3/messages", { text: "Une question ?" }, s.cookie)).body.reply).toBe(
         reply,
       );
+    const scores = await owner`SELECT 1 FROM hint_state WHERE user_id = ${s.id} AND leak_score > 0`;
+    expect(scores).toHaveLength(0);
   });
 
   it("covers them in the diagnosis of a wrong attempt too", async () => {
@@ -495,6 +497,37 @@ describe("a model reply is checked against every exercise the text may be about"
     expect(await stateOf(s.id, "X4")).toMatchObject({ leak_score: 0.5 });
     expect(await stateOf(s.id, "X3")).toMatchObject({ leak_score: 0 });
     expect(await failedOf(s.id)).toContain("leak_score");
+  });
+
+  it.each(["/messages", "/exercises/X3/messages"])(
+    "a set given one member at a time counts even when nothing says which exercise it is (%s)",
+    async (path) => {
+      // X4 is asked for in English behind X1's full statement, and the embedding points at X1.
+      const text = { text: `What is the next landmark? ${STATEMENTS.X1}` };
+      let next = 0;
+      const a = api({ model: () => phrase(`Pense à ${X4_SET[Math.min(next++, 2)]}.`) });
+      const s = await student(a.app, course);
+      const replies: string[] = [];
+      for (let i = 0; i < 3; i++) replies.push((await send(a, path, text, s.cookie)).body.reply);
+      expect(a.judge.sent.join()).not.toContain(STATEMENTS.X4);
+      expect(replies).toEqual([`Pense à ${X4_SET[0]}.`, `Pense à ${X4_SET[1]}.`, FALLBACK_LEVEL_0]);
+      expect(await stateOf(s.id, "X4")).toMatchObject({ leak_score: 0.5, hint_level: 0, attempts: 0 });
+      expect(await failedOf(s.id)).toContain("leak_score");
+    },
+  );
+
+  it("refuses a number of another exercise, written the English way", async () => {
+    const own = await tutoringCourse();
+    const key = { check_type: "numeric", expected: 24400, tolerance: 0 };
+    await owner`UPDATE solutions.answer_keys SET check_type = 'numeric', answer = ${owner.json(key)}
+                WHERE course_id = ${own.course} AND exercise_id = 'X4'`;
+    const a = api({ model: () => phrase("There are 24,400 tokens left.") });
+    const s = await student(a.app, own.course);
+    const { body } = await send(a, "/messages", { text: "In English, please?" }, s.cookie);
+    const failed = await failedOf(s.id);
+    await own.drop();
+    expect(body.reply).toBe(FALLBACK_LEVEL_0);
+    expect(failed).toContain("answer_key");
   });
 
   it("no exercise on screen: the nearest one's leak score counts", async () => {
