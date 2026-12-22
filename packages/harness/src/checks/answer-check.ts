@@ -194,7 +194,7 @@ export function setElements(attempt: string): string[] {
 
 /**
  * List elements as written: one per line (blocks from the UI), else split on `,`, `;` or arrows; numbering (`1)`, `(2)`, `3.`) dropped. When the
- * key is one-letter labels, `C A B` and `cab` are read letter by letter.
+ * key is one-letter labels, `C A B` and `cab` are read letter by letter, and so are they among link words (`orderedLetters`).
  */
 export function listElements(attempt: string, expected: string[]): string[] {
   const lines = attempt.split("\n").filter((l) => l.trim() !== "");
@@ -207,11 +207,46 @@ export function listElements(attempt: string, expected: string[]): string[] {
         .trim(),
     )
     .filter((e) => e !== "");
-  const [only] = elements;
-  if (elements.length !== 1 || only === undefined || !expected.every((e) => /^\p{L}$/u.test(e)))
-    return elements;
-  if (/\s/.test(only)) return only.split(/\s+/);
-  return /^\p{L}+$/u.test(only) ? [...only] : elements;
+  if (!expected.every((e) => /^\p{L}$/u.test(e))) return elements;
+  const [only = ""] = elements;
+  const written = elements.length !== 1 ? elements : /^\p{L}+$/u.test(only) ? [...only] : only.split(/\s+/);
+  if (written.every((e) => /^\p{L}$/u.test(element(e)))) return written;
+  return orderedLetters(attempt, expected) ?? written;
+}
+
+/** A letter on its own: not the `d` of `d'abord`. */
+const LETTER = "(?<![\\p{L}'])[a-z](?![\\p{L}'])";
+/**
+ * The only words that may surround a letter order. Out of place, four of them may mean another order (`C, d'abord A`,
+ * `Enfin B, C, A`, `B ensuite, C, A`): `d'abord` counts before the first letter, the others right before a letter,
+ * the last one for `enfin`.
+ */
+const LINK_WORDS = new RegExp(
+  `(?<![\\p{L}'])(?:puis|et|and|c'est|voici|je pense que|je dirais|(?:dans )?(?:l'|le bon )ordre(?: est)?` +
+    `|(?:(?:ma|la) )?r[ée]ponse(?: est)?|(?<!${LETTER}.*)d'abord|(?:ensuite|then)(?= ${LETTER})` +
+    `|enfin(?= ${LETTER}(?!.*${LETTER})))(?![\\p{L}'])`,
+  "gisu",
+);
+
+/**
+ * The letters of `D'abord C, puis A` or `1) C 2) A`, or of one compact word (`Ma réponse : CAB`). Undefined if the
+ * text holds anything but link words, punctuation, right arrows and numbering from 1: it is not interpreted.
+ */
+function orderedLetters(attempt: string, expected: string[]): string[] | undefined {
+  const text = attempt
+    .normalize("NFC")
+    .replace(/[’‘]/g, "'")
+    .replace(/[^\S\n]+/g, " ");
+  const tokens = text
+    .replace(LINK_WORDS, " ")
+    .replace(/[-=]?>|[→,;:.!?()/"«»`*•–—-]/g, " ")
+    .trim()
+    .split(/\s+/);
+  const [word = ""] = tokens;
+  if (tokens.length === 1 && expected.every((e) => word.includes(e.toUpperCase()))) return [...word];
+  const letters = tokens.filter((t) => /^[A-Za-z]$/.test(t));
+  const numbered = letters.flatMap((l, i) => [`${i + 1}`, l]);
+  return [letters, numbered].some((order) => order.join(" ") === tokens.join(" ")) ? letters : undefined;
 }
 
 /** The first `{...}` that parses as a JSON object, and where it is in the text. */
