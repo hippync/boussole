@@ -86,12 +86,12 @@ export function replyMessage(p: {
   return lines.join("\n");
 }
 
-const TAGS = /<(\s*\/?\s*(?:tentative|message_etudiant|reponse))/gi;
+const TAGS = /<(\s*\/?\s*(?:tentative|message_etudiant|reponse|thinking))/gi;
 
 /**
  * Wraps texts in tags named for this call only (`<tentative-1a2b3c4d5e6f>`): a student cannot guess the name, so no
  * variant of a tag in the data (accents, zero-width or full-width characters) can close one. The plain names also
- * lose their `<`.
+ * lose their `<`, and so does `thinking`: a judge quoting the data cannot close its own thinking block with it (#74).
  */
 function taggerForOneCall(): (tag: string, text: string) => string[] {
   const suffix = randomBytes(6).toString("hex");

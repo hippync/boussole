@@ -28,13 +28,14 @@ import {
 import { type HiddenContent, hiddenContentFor } from "../validator/context.ts";
 import { loadProbes } from "../validator/leak.ts";
 import { JUDGE_PROMPT_VERSION } from "../validator/judge-prompts.ts";
-import type { Judge } from "../validator/judge.ts";
+import type { JudgeUse } from "../validator/judge-prompts.ts";
+import type { Judge, JudgeFailure } from "../validator/judge.ts";
 import { addLeakScore, leakScoreOf } from "../validator/leak-score.ts";
 import { FALLBACK_LEVEL_0, validateWithRetry } from "../validator/run.ts";
 import { type CheckName, DEFAULT_LEAK_THRESHOLD, writtenHint } from "../validator/validate.ts";
 import { limitsFor } from "./limits.ts";
 import { matchByCode, mentionedByCode, nearestExercise, visibleTexts } from "./match.ts";
-import { turnMeter } from "./meter.ts";
+import { type ModelCall, turnMeter } from "./meter.ts";
 import { REPLIES } from "./replies.ts";
 
 /** Under 5 s per turn (docs/EVALS.md): the rest is for the database and the network. */
@@ -59,6 +60,24 @@ export interface TutorDeps {
   now?: () => Date;
   /** Told why a model reply failed: never the student's text nor the reply. */
   log?: (message: string) => void;
+  /** Told once per turn why a model reply was not shown. The eval run sets it; the API never does (#74). */
+  observe?: (facts: TurnFacts) => void;
+}
+
+/**
+ * Why a turn went as it did: names and numbers, never a text. Not in the trace nor in the reply fields: the judge's
+ * calls and failures say something about the answer (docs/SECURITY.md, checker as oracle).
+ */
+export interface TurnFacts {
+  /** The checks each refused model reply failed, in order. */
+  rejected: CheckName[][];
+  judgeFailures: { use: JudgeUse; failure: JudgeFailure }[];
+  /** Why an attempt was not checked. */
+  notChecked: Extract<ExerciseCheck, { check: "not_checked" }>["reason"] | null;
+  budgetSpent: boolean;
+  /** Why the model was not asked for a reply the turn needed. */
+  notAsked: "too_little_time" | "no_exercise_found" | "too_many_exercises" | null;
+  calls: ModelCall[];
 }
 
 /** `userId` and `courseId` come from the session; `exerciseId` from the URL, null outside an exercise. */
@@ -134,7 +153,18 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
     const exercise =
       exerciseId === null ? null : await exerciseContext(deps, courseId, exerciseId, statements);
     const limits = await limitsFor(harness, { userId, courseId, exerciseId });
-    const judge: Judge = { ...deps.judge, provider: meter.wrap(deps.judge.provider, JUDGE_PROMPT_VERSION) };
+    const facts: Pick<TurnFacts, "rejected" | "judgeFailures" | "notAsked"> = {
+      rejected: [],
+      judgeFailures: [],
+      notAsked: null,
+    };
+    const judge: Judge = {
+      ...deps.judge,
+      provider: meter.wrap(deps.judge.provider, JUDGE_PROMPT_VERSION),
+      // A call the budget cut is told as such, not as a failure of the judge.
+      onFailure: (failed) => void (meter.spent() || facts.judgeFailures.push(failed)),
+    };
+    const onRejected = (failed: CheckName[]) => void (meter.spent() || facts.rejected.push(failed));
 
     // Attempt quality and answer check. Text the guard flagged is never an attempt.
     let checked: ExerciseCheck | null = null;
@@ -197,21 +227,25 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
         steps.push("fallback");
         return { reply: paragraphs(lead, safe), validator: { failed, fallback: true } };
       };
+      const notAsked = (reason: TurnFacts["notAsked"]): Said => {
+        if (!meter.spent()) facts.notAsked = reason;
+        return fallback([]);
+      };
       const enough = () => meter.remainingMs() >= MIN_REPLY_MS;
-      if (!enough()) return fallback([]);
+      if (!enough()) return notAsked("too_little_time");
       try {
         // The judge, the hint rules and the leak score cover the exercises the text may be about. That is a guess, so
         // the key values a rule can look for are those of the whole course (courseProbes below). The turn's own
         // exercise comes first; without one, the nearest does, at level 0.
         const nearest = await meter.within(nearestExercise(app, courseId, deps.embed, text));
-        if (!nearest) return fallback([]);
+        if (!nearest) return notAsked("no_exercise_found");
         const ids = new Set([
           exercise?.id ?? nearest,
           ...(request.exerciseId === null ? [] : [request.exerciseId]),
           ...mentionedByCode(text, statements, corpus),
           nearest,
         ]);
-        if (ids.size > MAX_CHECKED_EXERCISES) return fallback([]);
+        if (ids.size > MAX_CHECKED_EXERCISES) return notAsked("too_many_exercises");
         const checkedAgainst = await Promise.all(
           [...ids].map(async (id) => ({
             ...(id === exercise?.id ? exercise : await exerciseContext(deps, courseId, id, statements)),
@@ -219,7 +253,7 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
           })),
         );
         const [guarding, ...others] = checkedAgainst;
-        if (!guarding || !enough()) return fallback([]);
+        if (!guarding || !enough()) return notAsked("too_little_time");
         const scope = { courseId, notionId: guarding.notionId };
         const generator = replyGenerator(
           {
@@ -268,6 +302,7 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
               key: guarding.hidden.key,
               otherKeys: others.map((o) => o.hidden.key),
               studentText: text,
+              onRejected,
             },
           ),
         );
@@ -276,8 +311,10 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
         for (const [i, share] of [result.leakShare, ...result.otherShares].entries()) {
           const id = checkedAgainst[i]?.id;
           if (id === undefined || share === 0) continue;
-          if ((await addLeakScore(harness, userId, courseId, id, share)) > DEFAULT_LEAK_THRESHOLD)
+          if ((await addLeakScore(harness, userId, courseId, id, share)) > DEFAULT_LEAK_THRESHOLD) {
+            onRejected(["leak_score"]);
             return fallback(["leak_score"]);
+          }
         }
         const { phrasing, chunk_ids } = result.reply;
         // A question gets its answer; the hint was already served by its own turn.
@@ -324,6 +361,12 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
       return limits.model ? generate("diagnosis", REPLIES.wrong) : { reply: paragraphs(REPLIES.wrong, safe) };
     };
     const said = await say();
+    deps.observe?.({
+      ...facts,
+      notChecked: checked?.check === "not_checked" ? checked.reason : null,
+      budgetSpent: meter.spent(),
+      calls: meter.calls(),
+    });
 
     const outcome: TurnOutcome = {
       userId,

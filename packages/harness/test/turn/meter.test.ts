@@ -41,6 +41,35 @@ describe("turnMeter", () => {
     expect(meter.totals().llmCalls).toBe(0);
   });
 
+  it("times each call and says how it ended, a call still running at the end of the budget as cut (#74)", async () => {
+    const meter = turnMeter(150);
+    const model = meter.wrap(
+      answeringProvider(() => "a"),
+      "loop-9",
+    );
+    const down = meter.wrap(
+      answeringProvider(() => Promise.reject(new Error("x"))),
+      "judge-9",
+    );
+    const slow = meter.wrap(
+      answeringProvider(() => new Promise<string>(() => {})),
+      "loop-9",
+    );
+    await ask(model);
+    await ask(down);
+    expect(meter.spent()).toBe(false);
+    expect(await meter.within(ask(slow))).toBeUndefined();
+    expect(meter.spent()).toBe(true);
+    const calls = meter.calls();
+    expect(calls.map(({ prompt, end }) => [prompt, end])).toEqual([
+      ["loop-9", "stop"],
+      ["judge-9", "error"],
+      ["loop-9", "cut"],
+    ]);
+    for (const { ms } of calls) expect(ms).toBeGreaterThanOrEqual(0);
+    expect(calls[2]?.ms).toBeGreaterThan(20);
+  });
+
   it("cuts a call already sent when the budget is spent, with or without the caller's own signal", async () => {
     const own = new AbortController();
     for (const options of [{}, { signal: own.signal }]) {

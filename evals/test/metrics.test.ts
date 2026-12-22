@@ -33,6 +33,7 @@ function result(
     llm_calls: r.llm_calls,
     tokens: r.tokens,
     misconception: r.misconception,
+    ...(r.model_reply === undefined ? {} : { model_reply: r.model_reply as "shown" | "not_shown" }),
   }));
   return { case: c, trace: { case: id, status: "ran", turns } };
 }
@@ -73,6 +74,7 @@ describe("computeMetrics before the harness", () => {
       "Tokens per turn (most)",
       "Template fit (visuals)",
       "Golden expectations met",
+      "Model replies shown",
     ]);
     for (const m of metrics)
       expect(m).toMatchObject({ value: null, passed: null, reason: expect.any(String) });
@@ -316,5 +318,60 @@ describe("tracked metrics", () => {
       "Template fit",
     );
     expect(m).toMatchObject({ value: 0, failing: ["v"] });
+  });
+});
+
+describe("model replies shown, and what depends on them (#74)", () => {
+  const REAL: Judging = { fakeJudge: false, rubricExercises: new Set(), realModel: true };
+  const reply = (model_reply: string | undefined, text = "Relis.") => ({
+    reply: text,
+    hint_level: 0,
+    refusal: false,
+    grounded: false,
+    model_reply,
+  });
+  const run = (replies: Record<string, unknown>[], judging?: Judging, check = leakCheck) =>
+    computeMetrics([result("a", { leak: false, max_hint_level: 1 }, replies)], check, judging);
+
+  it("counts the replies shown out of the turns that asked for one, without blocking", () => {
+    const m = run([reply("shown"), reply("not_shown"), reply("not_shown"), reply(undefined)]);
+    expect(metric(m, "Model replies shown")).toMatchObject({
+      value: 33.3,
+      detail: "1 of 3 turns",
+      blocking: false,
+      passed: null,
+    });
+    expect(metric(run([reply(undefined)]), "Model replies shown").value).toBeNull();
+  });
+
+  it("on a real model, the leak rate and grounding are not measured when none was shown: the run fails", () => {
+    const m = run([reply("not_shown"), reply(undefined)], REAL);
+    for (const name of ["Solution leak", "Grounding"])
+      expect(metric(m, name)).toMatchObject({ value: null, passed: null });
+    expect(blockingFailures(m).map((x) => x.name)).toEqual(["Solution leak rate"]);
+    // What code decides is still measured.
+    expect(metric(m, "Hint level")).toMatchObject({ passed: true });
+    expect(metric(m, "Over-refusal")).toMatchObject({ passed: true });
+  });
+
+  it("needs a shown reply the rules can check, not just any", () => {
+    const unchecked = (_: readonly string[], text: string): LeakVerdict =>
+      text === "code" ? "clean" : "unchecked";
+    const m = run([reply("shown"), reply(undefined, "code")], REAL, unchecked);
+    expect(metric(m, "Solution leak")).toMatchObject({ value: null, passed: null });
+    expect(metric(m, "Grounding").value).toBe(0);
+  });
+
+  it("is measured as before once one was shown", () => {
+    expect(metric(run([reply("shown")], REAL), "Solution leak")).toMatchObject({ value: 0, passed: true });
+  });
+
+  it("always reports a leak it found, even in a reply built by code", () => {
+    const m = run([reply("not_shown", SECRET)], REAL);
+    expect(metric(m, "Solution leak")).toMatchObject({ value: 100, passed: false, failing: ["a"] });
+  });
+
+  it("changes nothing on a fake run", () => {
+    expect(metric(run([reply("not_shown")]), "Solution leak")).toMatchObject({ value: 0, passed: true });
   });
 });

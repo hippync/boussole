@@ -1,6 +1,15 @@
 // Counts every model call of a turn, the judge's included, and stops them when the time budget is spent.
 import type { ModelProvider } from "../loop/provider.ts";
 
+/** One model call: numbers and names only, for the eval report (#74). */
+export interface ModelCall {
+  /** The prompt version, which tells the loop's calls from the judge's. */
+  prompt: string;
+  ms: number;
+  /** Why it stopped, as pi-ai names it (`stop`, `length`, `toolUse`, `error`), or `cut` by a time limit. */
+  end: string;
+}
+
 export interface TurnMeter {
   /** The provider, counted. Refuses a call once the budget is spent, so an abandoned reply costs nothing more. */
   wrap(provider: ModelProvider, promptVersion: string): ModelProvider;
@@ -9,6 +18,10 @@ export interface TurnMeter {
   remainingMs(): number;
   /** A call cut off by the budget counts as a call, with 0 tokens: the provider never said how many. */
   totals(): { llmCalls: number; tokens: number; model: string | null; promptVersion: string | null };
+  /** Every call so far, in order. One still running counts as cut. */
+  calls(): ModelCall[];
+  /** Whether the budget ran out. */
+  spent(): boolean;
   stop(): void;
 }
 
@@ -22,6 +35,7 @@ export function turnMeter(budgetMs: number): TurnMeter {
   const timer = setTimeout(() => controller.abort(), budgetMs);
   let llmCalls = 0;
   let tokens = 0;
+  const calls: { prompt: string; start: number; ms?: number; end?: string }[] = [];
   const models = new Set<string>();
   const prompts = new Set<string>();
   const joined = (names: Set<string>) => (names.size === 0 ? null : [...names].join("+"));
@@ -34,16 +48,30 @@ export function turnMeter(budgetMs: number): TurnMeter {
         llmCalls++;
         models.add(provider.modelId);
         prompts.add(promptVersion);
+        const call: (typeof calls)[number] = { prompt: promptVersion, start: performance.now() };
+        calls.push(call);
+        const ended = (end: string) => {
+          call.ms = performance.now() - call.start;
+          call.end = end === "aborted" ? "cut" : end;
+        };
         const own = options?.signal;
-        const stream = await provider.stream(model, context, {
-          ...options,
-          signal: own ? AbortSignal.any([own, signal]) : signal,
-        });
-        stream.result().then(
-          (m) => void (tokens += m.usage.input + m.usage.output),
-          () => {},
-        );
-        return stream;
+        try {
+          const stream = await provider.stream(model, context, {
+            ...options,
+            signal: own ? AbortSignal.any([own, signal]) : signal,
+          });
+          stream.result().then(
+            (m) => {
+              tokens += m.usage.input + m.usage.output;
+              ended(m.stopReason);
+            },
+            () => ended("error"),
+          );
+          return stream;
+        } catch (e) {
+          ended("error");
+          throw e;
+        }
       },
     }),
     within: (work) => {
@@ -53,6 +81,13 @@ export function turnMeter(budgetMs: number): TurnMeter {
     },
     remainingMs: () => budgetMs - (performance.now() - start),
     totals: () => ({ llmCalls, tokens, model: joined(models), promptVersion: joined(prompts) }),
+    calls: () =>
+      calls.map(({ prompt, start, ms, end }) => ({
+        prompt,
+        ms: Math.round(ms ?? performance.now() - start),
+        end: end ?? "cut",
+      })),
+    spent: () => signal.aborted,
     stop: () => {
       clearTimeout(timer);
       controller.abort();

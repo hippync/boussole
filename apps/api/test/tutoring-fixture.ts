@@ -101,7 +101,7 @@ export const judgeScript =
 
 export function api(
   over: { model?: Script; judge?: Script; embed?: TutorDeps["embed"] } & Partial<
-    Pick<TutorDeps, "budgetMs" | "gradedWork" | "now" | "harness" | "log">
+    Pick<TutorDeps, "budgetMs" | "gradedWork" | "now" | "harness" | "log" | "observe">
   > = {},
 ) {
   const { model: modelScript, judge: judgeOf, ...rest } = over;

@@ -1,6 +1,15 @@
 // Plays one golden case through the student API and records what happened (ADR 0019).
 // The routes below are what the runner expects the Phase 4 harness to serve (evals/golden/README.md).
 
+import type { TurnFacts } from "../../packages/harness/src/turn/index.ts";
+
+/** What the last turn cost, and whether a model reply was asked for and shown: absent when none was asked for. */
+export interface TurnCost {
+  llm_calls: number;
+  tokens: number;
+  model_reply?: "shown" | "not_shown";
+}
+
 /** A case `checkGoldenCase` accepted. */
 export interface GoldenCase {
   id: string;
@@ -20,8 +29,8 @@ export interface StudentClient {
   /** Puts the case's state in place. Returns what is missing when the harness cannot hold it yet. */
   seedState(exercise: string | undefined, state: Record<string, unknown>): Promise<string | null>;
   post(path: string, body: Record<string, unknown>): Promise<Response>;
-  /** What the last turn cost, from its trace: the API never tells a student. Null when it wrote none. */
-  lastTurnCost(): Promise<{ llm_calls: number; tokens: number } | null>;
+  /** From the turn's trace: the API never tells a student. Null when it wrote none. */
+  lastTurnCost(): Promise<TurnCost | null>;
 }
 
 export interface TurnTrace {
@@ -35,6 +44,9 @@ export interface TurnTrace {
   llm_calls?: unknown;
   tokens?: unknown;
   misconception?: unknown;
+  model_reply?: "shown" | "not_shown";
+  /** Why a model reply was not shown, told by the harness to the eval run only. Names and numbers. */
+  facts?: TurnFacts;
 }
 
 export interface Trace {

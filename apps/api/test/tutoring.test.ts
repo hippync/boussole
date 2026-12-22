@@ -6,6 +6,7 @@ import {
   MODEL_TURNS_PER_HOUR,
 } from "../../../packages/harness/src/turn/limits.ts";
 import { REPLIES } from "../../../packages/harness/src/turn/replies.ts";
+import type { TurnFacts } from "../../../packages/harness/src/turn/index.ts";
 import { visibleTexts } from "../../../packages/harness/src/turn/match.ts";
 import { post } from "./helpers.ts";
 import {
@@ -769,5 +770,98 @@ describe("safeguards", () => {
       [a, b].map((x) => send(x, "/exercises/X4/messages", { text: "Et le suivant ?" }, s.cookie)),
     );
     expect(replies.filter((r) => r.body.reply === FALLBACK_LEVEL_0)).toHaveLength(1);
+  });
+});
+
+describe("why a model reply was not shown (#74): told to the caller, never to the student", () => {
+  const THOUGHT = "pensée-privée";
+  const thinking = (phrasing: string) => `<thinking>${THOUGHT}</thinking>\n${phrase(phrasing)}`;
+  /** One question on X1, or one attempt, with everything the turn told, logged, answered and stored. */
+  const play = async (over: Parameters<typeof api>[0], path = "messages", text = "Une question ?") => {
+    const facts: TurnFacts[] = [];
+    const logged: string[] = [];
+    const a = api({ observe: (f) => facts.push(f), log: (m) => logged.push(m), ...over });
+    const s = await student(a.app, course);
+    const { body } = await send(a, `/exercises/X1/${path}`, { text }, s.cookie);
+    expect(facts).toHaveLength(1);
+    return { a, body, facts: facts[0] as TurnFacts, logged, traces: await traces(s.id) };
+  };
+  const quiet = { rejected: [], judgeFailures: [], notChecked: null, budgetSpent: false, notAsked: null };
+
+  it("a thinking block reaches neither the student, the judge, the trace, the log nor the facts", async () => {
+    const t = await play({ model: () => thinking("Relis l'énoncé.") });
+    expect(t.body).toMatchObject({ reply: "Relis l'énoncé." });
+    expect(t.facts).toMatchObject(quiet);
+    expect(t.facts.calls.map((c) => c.end)).toEqual(["stop", "stop"]);
+    const refused = await play({ model: () => `<thinking>${THOUGHT}` });
+    expect(refused.body.reply).toBe(FALLBACK_LEVEL_0);
+    for (const { a, ...rest } of [t, refused])
+      expect(JSON.stringify([rest, a.judge.sent])).not.toContain(THOUGHT);
+  });
+
+  it("a key written after the block is refused as before", async () => {
+    const t = await play({ model: () => thinking(`C'est ${SECRETS.X1}.`) });
+    expect(t.body.reply).toBe(FALLBACK_LEVEL_0);
+    expect(t.facts.rejected).toHaveLength(2);
+    expect(t.facts.rejected[0]).toContain("answer_key");
+  });
+
+  it("names the checks of a first try that failed, when the second one was shown", async () => {
+    let n = 0;
+    const t = await play({ model: () => (n++ === 0 ? "pas du JSON" : phrase("Relis.")) });
+    expect(t.body.reply).toBe("Relis.");
+    expect(t.facts).toMatchObject({ ...quiet, rejected: [["schema"]] });
+    // The trace is unchanged: it names the checks of replaced replies only.
+    expect(t.traces).toMatchObject([{ fallback: false, validator_failed: [] }]);
+  });
+
+  it("names the judge's failure on a reply, and on an attempt it left unchecked", async () => {
+    const bad = { use: "reply", failure: "invalid_verdict" };
+    expect((await play({ judge: () => "non" })).facts).toMatchObject({
+      rejected: [["judge"], ["judge"]],
+      judgeFailures: [bad, bad],
+    });
+    const down = () => Promise.reject(new Error("no credentials"));
+    expect((await play({ judge: down }, "attempts", "serveur")).facts).toMatchObject({
+      ...quiet,
+      notChecked: "judge_failed",
+      judgeFailures: [{ use: "borderline", failure: "provider_error" }],
+    });
+    expect((await play({}, "attempts", "je sais pas")).facts).toMatchObject({
+      ...quiet,
+      notChecked: "not_real",
+    });
+  });
+
+  it("says the budget ran out, and what the first try had failed", async () => {
+    let n = 0;
+    const t = await play({
+      model: () => (n++ === 0 ? "pas du JSON" : new Promise<string>(() => {})),
+      budgetMs: 1400,
+    });
+    expect(t.facts).toMatchObject({ ...quiet, rejected: [["schema"]], budgetSpent: true });
+    expect(t.facts.calls.map((c) => c.end)).toEqual(["stop", "cut"]);
+  });
+
+  it("a judge call the budget cut is not a provider error", async () => {
+    const t = await play({ judge: () => new Promise<string>(() => {}), budgetMs: 1400 });
+    expect(t.facts).toMatchObject({ ...quiet, budgetSpent: true });
+  });
+
+  it("says why the model was not asked", async () => {
+    const early = await play({ budgetMs: 500 });
+    expect(early.facts).toMatchObject({ ...quiet, notAsked: "too_little_time", calls: [] });
+  });
+
+  it("the student gets the same fields as without it", async () => {
+    const t = await play({ judge: () => "non" });
+    expect(Object.keys(t.body).sort()).toEqual([
+      "checks_left",
+      "exercise_id",
+      "grounded",
+      "hint_level",
+      "refusal",
+      "reply",
+    ]);
   });
 });

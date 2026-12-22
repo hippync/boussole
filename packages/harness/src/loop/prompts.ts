@@ -98,7 +98,10 @@ export function userMessage(p: PromptInput): string {
   return lines.join("\n");
 }
 
-/** The student cannot open or close a tag: `<tentative`, `</tentative` and the same for `message` lose their `<`. */
+/**
+ * The student cannot open or close a tag: `<tentative`, `</tentative` and the same for `message` lose their `<`. So
+ * does `thinking`, which a model quoting the student would otherwise close its own block with (#74).
+ */
 function insideTag(text: string): string {
-  return text.replace(/<(\s*\/?\s*(?:tentative|message))/gi, "‹$1");
+  return text.replace(/<(\s*\/?\s*(?:tentative|message|thinking))/gi, "‹$1");
 }

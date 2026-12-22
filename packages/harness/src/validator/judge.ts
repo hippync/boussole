@@ -20,6 +20,8 @@ export const JUDGE_TIMEOUT_MS = 2000;
 export interface Judge {
   provider: ModelProvider;
   timeoutMs?: number;
+  /** Told of each failed call, by name only. For the eval report (#74). */
+  onFailure?: (failed: { use: JudgeUse; failure: JudgeFailure }) => void;
 }
 
 export interface JudgeUsage {
@@ -94,11 +96,10 @@ async function callJudge<T>(
   // A call that ends after the timeout must not become an unhandled rejection.
   call.catch(() => {});
 
-  const failed = (failure: JudgeFailure, usage: JudgeUsage): JudgeResult<T> => ({
-    ok: false,
-    failure,
-    usage,
-  });
+  const failed = (failure: JudgeFailure, usage: JudgeUsage): JudgeResult<T> => {
+    judge.onFailure?.({ use, failure });
+    return { ok: false, failure, usage };
+  };
   try {
     const reply = await Promise.race([call, timedOut]);
     if (reply === "timeout") return failed("timeout", { llmCalls: 1, tokens: 0 });

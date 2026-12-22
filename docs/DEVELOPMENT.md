@@ -80,7 +80,7 @@ By hand only (#49), never by `pnpm check` nor in CI. It calls Bedrock in `ca-cen
    pnpm evals --model bedrock
    ```
 
-3. Read `evals/reports/<run>.json`: the model, judge and embedder, every metric, and the calls, tokens and time of each turn. The terminal also says how many replies the validator replaced and how many turns the model did not answer in time.
+3. Read `evals/reports/<run>.json`: the model, judge and embedder, every metric, and for each turn its calls, tokens, time and why a model reply was not shown ([how to read it](EVALS.md#why-a-reply-was-not-shown)). The terminal also says how many replies the validator replaced and how many turns the model did not answer in time.
 4. To compare two models, change the IDs in `.env` and run `pnpm evals --model bedrock` again.
 5. Before the next `pnpm check`, nothing to undo. `pnpm pack:load agents-ia` puts the fake embeddings back if you want them.
 

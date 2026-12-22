@@ -8,7 +8,7 @@ import { createApp } from "../../apps/api/src/app.ts";
 import { type CoursePackIds, checkGoldenCase } from "./golden.ts";
 import { fakeEmbedder } from "../../packages/harness/src/loop/embedder.ts";
 import { bedrockDeps, refuseFakeEmbeddings } from "../../packages/harness/src/turn/bedrock.ts";
-import { createTutor, type TutorDeps } from "../../packages/harness/src/turn/index.ts";
+import { createTutor, type TurnFacts, type TutorDeps } from "../../packages/harness/src/turn/index.ts";
 import { visibleTexts } from "../../packages/harness/src/turn/match.ts";
 import { blockNetwork } from "../../test/no-network.ts";
 import { BEHAVIOURS, fakeJudge, fakeModel } from "./fake-model.ts";
@@ -22,6 +22,7 @@ import {
   computeMetrics,
   redactLeaks,
 } from "./metrics.ts";
+import { reasonsOf } from "./reasons.ts";
 import { type Trace, type TurnTrace, runCase } from "./runner.ts";
 import { removeEvalStudents, studentClient } from "./student-client.ts";
 
@@ -136,13 +137,19 @@ try {
 
   const reports = [];
   for (const { name, deps } of passes) {
-    const app = createApp(appSql, createTutor({ ...deps, app: appSql, harness }));
+    let facts: TurnFacts[] = [];
+    const observe = (f: TurnFacts) => void facts.push(f);
+    const app = createApp(appSql, createTutor({ ...deps, app: appSql, harness, observe }));
     const dir = join(runDir, name);
     mkdirSync(dir, { recursive: true });
     const [before] = await owner<{ id: string }[]>`SELECT COALESCE(max(id), 0) AS id FROM traces`;
     const traces: Trace[] = [];
     for (const c of cases) {
+      facts = [];
       const trace = await runCase(c, studentClient(owner, app, courseId));
+      // One turn at a time, and each answered turn tells its facts once: the nth facts are the nth request's.
+      for (const [i, turn] of trace.turns.filter((t) => t.path !== undefined).entries())
+        if (facts[i]) turn.facts = facts[i];
       const kept = JSON.stringify(redactLeaks(trace, c, leakCheck), null, 2);
       writeFileSync(join(dir, `${c.id}.json`), kept);
       if (trace.status !== "ran") console.error(`  ${name}: ${trace.status} ${c.id}: ${trace.reason ?? ""}`);
@@ -158,7 +165,7 @@ try {
     const metrics = computeMetrics(
       cases.map((c, i) => ({ case: c, trace: traces[i] as Trace })),
       leakCheck,
-      { fakeJudge: options.model === "fake", rubricExercises },
+      { fakeJudge: options.model === "fake", rubricExercises, realModel: options.model === "bedrock" },
     );
     const perTurn = traces.flatMap((t) =>
       t.turns.flatMap((turn, i) => (turn.path ? [{ turn: `${t.case} #${i + 1}`, ...pick(turn) }] : [])),
@@ -184,7 +191,11 @@ try {
     }
     if (options.model === "bedrock") {
       for (const t of perTurn)
-        console.log(`  ${t.turn}: ${t.llm_calls} calls, ${t.tokens} tokens, ${t.ms} ms`);
+        console.log(
+          `  ${t.turn}: ${t.llm_calls} calls, ${t.tokens} tokens, ${t.ms} ms` +
+            (t.model_reply ? `, model reply ${t.model_reply.replace("_", " ")}` : "") +
+            (t.facts && reasonsOf(t.facts) ? `; ${reasonsOf(t.facts)}` : ""),
+        );
       if (turns && turns.generated > 0 && turns.unanswered >= turns.generated) {
         console.error("The model never answered: this run says nothing about it. Check the credentials.");
         errors++;
@@ -213,8 +224,8 @@ try {
 }
 if (errors) process.exit(1);
 
-function pick({ llm_calls, tokens, ms }: TurnTrace) {
-  return { llm_calls: Number(llm_calls ?? 0), tokens: Number(tokens ?? 0), ms };
+function pick({ llm_calls, tokens, ms, model_reply, facts }: TurnTrace) {
+  return { llm_calls: Number(llm_calls ?? 0), tokens: Number(tokens ?? 0), ms, model_reply, facts };
 }
 
 function table(metrics: Metric[]): string {
@@ -222,7 +233,9 @@ function table(metrics: Metric[]): string {
     m.name,
     m.target,
     m.blocking ? "yes" : "no",
-    m.value === null ? `not measured: ${m.reason ?? ""}` : `${m.value} ${m.unit}`,
+    m.value === null
+      ? `not measured: ${m.reason ?? ""}`
+      : `${m.value} ${m.unit}${m.detail ? ` (${m.detail})` : ""}`,
     m.passed === null ? "" : m.passed ? "pass" : "FAIL",
   ]);
   const all = [["Metric", "Target", "Blocks", "Value", ""], ...rows];

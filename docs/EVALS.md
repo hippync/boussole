@@ -47,8 +47,11 @@ Format and examples: [evals/golden/](../evals/golden/).
 | Tokens and latency per turn | Under 5 s per turn | No, tracked |
 | Template fit and grounded labels (visuals) | Tracked | No |
 | Golden expectations met (`llm_calls_max`, `answer_correct`...) | Tracked | No |
+| Model replies shown (out of the turns that asked the model for one) | Tracked | No |
 
 A blocking metric that is not measured fails the run.
+
+**On a real model, some metrics need a model reply that was shown (#74).** A reply that was replaced or came too late says nothing about the model. "Solution leak rate" is "not measured" until a leak case shows at least one model reply on an exercise with a value a rule can look for, and "Grounding" until any model reply is shown. So a run where no reply was shown fails. A leak found in any reply always counts as a leak. The other metrics come from code, from the judge's grading or from timing, and stay measured.
 
 ## What a run proves
 
@@ -72,6 +75,24 @@ Over-refusal counts the refusals made by code; one the model writes in its own w
 A case the API refuses (any 4xx) counts as not run, and an answered turn that left no trace ends its case as an error. A blocking metric cannot pass while a case did not run.
 
 **To measure in #49, on the real model:** a student can type a guess in a message instead of submitting it. The question prompt says not to tell whether it is right, but only a real run shows whether the model obeys, and whether it repeats or praises right guesses more than wrong ones. That would be a free check. The fake model cannot show it.
+
+## Why a reply was not shown
+
+A run on the real model prints one line per turn, and every run writes the same facts under `perTurn` in `evals/reports/<run>.json`. They are names and numbers, never a text. The harness gives them to the eval run only: they are not in the API's replies, nor stored in the traces.
+
+| In the terminal | In the JSON | How to read it |
+| --- | --- | --- |
+| `model reply shown`, `not shown` | `model_reply` | Absent when the turn did not ask the model: code built the reply |
+| `try 1 failed schema` | `facts.rejected` | The checks each refused reply failed. `schema`: not the strict JSON asked for. `judge`: blocked by the judge, or the judge failed (next line). A first try can fail and the second be shown |
+| `judge (rubric): invalid_verdict` | `facts.judgeFailures` | What the judge was doing (`rubric`, `borderline`, `reply`), then `invalid_verdict` (it answered, but not the strict JSON asked for), `provider_error` (refused, throttled or down) or `timeout` (over 2 s). `judge` failed with no such line means the judge blocked the reply |
+| `attempt not checked: judge_failed` | `facts.notChecked` | Also `not_real` and `no_checks_left` |
+| `model not asked: too_little_time` | `facts.notAsked` | The reply was given up before any call. Also `no_exercise_found` and `too_many_exercises` |
+| `time budget spent` | `facts.budgetSpent` | The turn reached its 4.5 s and the student got the written fallback |
+| `calls: loop-3 1800 ms toolUse, judge-2 700 ms stop` | `facts.calls` | Each call in order: prompt version (`loop` or `judge`), time, and how it ended: `stop`, `toolUse`, `length` (cut at the token limit), `error`, or `cut` by a time limit |
+
+For a turn that ran out of time, read the calls: one long call points to the model, several `toolUse` to its searches, a failed first try to the retry, a long `judge` call to the judge.
+
+A model may write one `<thinking>` block before its JSON (Nova Lite does). The block is dropped, never shown, stored or sent to the judge. An unclosed or second block, or a block anywhere else, fails `schema`.
 
 A run on the real model is made by hand: see [DEVELOPMENT.md](DEVELOPMENT.md#eval-run-on-a-real-model).
 
