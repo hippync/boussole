@@ -6,7 +6,7 @@ import { NotFound } from "./pages/NotFound.tsx";
 import { SignIn } from "./pages/SignIn.tsx";
 import { navigate, usePath } from "./router.tsx";
 import { ROUTES } from "./routes.tsx";
-import { type SignOut, SignOutContext } from "./session.ts";
+import { ExpiredContext, type SignOut, SignOutContext } from "./session.ts";
 
 type Session =
   | { state: "loading" }
@@ -149,7 +149,9 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
     <>
       {/* Another page or another account starts afresh. */}
       <div key={`${session.userId} ${path}`} inert={session.expired}>
-        <SignOutContext value={signOut}>{page}</SignOutContext>
+        <SignOutContext value={signOut}>
+          <ExpiredContext value={session.expired}>{page}</ExpiredContext>
+        </SignOutContext>
       </div>
       {session.expired && (
         <div className="overlay">
