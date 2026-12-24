@@ -72,3 +72,17 @@ it("bundles the course-pack schemas without pack content or Node built-ins", asy
   expect(modules.filter((m) => /\/course-packs\/|browser-external|^node:/.test(m))).toEqual([]);
   expect(chunks.flatMap((c) => c.imports)).toEqual([]);
 });
+
+it("builds CSS that Safari 15 reads", async () => {
+  const result = await build({ root, logLevel: "silent", build: { write: false } });
+  const outputs = (Array.isArray(result) ? result : [result]).flatMap((r) => ("output" in r ? r.output : []));
+  const css = outputs
+    .flatMap((o) => (o.fileName.endsWith(".css") && "source" in o ? [String(o.source)] : []))
+    .join("");
+  // Safari reads "(width<=480px)" only from 16.4.
+  expect(css).toContain("@media (max-width:480px)");
+  expect(css).not.toMatch(/@media[^{]*[<>]/);
+  // The component tests see the classes, not their colours.
+  expect(css).toContain(".gauge .fixed{background:var(--muted)}");
+  expect(css).toContain(".gauge .removable{background:var(--accent)}");
+});

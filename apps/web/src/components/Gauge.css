@@ -124,11 +124,11 @@
   .gauge li {
     grid-template-columns: 14px minmax(0, 1fr) 100px;
   }
+  /* Down to the end of the row, under the button too: a quantity never breaks inside. */
   .gauge .value {
-    grid-area: 2 / 2;
+    grid-area: 2 / 2 / auto / -1;
   }
-  .gauge .swatch,
-  .gauge li button {
+  .gauge .swatch {
     grid-row: 1 / 3;
   }
   .gauge li button {

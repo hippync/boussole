@@ -101,6 +101,27 @@ it("puts the limit at the end of the bar when everything fits from the start", (
   expect(pieces(container)).toEqual(["50%"]);
 });
 
+it("marks each segment as fixed or removable, in the bar and in the list", () => {
+  const container = open(10, [seg("A", 6, false), seg("B", 5)]);
+  const kinds = (selector: string) => [...container.querySelectorAll(selector)].map((s) => s.className);
+  expect(kinds(".gauge-bar > span")).toEqual(["fixed", "removable"]);
+  expect(kinds("li > .swatch")).toEqual(["swatch fixed", "swatch removable"]);
+});
+
+it("sets a removed row apart, and only that one", () => {
+  open(10, [seg("A", 6), seg("B", 5)]);
+  const rows = () => screen.getAllByRole("listitem").map((li) => li.className);
+  click("Retirer Sac B");
+  expect(rows()).toEqual(["", "off"]);
+  click("Remettre Sac B");
+  expect(rows()).toEqual(["", ""]);
+});
+
+it("names the limit line", () => {
+  const container = open(10, [seg("A", 5)]);
+  expect(container.querySelector(".gauge-limit")?.textContent).toBe("limite");
+});
+
 it("hides the bar from a screen reader: the text says it all", () => {
   const container = open(10, [seg("A", 5)]);
   expect(container.querySelector(".gauge-scale")?.getAttribute("aria-hidden")).toBe("true");
