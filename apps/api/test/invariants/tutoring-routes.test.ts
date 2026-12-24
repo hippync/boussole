@@ -46,6 +46,9 @@ const routes = () => [
   ),
 ];
 
+/** The one POST route that is not a tutoring turn: graded by code, it writes a result, not a trace (quizzes.test.ts). */
+const QUIZ_SUBMISSION = "/quizzes/:notionId/submissions";
+
 /**
  * The model writes the key values of the turn's exercise in clear: the validator is what stands in the way. Only that
  * exercise's key is checked. A message that matches none is checked with the nearest exercise's, X1 here.
@@ -61,21 +64,22 @@ const leaking = (message: string) => {
 /** A rubric has no value a rule can look for: on X2, the judge is what blocks. */
 const judge = (message: string) => (message.includes("Indice permis") ? BLOCK : judgeScript()(message));
 
-it("lists the four tutoring routes", () => {
+it("lists the four tutoring routes and the quiz submission", () => {
   expect(routes().sort()).toEqual([
     "/exercises/:id/attempts",
     "/exercises/:id/hints",
     "/exercises/:id/messages",
     "/messages",
+    QUIZ_SUBMISSION,
   ]);
 });
 
-it("every route writes exactly one trace per answered turn, whatever the outcome", async () => {
+it("every tutoring route writes exactly one trace per answered turn, whatever the outcome", async () => {
   for (const over of [{}, { model: leaking }, { judge: () => BLOCK }, { judge: () => "rien" }]) {
     const a = api(over);
     const s = await student(a.app, course);
     let answered = 0;
-    for (const route of routes())
+    for (const route of routes().filter((r) => r !== QUIZ_SUBMISSION))
       for (const text of TEXTS)
         for (const id of route.includes(":id") ? EXERCISES : [""]) {
           const res = await post(a.app, route.replace(":id", id), { text }, s.cookie);

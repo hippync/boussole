@@ -25,6 +25,7 @@ Use these names in code, tests and docs. French UI labels are in parentheses.
 | Validator | Code (plus a small judge for free text) that checks every reply before it is shown. |
 | Leak score | Cumulative measure of how much of a solution a conversation has revealed, per student × exercise. |
 | Mastery quiz | About 3 multiple-choice questions at the end of a notion, graded in the database, with "Je ne sais pas" kept apart. Measures; doesn't teach. (Quiz de maîtrise) |
+| Quiz submission | One answer per question of a notion's mastery quiz, graded and saved together. The first is the measure; the latest gives the notion's status: not taken, not mastered or mastered. |
 | Visual template | A reusable component shaped by the form of knowledge (step stack, gauge, answer vs expected...), filled with JSON. (Gabarit) |
 | Visual | One visual template filled with data. A notion visual is written when the course pack is built, cites the chunks its labels come from, and has a minimum hint level (0: on the notion page). "Answer vs expected" is built by code for one attempt. (Visuel) |
 | Steps | A wrapper that shows any visual template as an ordered list of frames, one complete state per frame. (Étapes) |
