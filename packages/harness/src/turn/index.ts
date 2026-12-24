@@ -53,7 +53,7 @@ export interface TutorDeps {
   gradedWork?: readonly string[];
   budgetMs?: number;
   now?: () => Date;
-  /** Told why a model reply failed: never the student's text nor the reply. */
+  /** Told what failed (model reply, comparison, observer, trace): never the student's text nor the reply. */
   log?: (message: string) => void;
   /** Told once per turn why a model reply was not shown. The eval run sets it; the API never does (#74). */
   observe?: (facts: TurnFacts) => void;
@@ -393,7 +393,16 @@ async function runTurn(deps: TutorDeps, request: TurnRequest): Promise<TurnResul
       if (checked.check === "correct") return { reply: REPLIES.correct };
       steps.push("diagnosis");
       // Per-item outcomes reach the student only here, from hint level 2 (docs/SECURITY.md, checker as oracle).
-      visual = await answerVsExpectedFor(harness, { courseId, exerciseId: exercise.id }, text, level);
+      try {
+        visual = await answerVsExpectedFor(harness, { courseId, exerciseId: exercise.id }, text, level);
+      } catch (e) {
+        // The gate has settled: the check is counted, so the turn goes on. The error text may quote the attempt.
+        steps.push("comparison_failed");
+        const { code, name } = e as { code?: unknown; name?: unknown };
+        (deps.log ?? console.error)(
+          `Comparison not built: ${typeof code === "string" ? code : String(name)}`,
+        );
+      }
       const diagnosis = await diagnose(harness, courseId, exercise.id, text);
       if (diagnosis.kind === "known") {
         misconceptionId = diagnosis.misconceptionId;
