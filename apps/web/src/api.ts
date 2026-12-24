@@ -2,16 +2,25 @@
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
-const UNREACHABLE = "unreachable";
-let sessionExpired: () => void = () => {};
-
-/** Called on every 401 for a missing session. The app sets it once. */
-export function onSessionExpired(listener: () => void): void {
-  sessionExpired = listener;
+/** Runs a page's request, or refuses it. App.tsx sets it: it knows whose page is on screen. */
+export type Guard = <T>(send: () => Promise<Result<T>>) => Promise<Result<T>>;
+let guard: Guard = (send) => send();
+export function guardRequests(next: Guard): void {
+  guard = next;
 }
 
-/** GET without a body, POST with one. Never throws: a failure gives the API's error code, or `unreachable`. */
-export async function api<T = unknown>(path: `/${string}`, body?: unknown): Promise<Result<T>> {
+/** For the pages: sent only while the page on screen belongs to the open session. A 401 opens the sign-in dialog. */
+export function api<T = unknown>(path: `/${string}`, body?: unknown): Promise<Result<T>> {
+  return guard(() => request<T>(path, body));
+}
+
+const UNREACHABLE = "unreachable";
+
+/**
+ * The bare request, for the session itself (/me, /auth). GET without a body, POST with one. Never throws: a failure
+ * gives the API's error code, or `unreachable`.
+ */
+export async function request<T = unknown>(path: `/${string}`, body?: unknown): Promise<Result<T>> {
   let error = UNREACHABLE;
   try {
     const res = await fetch(
@@ -30,7 +39,6 @@ export async function api<T = unknown>(path: `/${string}`, body?: unknown): Prom
   } catch {
     // No network, or an answer that is not JSON.
   }
-  if (error === "unauthenticated") sessionExpired();
   return { ok: false, error };
 }
 

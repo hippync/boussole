@@ -62,8 +62,11 @@ export function usePath(): string {
   return useSyncExternalStore(subscribe, () => location.pathname);
 }
 
-/** A real link: opening it in a new tab still works. */
-export function Link({ to, ...rest }: { to: `/${string}` } & Omit<ComponentProps<"a">, "href" | "onClick">) {
+/** A real link: opening it in a new tab still works. No `target`: a plain click always stays in this tab. */
+export function Link({
+  to,
+  ...rest
+}: { to: `/${string}` } & Omit<ComponentProps<"a">, "href" | "onClick" | "target">) {
   return (
     <a
       {...rest}

@@ -62,6 +62,14 @@ file(
 );
 file("apps/web/src/unresolved.ts", 'import { env } from "@boussole/db";\nexport const x = env;\n');
 file("apps/web/src/node.ts", 'import { readFileSync } from "node:fs";\nexport const x = readFileSync;\n');
+// Every other folder of the repo the web app must not reach.
+for (const dir of ["evals", "scripts", "db", "test"]) {
+  file(`${dir}/shared.ts`, "export const y = 1;\n");
+  file(
+    `apps/web/src/from-${dir}.ts`,
+    `import { y } from "../../../${dir}/shared.ts";\nexport const x = y;\n`,
+  );
+}
 file("packages/course-pack/src/index.ts", "export const schema = 1;\n");
 file("packages/api-types/src/index.ts", "export type Me = string;\n");
 file(
@@ -114,6 +122,10 @@ it("flags the bad imports and only those", async () => {
     ]),
     "apps/web/src/server-type.ts": ["web-imports-no-server-code"],
     "apps/web/src/unresolved.ts": ["web-imports-no-server-code"],
+    "apps/web/src/from-evals.ts": ["web-imports-no-server-code"],
+    "apps/web/src/from-scripts.ts": ["web-imports-no-server-code"],
+    "apps/web/src/from-db.ts": ["web-imports-no-server-code"],
+    "apps/web/src/from-test.ts": ["web-imports-no-server-code"],
     "apps/web/src/node.ts": ["web-imports-no-node-builtins"],
     "apps/api/src/fallback.ts": ["api-cannot-import-evals"],
   });

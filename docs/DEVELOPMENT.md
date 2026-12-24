@@ -68,11 +68,11 @@ pnpm invite --email lea@example.com --course agents-ia-pilote   # prints a link
 pnpm dev:fake                                                   # http://localhost:5173
 ```
 
-`pnpm dev:fake` runs the API with a fake model, judge and embedder, and says so in the console. The model always gives the same sentence, marked "[Réponse factice]"; the judge is the crude one of the eval run, so its verdicts mean little. It refuses to start in production or on a database that is not on this machine, and it cannot reach AWS. It works on a course loaded with either kind of embeddings and only reads the course; attempts, hint state and traces are saved as usual.
+`pnpm dev:fake` runs the API with a fake model, judge and embedder, and says so in the console. The model always gives the same sentence, marked "[Réponse factice]"; the judge is the crude one of the eval run, so its verdicts mean little. It refuses to start when `NODE_ENV` is anything but `development` or `test`, or on a database that is not on this machine, and it cannot reach AWS. It works on a course loaded with either kind of embeddings and only reads the course; attempts, hint state and traces are saved as usual.
 
 The browser only talks to Vite, which forwards `/api/*` to the API without the prefix. Set `PORT` in the shell, not in `.env`, to move the API (default 3000): Vite does not read `.env`. Cookies ignore ports: two worktrees open in the same browser share one session cookie.
 
-To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`. A page starts with `AppHeader`, calls the API with `api()` only, and links with `Link`. Signing in and an expired session are handled around it.
+To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`. Its styles go in a `.css` file next to it, not in `styles.css`. A page starts with `AppHeader`, then `PageTitle`, calls the API with `api()` only, and links with `Link`. Signing in, an expired session and another account opened in another tab are handled around it.
 
 ## Eval run on a real model
 

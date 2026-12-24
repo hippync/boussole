@@ -1,4 +1,4 @@
-/* Tokens and base styles, from design/DESIGN-SPEC.md. */
+/* Tokens and base styles, from design/DESIGN-SPEC.md. A page's own styles go in a file next to it. */
 :root {
   --bg: #f5f6f8;
   --surface: #ffffff;
@@ -37,6 +37,10 @@ body {
 h1 {
   margin: 0;
   font: 600 32px/1.15 var(--font-title);
+}
+/* PageTitle takes the focus by code; it is not a control. */
+h1:focus {
+  outline: none;
 }
 p {
   margin: 0;
@@ -107,40 +111,6 @@ form {
   color: var(--muted);
 }
 
-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-weight: 500;
-}
-label.check {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  font-weight: 400;
-}
-.check input {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-input:not([type="checkbox"]) {
-  width: 100%;
-  min-height: 48px;
-  padding: 0 14px;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--ink);
-  font: 400 16px var(--font-text);
-}
-.hint {
-  color: var(--muted);
-  font-size: 14px;
-}
-
 .page {
   display: flex;
   flex-direction: column;
@@ -152,23 +122,6 @@ input:not([type="checkbox"]) {
 .page h1 {
   font-size: clamp(30px, 6vw, 44px);
 }
-.narrow {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  max-width: 440px;
-  margin: 0 auto;
-  padding: 48px 16px;
-}
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  overflow-y: auto;
-  background: rgb(20 23 31 / 45%);
-}
-
 .logo {
   display: inline-flex;
   align-items: center;
@@ -178,70 +131,4 @@ input:not([type="checkbox"]) {
 }
 .logo svg {
   color: var(--accent);
-}
-.app-header {
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-.app-header > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 12px 24px;
-}
-.app-header > p {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 24px 12px;
-  color: var(--warn-ink);
-}
-.home-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  text-decoration: none;
-}
-.course {
-  color: var(--muted);
-  font-size: 14px;
-}
-.pill {
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-bg);
-  color: var(--accent-hover);
-  font-size: 13px;
-  font-weight: 500;
-}
-.menu {
-  position: relative;
-  margin-left: auto;
-}
-.menu > button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-#menu {
-  position: absolute;
-  top: 52px;
-  right: 0;
-  z-index: 5;
-  width: 240px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 8px 24px rgb(20 23 31 / 10%);
-}
-#menu button {
-  width: 100%;
-  border: 0;
-  text-align: left;
-}
-#menu button:hover {
-  background: var(--bg);
 }

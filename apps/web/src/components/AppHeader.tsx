@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api.ts";
 import { Link } from "../router.tsx";
 import { SignOutContext } from "../session.ts";
+import "./AppHeader.css";
 import { Logo } from "./Logo.tsx";
 
 /** Top of every signed-in page. `mode` is the full label, such as "Mode Étude". */

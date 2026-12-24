@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { App } from "../src/App.tsx";
 import { takeInvitation } from "../src/invitation.ts";
-import { fakeApi, json, ME, NO_SESSION } from "./helpers.ts";
+import { fakeApi, json, late, ME, NO_SESSION } from "./helpers.ts";
 
 const LOGIN = "POST /api/auth/login";
 const ACCEPT = "POST /api/auth/invitations/accept";
@@ -92,13 +92,43 @@ it("opens and closes the menu, which holds sign-out only", async () => {
   expect(menu.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("takes the token out of the address without adding a history entry", () => {
-  history.replaceState(null, "", "/#invitation=jeton-invente");
+it.each(["/", "//", "//autre.invalid/", "/une/page"])("takes the token out of the address at %s", (path) => {
+  history.replaceState(null, "", `${location.origin}${path}#invitation=jeton-invente`);
   const before = history.length;
   expect(takeInvitation()).toBe("jeton-invente");
   expect(location.href).not.toContain("jeton");
   expect(history.length).toBe(before);
   expect(takeInvitation()).toBeNull();
+});
+
+it("sends the form once, however many times it is submitted", async () => {
+  const { answer, arrive } = late();
+  const sent = fakeApi({ "GET /api/me": [NO_SESSION], [LOGIN]: [answer] });
+  render(<App invitation={null} />);
+  await signIn();
+  click("Se connecter");
+  click("Se connecter");
+  arrive(json(401, { error: "invalid_credentials" }));
+  await screen.findByRole("alert");
+  expect(sent.filter((s) => s.path === "/api/auth/login")).toHaveLength(1);
+});
+
+it("asks a signed-in student to sign out before using an invitation", async () => {
+  const sent = fakeApi({ "GET /api/me": [ME], "POST /api/auth/logout": [json(200, { ok: true })] });
+  render(<App invitation="jeton-invente" />);
+  await screen.findByRole("heading", { name: "Un compte est déjà ouvert" });
+  expect(screen.queryByLabelText("Mot de passe")).toBeNull();
+  click("Se déconnecter");
+  await screen.findByRole("heading", { name: "Choisis ton mot de passe" });
+  expect(sent.map((s) => s.path)).toContain("/api/auth/logout");
+});
+
+it("can keep the open account instead of the invitation", async () => {
+  fakeApi({ "GET /api/me": [ME] });
+  render(<App invitation="jeton-invente" />);
+  await screen.findByRole("heading", { name: "Un compte est déjà ouvert" });
+  click("Garder ce compte");
+  await screen.findByRole("heading", { name: "Bienvenue dans Boussole" });
 });
 
 it("accepts an invitation: the token goes in the body only", async () => {
@@ -119,7 +149,7 @@ it("reads an invitation opened in a tab where the app already runs", async () =>
   render(<App invitation={null} />);
   await screen.findByRole("heading", { name: "Bienvenue dans Boussole" });
   location.hash = "invitation=jeton-invente";
-  await screen.findByRole("heading", { name: "Choisis ton mot de passe" });
+  await screen.findByRole("heading", { name: "Un compte est déjà ouvert" });
   expect(location.href).not.toContain("jeton");
 });
 
@@ -134,6 +164,7 @@ it.each([
 ])("invitation: %s", async (error, status, message) => {
   fakeApi({ "GET /api/me": [NO_SESSION], [ACCEPT]: [json(status, { error })] });
   render(<App invitation="jeton-invente" />);
+  await screen.findByRole("heading", { name: "Choisis ton mot de passe" });
   type("Mot de passe", "court");
   click("Créer mon compte");
   expect((await screen.findByRole("alert")).textContent).toBe(message);
@@ -144,7 +175,7 @@ it.each([
 it("can show the password", async () => {
   fakeApi({ "GET /api/me": [NO_SESSION] });
   render(<App invitation="jeton-invente" />);
-  const field = screen.getByLabelText("Mot de passe");
+  const field = await screen.findByLabelText("Mot de passe");
   expect(field.getAttribute("type")).toBe("password");
   fireEvent.click(screen.getByLabelText("Afficher le mot de passe"));
   await waitFor(() => expect(field.getAttribute("type")).toBe("text"));

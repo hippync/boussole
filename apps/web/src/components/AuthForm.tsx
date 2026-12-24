@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { errorMessage } from "../api.ts";
+import "./AuthForm.css";
 
 /** Shared by sign-in and the invitation: one request at a time, and the error in French above the button. */
 export function AuthForm(props: {
