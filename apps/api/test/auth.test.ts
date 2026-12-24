@@ -3,11 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createCourse, dropCourse, testEmail } from "../../../test/fixtures.ts";
 import { hashToken, newToken } from "../src/auth/crypto.ts";
 import { createApp } from "../src/app.ts";
-import { invite, noTutor, post, sessionCookie } from "./helpers.ts";
+import { invite, noQuiz, noTutor, post, sessionCookie } from "./helpers.ts";
 
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
-const app = createApp(appSql, noTutor);
+const app = createApp(appSql, noTutor, noQuiz);
 let course: string;
 
 beforeAll(async () => {

@@ -20,7 +20,7 @@ Proposed targets, adjusted after the dry run.
 | --- | --- | --- |
 | Unstuck rate | Share of stuck sessions that end in a correct attempt | 70 % or more |
 | Learning gain | Before and after quiz | Clear gain over the first quiz |
-| Mastery | Mastery quiz results per notion | Tracked |
+| Mastery | Each student's first quiz submission per notion, "Je ne sais pas" apart; later ones come after the correction was shown | Tracked |
 | Solution leak rate | Evals plus audit of real traces | 0 % |
 | Over-refusal | Fair questions that got a refusal | Under 10 % |
 | Latency | Time to reply | Under 5 s per turn |
