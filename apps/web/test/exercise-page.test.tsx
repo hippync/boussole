@@ -262,10 +262,26 @@ it("goes to the other exercises of the notion and back to the notion", async () 
   expect(target("Revoir la notion")).toBe("/notions/notion.inventee");
 });
 
+const quizLink = () => screen.queryByRole("link", { name: "Quiz de la notion" });
+
+it("the last exercise of the notion leads to its quiz", async () => {
+  const last = json(200, { id: "notion.inventee", title: "Notion inventée", exercises: ["X0", "X1"] });
+  await open({ [GET]: [json(200, VIEW)], "GET /api/notions/notion.inventee": [last] });
+  await screen.findByText("Exercice 2 sur 2");
+  expect(quizLink()?.getAttribute("href")).toBe("/notions/notion.inventee/quiz");
+});
+
+it("an earlier exercise does not show the quiz", async () => {
+  await open({ [GET]: [json(200, VIEW)] });
+  await screen.findByText("Exercice 2 sur 3");
+  expect(quizLink()).toBeNull();
+});
+
 it("works without the list of exercises", async () => {
   await open({ [GET]: [json(200, VIEW)], "GET /api/notions/notion.inventee": ["down"] });
   await settle();
   expect(screen.queryByRole("link", { name: "Exercice suivant" })).toBeNull();
+  expect(quizLink()).toBeNull();
   submit();
 });
 
@@ -727,9 +743,7 @@ it.each([
   await attempt(json(200, { ...WRONG_3, visual }), [AT_2, AT_3]);
   const panel = await screen.findByRole("region", { name: "À revoir" });
   const card = example() as HTMLElement;
-  within(card).getByText(
-    "Un autre cas que ton exercice, résolu pas à pas. Sers-t'en comme modèle pour reprendre le tien.",
-  );
+  within(card).getByText("Un cas semblable au tien. Sers-t'en comme modèle pour reprendre ton exercice.");
   expect(within(card).getByRole("group", { name: "Code" }).textContent).toContain(CODE);
   expect(document.body.textContent?.split(CODE)).toHaveLength(2);
   expect(comparison() !== null).toBe(visual !== undefined);

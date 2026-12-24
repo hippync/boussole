@@ -1,0 +1,54 @@
+.quiz .head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.quiz .questions {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.quiz .place {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.after {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.after h2 {
+  margin: 0;
+  font: 600 22px/1.3 var(--font-title);
+}
+.after > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.after a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 12px 18px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.after a:first-child {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 600;
+}
+.after a:first-child:hover {
+  background: var(--accent-hover);
+}

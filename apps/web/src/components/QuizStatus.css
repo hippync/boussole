@@ -1,0 +1,19 @@
+.quiz-status {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-control);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.quiz-status.mastered {
+  border-color: transparent;
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+.quiz-status.not_mastered {
+  border-color: transparent;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}

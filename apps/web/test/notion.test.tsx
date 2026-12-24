@@ -1,5 +1,5 @@
 // The notion page: what the course has, in its order, and nothing invented. Invented content only.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { App } from "../src/App.tsx";
 import { fakeApi, json, late, ME, NO_SESSION } from "./helpers.ts";
@@ -89,8 +89,8 @@ it("links to the previous and next notion, and to each exercise", async () => {
 });
 
 it.each([
-  ["demo.a", ["Notion 2 : Notion B →"]],
-  ["demo.c", ["← Notion 2 : Notion B"]],
+  ["demo.a", ["Ouvrir le quiz", "Notion 2 : Notion B →"]],
+  ["demo.c", ["Ouvrir le quiz", "← Notion 2 : Notion B"]],
 ])("has one neighbour only at the end of the course: %s", async (id, names) => {
   open({ exercises: [] }, {}, id);
   await title();
@@ -209,4 +209,53 @@ it("sends an ID as one part of the address", async () => {
   });
   render(<App invitation={null} />);
   await screen.findByRole("heading", { name: "Notion introuvable" });
+});
+
+const STATUSES = "GET /api/quizzes";
+const statuses = (b: string) =>
+  json(200, {
+    quizzes: [
+      { notion_id: "demo.a", status: "mastered" },
+      { notion_id: "demo.b", status: b },
+      { notion_id: "demo.c", status: "not_mastered" },
+    ],
+  });
+const ADVICE = /^Essaie d'abord les exercices/;
+const quiz = () => screen.getByRole("region", { name: "Quiz de maîtrise" });
+
+it.each([
+  ["not_taken", "Quiz à faire", "Faire le quiz", true],
+  ["not_mastered", "À consolider", "Refaire le quiz", false],
+  ["mastered", "Maîtrisée", "Refaire le quiz", false],
+])("links to the quiz, with its status in words: %s", async (status, words, link, advised) => {
+  open({}, { [STATUSES]: [statuses(status)] });
+  await title();
+  expect((await within(quiz()).findByRole("link", { name: link })).getAttribute("href")).toBe(
+    "/notions/demo.b/quiz",
+  );
+  within(quiz()).getByText(words);
+  expect(within(quiz()).queryByText(ADVICE) !== null).toBe(advised);
+});
+
+it("does not send to exercises that the notion does not have", async () => {
+  open({ exercises: [] }, { [STATUSES]: [statuses("not_taken")] });
+  await title();
+  await within(quiz()).findByText("Quiz à faire");
+  expect(within(quiz()).queryByText(ADVICE)).toBeNull();
+});
+
+it("shows the status of the other notions in the header, and all of them in words", async () => {
+  open({}, { [STATUSES]: [statuses("not_taken")] });
+  await title();
+  await screen.findByText("Maîtrisées : 1 · À consolider : 1 · Quiz à faire : 1");
+  const segments = [...screen.getByRole("img", { name: "Notion 2 sur 3" }).children];
+  expect(segments.map((s) => s.className)).toEqual(["mastered", "current", "not_mastered"]);
+});
+
+it("statuses not loaded: the page and the link stay, and nothing is claimed", async () => {
+  open({}, { [STATUSES]: ["down"] });
+  await title();
+  within(quiz()).getByRole("link", { name: "Ouvrir le quiz" });
+  expect(document.body.textContent).not.toMatch(/Quiz à faire|Maîtrisée|À consolider/);
+  expect(screen.queryByRole("alert")).toBeNull();
 });

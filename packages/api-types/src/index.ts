@@ -1,4 +1,4 @@
-/** The JSON of the API's reading and tutoring routes, shared with the web app. Types only: no server code, nothing at run time. */
+/** The JSON of the API's reading, tutoring and quiz routes, shared with the web app. Types only: no server code, nothing at run time. */
 import type { AnswerVsExpected, Chunk, Notion, NotionVisual } from "@boussole/course-pack";
 
 /** GET /course */
@@ -65,6 +65,56 @@ export interface TutorReply {
 
 /** The `error` of a tutoring route's 4xx answer, beside `unauthenticated`. */
 export type TutorError = "bad_request" | "text_too_long" | "unknown_exercise" | "turn_in_progress";
+
+/** GET /quizzes: every notion of the course, by ID. */
+export interface QuizStatuses {
+  quizzes: NotionStatus[];
+}
+
+/** From the student's latest submission. */
+export interface NotionStatus {
+  notion_id: string;
+  status: "not_taken" | "not_mastered" | "mastered";
+}
+
+/** GET /quizzes/:notionId */
+export interface QuizView {
+  notion_id: string;
+  /** In order. */
+  questions: QuizQuestionView[];
+}
+
+/** What the student sees before submitting: never the correct option. Plain text, not Markdown. */
+export interface QuizQuestionView {
+  id: string;
+  text: string;
+  options: string[];
+}
+
+/** The body of POST /quizzes/:notionId/submissions: one answer per question. */
+export interface QuizSubmission {
+  /** `choice` is an index into the question's options, null for « Je ne sais pas ». */
+  answers: { question_id: string; choice: number | null }[];
+}
+
+/** The reply to a submission: the only way to the correct options. */
+export interface QuizCorrection {
+  notion_id: string;
+  questions: {
+    id: string;
+    /** `unknown` is « Je ne sais pas », kept apart from a wrong answer. */
+    result: "right" | "wrong" | "unknown";
+    choice: number | null;
+    correct: number;
+    why: string;
+  }[];
+  score: number;
+  total: number;
+  mastered: boolean;
+}
+
+/** The `error` of a quiz route's 4xx answer, beside `unauthenticated`. */
+export type QuizError = "bad_request" | "body_too_large" | "unknown_notion" | "invalid_answers";
 
 /** Characters of a student's text. A type, so the API and the page cannot name two different limits. */
 export type MaxTextLength = 4000;

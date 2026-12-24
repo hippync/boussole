@@ -6,10 +6,13 @@ import { Markdown } from "../components/Markdown.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { ProgressSegments } from "../components/ProgressSegments.tsx";
 import { StepStack } from "../components/StepStack.tsx";
+import { QuizStatus } from "../components/QuizStatus.tsx";
+import { useQuizStatuses } from "../quiz-status.ts";
 import { useLoad, Waiting } from "../load.tsx";
 import { Link } from "../router.tsx";
 import { NotFound } from "./NotFound.tsx";
 import "./NotionPage.css";
+import { TEXTS } from "./quiz-texts.ts";
 
 const SOURCES: Record<NotionView["source"], string> = {
   prof: "Notes du prof",
@@ -35,6 +38,8 @@ export function NotionPage({ id }: { id: string }) {
 }
 
 function Loaded({ course, notion }: { course: CourseView; notion: NotionView }) {
+  const { of } = useQuizStatuses();
+  const status = of(notion.id);
   const at = course.notions.findIndex((n) => n.id === notion.id);
   const place = `Notion ${at + 1} sur ${course.notions.length}`;
   const [first, ...others] = notion.passages;
@@ -42,7 +47,12 @@ function Loaded({ course, notion }: { course: CourseView; notion: NotionView }) 
   return (
     <>
       <AppHeader course={course.title} mode="Mode Étude">
-        <ProgressSegments current={at + 1} total={course.notions.length} label={place} />
+        <ProgressSegments
+          current={at + 1}
+          total={course.notions.length}
+          label={place}
+          statuses={course.notions.map((n) => of(n.id))}
+        />
       </AppHeader>
       <main className="page notion">
         <div className="notion-head">
@@ -68,6 +78,12 @@ function Loaded({ course, notion }: { course: CourseView; notion: NotionView }) 
             </ul>
           </section>
         )}
+        <section className="notion-quiz" aria-labelledby="quiz">
+          <h2 id="quiz">{TEXTS.mode}</h2>
+          <QuizStatus status={status} />
+          {status === "not_taken" && notion.exercises.length > 0 && <p>{TEXTS.exercisesFirst}</p>}
+          <Link to={`/notions/${encodeURIComponent(notion.id)}/quiz`}>{TEXTS.open[status ?? "unknown"]}</Link>
+        </section>
         <nav className="neighbours" aria-label="Notions voisines">
           <Neighbour course={course} at={at - 1} before="← " />
           <Neighbour course={course} at={at + 1} after=" →" />
