@@ -10,6 +10,7 @@ const rows = () => within(screen.getByRole("list", { name: "UNE COMPARAISON" }))
 
 it("says in words which row is right and which is not", () => {
   open([RIGHT, WRONG]);
+  screen.getByRole("heading", { level: 3, name: "UNE COMPARAISON" });
   expect(rows().map((r) => r.textContent)).toEqual([
     'fanionJusteTa réponse"bleu"Forme attenduetexte',
     'mâtÀ revoirTa réponse"nord"Forme attenduenombre',

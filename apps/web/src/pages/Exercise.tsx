@@ -76,12 +76,12 @@ function Loaded({ read }: { read: ExerciseView }) {
   /** Set at once, before the button is drawn again, and until the rest is over. */
   const sending = useRef(false);
   const lastHint = useRef<HTMLLIElement>(null);
-  const exampleCard = useRef<HTMLElement>(null);
+  const exampleTitle = useRef<HTMLHeadingElement>(null);
   const [goToHint, setGoToHint] = useState(false);
 
   useEffect(() => {
     if (!goToHint) return;
-    (exampleCard.current ?? lastHint.current)?.focus();
+    (exampleTitle.current ?? lastHint.current)?.focus();
     setGoToHint(false);
   }, [goToHint]);
 
@@ -186,7 +186,7 @@ function Loaded({ read }: { read: ExerciseView }) {
               {error}
             </p>
           )}
-          {example !== undefined && <WorkedExample body={example} card={exampleCard} />}
+          {example !== undefined && <WorkedExample body={example} title={exampleTitle} />}
           <nav>
             <Link to={`/notions/${encodeURIComponent(view.notion.id)}`}>{TEXTS.notion}</Link>
             {previous && <Link to={`/exercices/${encodeURIComponent(previous)}`}>{TEXTS.previous}</Link>}
@@ -206,11 +206,11 @@ function Loaded({ read }: { read: ExerciseView }) {
   );
 }
 
-/** `after` is the ladder read since, null when that failed: the reply then keeps its hint. */
+/** `after` is the ladder read since, null when that failed: the reply then keeps a hint that `before` does not show. */
 function whatWasSaid(reply: TutorReply, before: ExerciseView, after: ExerciseView | null): Said {
   const { answer_check, hint_level } = reply;
   // The server ends its reply with the current hint, which the ladder already shows.
-  const body = after?.hints.at(-1)?.body;
+  const body = (after ?? before).hints.at(-1)?.body;
   const withHint = body !== undefined && reply.reply.endsWith(body);
   return {
     refusal: reply.refusal,

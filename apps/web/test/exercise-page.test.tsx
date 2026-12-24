@@ -47,6 +47,11 @@ const places = () =>
   within(screen.getByRole("list", { name: "Indices" }))
     .getAllByRole("listitem")
     .map((place) => place.textContent);
+/** The look of each place. */
+const looks = () =>
+  within(screen.getByRole("list", { name: "Indices" }))
+    .getAllByRole("listitem")
+    .map((place) => place.className);
 const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
 const LOCKED = (n: number) => `Indice ${n}verrouillé`;
 
@@ -708,6 +713,7 @@ const WRONG_3: TutorReply = {
   checks_left: 2,
 };
 const example = () => screen.queryByRole("region", { name: "Exemple guidé" });
+const exampleTitle = () => screen.getByRole("heading", { name: "Exemple guidé" });
 const LADDER_3 = [
   `Indice 1déjà utilisé${HINT_1.body}`,
   `Indice 2déjà utilisé${HINT_2.body}`,
@@ -728,13 +734,14 @@ it.each([
   expect(document.body.textContent?.split(CODE)).toHaveLength(2);
   expect(comparison() !== null).toBe(visual !== undefined);
   expect(places()).toEqual(LADDER_3);
+  expect(looks()).toEqual(["used", "used", "unlocked"]);
   for (const button of [
     within(panel).getByRole("button", { name: "Exemple guidé débloqué : le lire" }),
     screen.getByRole("button", { name: "Lire l'exemple guidé" }),
   ]) {
     button.focus();
     fireEvent.click(button);
-    await waitFor(() => expect(document.activeElement).toBe(card));
+    await waitFor(() => expect(document.activeElement).toBe(exampleTitle()));
   }
 });
 
@@ -753,7 +760,7 @@ it("the worked example is still there after a reload, even with no check left", 
 it("wrong again at hint 3: sends the student back to the example", async () => {
   await attempt(json(200, WRONG_3), [AT_3]);
   fireEvent.click(await screen.findByRole("button", { name: "Relire l'exemple guidé" }));
-  await waitFor(() => expect(document.activeElement).toBe(example()));
+  await waitFor(() => expect(document.activeElement).toBe(exampleTitle()));
 });
 
 it("keeps the example in the reply when the ladder cannot be read again", async () => {
@@ -763,4 +770,36 @@ it("keeps the example in the reply when the ladder cannot be read again", async 
   expect(panel.textContent).toContain(CODE);
   expect(example()).toBeNull();
   expect(screen.queryByRole("button", { name: "Lire l'exemple guidé" })).toBeNull();
+});
+
+it("wrong again at hint 3 when the ladder cannot be read again: the example once, in its card", async () => {
+  await open({ [GET]: [json(200, AT_3), "down"], [ATTEMPT]: [json(200, WRONG_3)] });
+  fireEvent.click(submit());
+  const panel = await screen.findByRole("region", { name: "À revoir" });
+  expect(document.body.textContent?.split(CODE)).toHaveLength(2);
+  expect(example()?.textContent).toContain(CODE);
+  within(panel).getByText("Encore un effort.");
+  fireEvent.click(within(panel).getByRole("button", { name: "Relire l'exemple guidé" }));
+  await waitFor(() => expect(document.activeElement).toBe(exampleTitle()));
+});
+
+it("shows the comparison when every row is right: the attempt can still be wrong", async () => {
+  const visual = { ...VISUAL, rows: [{ field: "fanion", answer: "bleu", expected: "2 éléments", ok: true }] };
+  await attempt(json(200, { ...WRONG_2, visual }), [AT_1, AT_2]);
+  await screen.findByRole("heading", { name: "À revoir" });
+  expect(comparison()?.textContent).toContain("Juste");
+});
+
+it("shows the comparison when the ladder cannot be read again", async () => {
+  await open({ [GET]: [json(200, AT_1), "down"], [ATTEMPT]: [json(200, WRONG_2)] });
+  fireEvent.click(submit());
+  await screen.findByRole("heading", { name: "À revoir" });
+  expect(comparison()?.textContent).toContain("rouge");
+});
+
+it("the worked example stays after a right answer", async () => {
+  const right = { ...REPLY, reply: "C'est juste.", hint_level: 3 as const, answer_check: "correct" as const };
+  await attempt(json(200, right), [AT_3]);
+  await screen.findByRole("heading", { name: "Réponse juste" });
+  expect(example()?.textContent).toContain(CODE);
 });
