@@ -22,20 +22,31 @@ const PASSAGE_TYPES = [
 
 export function courseRoutes(sql: Sql, tutor: Tutor) {
   const visible = sql`source IN ('prof', 'hors_cours')`;
+  /** The exercises a student can open, in order: without a statement they can see, there is nothing to answer. */
+  const exercisesOf = async (courseId: string) => {
+    const [{ statements }, rows] = await Promise.all([
+      visibleTexts(sql, courseId),
+      sql<{ id: string; notion_id: string }[]>`
+        SELECT id, notion_id FROM exercises WHERE course_id = ${courseId} AND ${visible} ORDER BY length(id), id`,
+    ]);
+    return rows.filter((e) => statements.has(e.id));
+  };
   return new Hono<AppEnv>()
     .get("/course", async (c) => {
       const { courseId } = c.get("session");
       const [course] = await sql<{ title: string }[]>`SELECT title FROM courses WHERE id = ${courseId}`;
-      const notions = await sql<CourseView["notions"]>`
-        SELECT id, title, prerequisites,
-               (SELECT count(*)::int FROM exercises e
-                WHERE e.course_id = n.course_id AND e.notion_id = n.id AND e.${visible}) AS exercise_count
-        FROM notions n WHERE course_id = ${courseId} AND ${visible}
+      const notions = await sql<Omit<CourseView["notions"][number], "exercise_count">[]>`
+        SELECT id, title, prerequisites FROM notions WHERE course_id = ${courseId} AND ${visible}
         ORDER BY position, id`;
+      const exercises = await exercisesOf(courseId);
       const ids = new Set(notions.map((n) => n.id));
       return c.json<CourseView>({
         title: course?.title ?? "",
-        notions: notions.map((n) => ({ ...n, prerequisites: n.prerequisites.filter((p) => ids.has(p)) })),
+        notions: notions.map((n) => ({
+          ...n,
+          prerequisites: n.prerequisites.filter((p) => ids.has(p)),
+          exercise_count: exercises.filter((e) => e.notion_id === n.id).length,
+        })),
       });
     })
     .get("/notions/:id", async (c) => {
@@ -52,15 +63,13 @@ export function courseRoutes(sql: Sql, tutor: Tutor) {
         sql<{ visual: NotionView["visuals"][number] }[]>`
           SELECT visual FROM notion_visuals
           WHERE course_id = ${courseId} AND notion_id = ${id} AND min_hint_level = 0 ORDER BY position`,
-        sql<{ id: string }[]>`
-          SELECT id FROM exercises
-          WHERE course_id = ${courseId} AND notion_id = ${id} AND ${visible} ORDER BY length(id), id`,
+        exercisesOf(courseId),
       ]);
       return c.json<NotionView>({
         ...notion,
         passages,
         visuals: visuals.map((v) => v.visual),
-        exercises: exercises.map((e) => e.id),
+        exercises: exercises.filter((e) => e.notion_id === id).map((e) => e.id),
       });
     })
     .get("/exercises/:id", async (c) => {

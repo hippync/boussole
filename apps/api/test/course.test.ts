@@ -43,6 +43,22 @@ async function chunk(notionId: string, name: string, text: string, source = "hor
                       'Section', ${text}, ${`[${axis(1).join(",")}]`}::vector, ${++next})`;
 }
 
+/** The same notion, exercise, passage and visual IDs in another course: a query that forgets the course returns both. */
+async function copyInto(target: string) {
+  await owner`INSERT INTO notions (course_id, id, title, source, prerequisites, misconceptions, position)
+              SELECT ${target}, id, 'Ailleurs', source, prerequisites, misconceptions, position
+              FROM notions WHERE course_id = ${course}`;
+  await owner`INSERT INTO exercises (course_id, id, notion_id, check_type, misconceptions, max_checks, source)
+              SELECT ${target}, id, notion_id, check_type, misconceptions, 9, source
+              FROM exercises WHERE course_id = ${course}`;
+  await owner`INSERT INTO chunks (course_id, id, notion_id, type, source, section, text, embedding, position)
+              SELECT ${target}, id, notion_id, type, source, section, text || ' (ailleurs)', embedding, position
+              FROM chunks WHERE course_id = ${course}`;
+  await owner`INSERT INTO notion_visuals (course_id, notion_id, position, template, min_hint_level, chunk_ids, visual)
+              SELECT ${target}, notion_id, position, template, min_hint_level, chunk_ids, visual
+              FROM notion_visuals WHERE course_id = ${course}`;
+}
+
 beforeAll(async () => {
   [course, other] = await Promise.all([createCourse(owner), createCourse(owner)]);
   // IDs in the opposite order of the positions, so an order by ID fails.
@@ -53,6 +69,9 @@ beforeAll(async () => {
   await exercise("F2", OVEN);
   await exercise("F3", OVEN, "perso");
   await exercise("P1", PRIVATE);
+  // Cannot be opened: no statement, or one the student may not see.
+  await exercise("F4", OVEN);
+  await exercise("F5", OVEN);
   await chunk(OVEN, "mechanism-1", "D'abord **l'air**.");
   await chunk(OVEN, "definition-10", "Puis le four.");
   await chunk(OVEN, "definition-2", "Et sa porte.", "prof");
@@ -61,6 +80,7 @@ beforeAll(async () => {
   await chunk(OVEN, "exercise-1", "**F2 (notion 3).** Pourquoi préchauffer ?\n\n- a) ...");
   await chunk(OVEN, "exercise-2", "**F10 (notion 3).** Pourquoi fermer la porte ?");
   await chunk(OVEN, "exercise-3", "**F3 (notion 3).** Énoncé privé", "perso");
+  await chunk(OVEN, "exercise-4", "**F5 (notion 3).** Énoncé privé", "perso");
   await chunk(PRIVATE, "exercise-1", "**P1 (notion 2).** Énoncé d'une notion privée");
   for (const [position, v] of [gauge("CHALEUR", 0), gauge("PLUS TARD", 2)].entries())
     await owner`INSERT INTO notion_visuals (course_id, notion_id, position, template, min_hint_level, chunk_ids, visual)
@@ -70,6 +90,7 @@ beforeAll(async () => {
               VALUES (${other}, 'autre.notion', 'Ailleurs', 'prof', '{}', '{}')`;
   await owner`INSERT INTO exercises (course_id, id, notion_id, check_type, misconceptions, max_checks, source)
               VALUES (${other}, 'Z1', 'autre.notion', 'exact', '{}', 3, 'prof')`;
+  await copyInto(other);
   user = await student(app, course);
 });
 afterAll(async () => {
@@ -187,7 +208,7 @@ const ODD = [
 ];
 it.each([
   ["notions", "unknown_notion", ["autre.notion", PRIVATE, "F2", ...ODD]],
-  ["exercises", "unknown_exercise", ["Z1", "F3", "P1", OVEN, "f2", ...ODD]],
+  ["exercises", "unknown_exercise", ["Z1", "F3", "F4", "F5", "P1", OVEN, "f2", ...ODD]],
 ])("GET /%s gives one same 404 for every ID that is not the student's to read", async (path, error, ids) => {
   for (const id of ids) expect(await get(`/${path}/${id}`)).toEqual({ status: 404, body: { error } });
 });

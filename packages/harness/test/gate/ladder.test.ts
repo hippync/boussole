@@ -48,6 +48,19 @@ it("never gives a negative number of checks, after max_checks was lowered", asyn
   expect(await ladder(user)).toMatchObject({ checks_left: 0 });
 });
 
+it("does not use the same student's state on the same exercise ID in another course", async () => {
+  const other = await createCourse(owner);
+  try {
+    await createExercise(owner, other, "E1");
+    const user = await createStudent(owner, course);
+    await harness`INSERT INTO hint_state (user_id, course_id, exercise_id, hint_level, attempts, checks_used)
+                  VALUES (${user}, ${other}, 'E1', 3, 3, 3)`;
+    expect(await ladder(user)).toEqual({ hint_level: 0, checks_left: 3, max_checks: 3, hints: [] });
+  } finally {
+    await dropCourse(owner, other);
+  }
+});
+
 it("does not use another student's state", async () => {
   await setState(await createStudent(owner, course), 3, 3);
   expect(await ladder(await createStudent(owner, course))).toMatchObject({ hint_level: 0, hints: [] });
