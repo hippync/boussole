@@ -7,7 +7,14 @@ import { NotFound } from "./pages/NotFound.tsx";
 import { SignIn } from "./pages/SignIn.tsx";
 import { navigate, usePath } from "./router.tsx";
 import { ROUTES } from "./routes.tsx";
-import { type Api, ApiContext, UserContext, type SignOut, SignOutContext } from "./session.ts";
+import {
+  type Api,
+  ApiContext,
+  ExpiredContext,
+  type SignOut,
+  SignOutContext,
+  UserContext,
+} from "./session.ts";
 
 /** /me is quick: past this, the server is not answering. */
 const CHECK_LIMIT_MS = 5000;
@@ -164,7 +171,9 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
       <div key={`${session.userId} ${path}`} inert={session.expired}>
         <SignOutContext value={signOut}>
           <UserContext value={session.userId}>
-            <PageApi connect={(onScreen) => callApi(session.userId, onScreen)}>{page}</PageApi>
+            <PageApi connect={(onScreen) => callApi(session.userId, onScreen)}>
+              <ExpiredContext value={session.expired}>{page}</ExpiredContext>
+            </PageApi>
           </UserContext>
         </SignOutContext>
       </div>

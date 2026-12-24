@@ -355,6 +355,46 @@ it("removes the text from the tab on sign-out", async () => {
   expect(sessionStorage).toHaveLength(0);
 });
 
+async function signIn() {
+  fireEvent.change(screen.getByLabelText("Courriel"), { target: { value: "lea@exemple.invalid" } });
+  fireEvent.change(screen.getByLabelText("Mot de passe"), { target: { value: "un-mot-de-passe" } });
+  fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+const LOGIN = { "POST /api/auth/login": [json(200, { ok: true })] };
+
+it("loads by itself once the student has signed in again", async () => {
+  fakeApi({
+    "GET /api/me": [ME],
+    "GET /api/notions/notion.inventee": [NOTION],
+    [GET]: [NO_SESSION, json(200, VIEW)],
+    ...LOGIN,
+  });
+  render(<App invitation={null} />);
+  await screen.findByRole("dialog");
+  await signIn();
+  await screen.findByText(VIEW.statement);
+});
+
+it("reads the ladder again once the student has signed in again, and keeps the text", async () => {
+  await open({ [GET]: [json(200, VIEW), json(200, AT_1)], [ATTEMPT]: [NO_SESSION], ...LOGIN });
+  fireEvent.change(box(), { target: { value: TEXT } });
+  fireEvent.click(submit());
+  await screen.findByRole("dialog");
+  await signIn();
+  await screen.findByText("Vérifications restantes : 4 sur 5");
+  expect(box().value).toBe(TEXT);
+});
+
+it("a new try removes the old error", async () => {
+  const { answer } = late();
+  await open({ [GET]: [json(200, VIEW)], [ATTEMPT]: [json(413, { error: "text_too_long" }), answer] });
+  fireEvent.click(submit());
+  await screen.findByRole("alert");
+  fireEvent.click(submit());
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 const openInvitation = () => {
   history.replaceState(null, "", "/exercices/X1#invitation=jeton");
   fireEvent(window, new Event("hashchange"));
@@ -383,9 +423,6 @@ it("keeps the text when an invitation is left during an expired session", async 
   await screen.findByRole("dialog");
   openInvitation();
   fireEvent.click(await screen.findByRole("button", { name: "J'ai déjà un compte" }));
-  fireEvent.change(screen.getByLabelText("Courriel"), { target: { value: "lea@exemple.invalid" } });
-  fireEvent.change(screen.getByLabelText("Mot de passe"), { target: { value: "un-mot-de-passe" } });
-  fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await signIn();
   await backToExercise();
 });

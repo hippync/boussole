@@ -46,3 +46,7 @@
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
+/* The hint's own text takes the colour of its place. */
+.hint-ladder .unlocked :is(p, .markdown, .markdown strong) {
+  color: inherit;
+}

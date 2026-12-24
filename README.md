@@ -34,7 +34,7 @@ An AI tutor is a model plus a harness. [Pi](docs/adr/0003-pi-runs-the-loop.md) r
 > Hints, feedback, visuals and answer keys are written at authoring time, checked, and approved by the professor. At run time the model is only called for what nothing cheaper can handle.
 
 > [!NOTE]
-> **Project status: foundations, course pack, eval runner and tutoring routes done; choice of the real model, then student screens, next.** The `main` branch holds the full design (product, architecture, 26 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is done: the loader checks and stores chunks with embeddings, the mastery quiz and the four notion visuals in `public`, and answer keys, written hints, feedback and quiz answers in `solutions`. Phase 3 is done: 33 golden cases, played through the API by `pnpm evals`. Phase 4 (the harness) is in progress: it is built and wired into the API, so attempts, hints and messages go through the whole turn. Still open: the choice of the Bedrock model, with proof that a turn stays under 5 s ([#49](https://github.com/hippync/boussole/issues/49)), and two limits of the leak score ([#70](https://github.com/hippync/boussole/issues/70)). CI runs on a fake model only, and there is no student screen yet.
+> **Project status: foundations, course pack, eval runner and tutoring routes done; choice of the real model, then student screens, next.** The `main` branch holds the full design (product, architecture, 26 ADRs, security model, eval plan, screen designs), the pilot course pack, and Phase 1: the workspace, `pnpm check` in CI, the database with its protected `solutions` schema, invited-account sign-in, and the tests that enforce the rules. Phase 2 (course pack) is done: the loader checks and stores chunks with embeddings, the mastery quiz and the four notion visuals in `public`, and answer keys, written hints, feedback and quiz answers in `solutions`. Phase 3 is done: 33 golden cases, played through the API by `pnpm evals`. Phase 4 (the harness) is in progress: it is built and wired into the API, so attempts, hints and messages go through the whole turn. Still open: the choice of the Bedrock model, with proof that a turn stays under 5 s ([#49](https://github.com/hippync/boussole/issues/49)), and two limits of the leak score ([#70](https://github.com/hippync/boussole/issues/70)). CI runs on a fake model only, and the student screens are being built (Phase 5).
 
 ## Contents
 
@@ -238,7 +238,7 @@ General-purpose assistants are excellent at answering questions. Boussole is bui
 | LLM | Unknown wrong answers, free-text questions | Small prompts |
 | Judge | Rubric exercises, borderline attempts, validator checks on model-written replies | Small model |
 
-**Chosen stack** (decided in the ADRs and the architecture doc; in place, with a first web app and no course screens yet, and no Bedrock model is chosen yet): TypeScript throughout the request path; Hono API; React student screens; [Pi](docs/adr/0003-pi-runs-the-loop.md) (`pi-agent-core`, `pi-ai`) for the loop; Amazon Bedrock in the Canada region; Postgres with pgvector as the only datastore; Zod for course content validation. A Python worker for PDF ingestion comes after the pilot.
+**Chosen stack** (decided in the ADRs and the architecture doc; in place, with a home page, notion pages and exercise pages but no quiz page yet, and no Bedrock model is chosen yet): TypeScript throughout the request path; Hono API; React student screens; [Pi](docs/adr/0003-pi-runs-the-loop.md) (`pi-agent-core`, `pi-ai`) for the loop; Amazon Bedrock in the Canada region; Postgres with pgvector as the only datastore; Zod for course content validation. A Python worker for PDF ingestion comes after the pilot.
 
 ## Screenshots and demonstrations
 
@@ -276,7 +276,7 @@ The student screens are designed ([`design/DESIGN-SPEC.md`](design/DESIGN-SPEC.m
 ## Getting started
 
 > [!WARNING]
-> Only the API runs today: sign-in for invited accounts and the tutoring routes (attempts, hints, messages). There is no student screen yet, and no default model: `pnpm dev` needs your own Bedrock model IDs.
+> Only part of the app runs today: the API, and a web app with sign-in for invited accounts, the home page, the notion pages and the exercise pages. There is no quiz page yet, and no default model: `pnpm dev` needs your own Bedrock model IDs.
 
 **Explore the design.** Read in this order:
 
@@ -325,7 +325,7 @@ boussole/
 ├── .dependency-cruiser.cjs   Rules: the model loop and the web app may never import the solutions module
 ├── .github/workflows/        CI: `pnpm check` against Postgres with pgvector; secret scan
 ├── apps/api/                 Hono API: invited-account sign-in and tutoring routes; course and role come from the session
-├── apps/web/                 React app: sign-in, invitation, page addresses. No course screen yet
+├── apps/web/                 React app: sign-in, invitation, home page, notion and exercise pages. No quiz page yet
 ├── CLAUDE.md                 Rules for Claude Code in this repo
 ├── CONTEXT.md                Glossary
 ├── course-packs/

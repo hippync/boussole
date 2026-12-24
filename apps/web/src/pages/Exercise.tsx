@@ -1,6 +1,6 @@
 import type { ExerciseView, NotionView, TutorReply } from "@boussole/api-types";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { errorMessage, UNREACHABLE } from "../api.ts";
+import { useContext, useEffect, useRef, useState } from "react";
+import { UNREACHABLE } from "../api.ts";
 import { AppHeader } from "../components/AppHeader.tsx";
 import { AttemptBox } from "../components/AttemptBox.tsx";
 import { ExercisePrompt } from "../components/ExercisePrompt.tsx";
@@ -9,6 +9,7 @@ import { HintLadder } from "../components/HintLadder.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { ProgressSegments } from "../components/ProgressSegments.tsx";
 import { readDraft, writeDraft } from "../drafts.ts";
+import { useLoad, Waiting } from "../load.tsx";
 import { Link } from "../router.tsx";
 import { ApiContext, UserContext } from "../session.ts";
 import "./Exercise.css";
@@ -29,14 +30,35 @@ interface Said {
   hint: string | null;
 }
 
+/** GET /exercises/:id, or a turn's route below it. */
+const pathOf = (id: string) => `/exercises/${encodeURIComponent(id)}` as const;
+
 /** An exercise: attempt, feedback and hint ladder. Level, checks and verdict all come from the server (ADR 0005). */
 export function Exercise({ id }: { id: string }) {
+  const exercise = useLoad<ExerciseView>(pathOf(id));
+  if (exercise.error === "unknown_exercise") return <NotFound />;
+  if (!exercise.data)
+    return (
+      <>
+        <AppHeader mode={TEXTS.mode} practice />
+        <main className="page">
+          <Waiting loads={[exercise]} />
+        </main>
+      </>
+    );
+  return <Loaded read={exercise.data} />;
+}
+
+/** `read`: the exercise as last loaded, again after signing in. */
+function Loaded({ read }: { read: ExerciseView }) {
+  const { id } = read;
   const api = useContext(ApiContext);
   const userId = useContext(UserContext);
-  const path = `/exercises/${encodeURIComponent(id)}` as const;
-  const [view, setView] = useState<ExerciseView | null>(null);
-  const [unread, setUnread] = useState<string | null>(null);
-  const [siblings, setSiblings] = useState<string[]>([]);
+  const path = pathOf(id);
+  const [view, setView] = useState(read);
+  useEffect(() => setView(read), [read]);
+  const siblings =
+    useLoad<NotionView>(`/notions/${encodeURIComponent(read.notion.id)}`).data?.exercises ?? [];
   const [text, setText] = useState(() => readDraft(userId, id));
   /** The right answer, once given: the box is closed until the page is opened again. */
   const [solved, setSolved] = useState<string | null>(null);
@@ -50,41 +72,11 @@ export function Exercise({ id }: { id: string }) {
   const lastHint = useRef<HTMLLIElement>(null);
   const [goToHint, setGoToHint] = useState(false);
 
-  const read = useCallback(async () => {
-    setUnread(null);
-    const result = await api<ExerciseView>(path);
-    if (!result.ok) return setUnread(result.error);
-    setView(result.data);
-    const notion = await api<NotionView>(`/notions/${encodeURIComponent(result.data.notion.id)}`);
-    if (notion.ok) setSiblings(notion.data.exercises);
-  }, [api, path]);
-  useEffect(() => void read(), [read]);
-
   useEffect(() => {
     if (!goToHint) return;
     lastHint.current?.focus();
     setGoToHint(false);
   }, [goToHint]);
-
-  if (unread === "unknown_exercise") return <NotFound />;
-  if (!view)
-    return (
-      <>
-        <AppHeader mode={TEXTS.mode} practice />
-        <main className="page">
-          {unread === null ? (
-            <p>{TEXTS.loading}</p>
-          ) : (
-            <>
-              <p role="alert">{errorMessage(unread)}</p>
-              <button className="primary" onClick={() => void read()}>
-                {TEXTS.retry}
-              </button>
-            </>
-          )}
-        </main>
-      </>
-    );
 
   const send = async (action: "attempts" | "hints") => {
     if (sending.current) return;
@@ -119,21 +111,18 @@ export function Exercise({ id }: { id: string }) {
 
   const noChecks = view.checks_left === 0;
   const at = siblings.indexOf(id);
+  const place = at < 0 ? null : TEXTS.position(at + 1, siblings.length);
   const previous = siblings[at - 1];
   const next = at < 0 ? undefined : siblings[at + 1];
   return (
     <>
-      <AppHeader mode={TEXTS.mode} practice />
+      <AppHeader mode={TEXTS.mode} practice>
+        {place && <ProgressSegments current={at + 1} total={siblings.length} label={place} />}
+      </AppHeader>
       <main className="exercise">
         <div>
           <div className="exercise-title">
-            {at >= 0 && (
-              <ProgressSegments
-                current={at + 1}
-                total={siblings.length}
-                label={TEXTS.position(at + 1, siblings.length)}
-              />
-            )}
+            {place && <p className="place">{place}</p>}
             <PageTitle>{TEXTS.title(id)}</PageTitle>
             <p>{view.notion.title}</p>
           </div>

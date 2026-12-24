@@ -1,19 +1,21 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api.ts";
 import { Link } from "../router.tsx";
 import { SignOutContext } from "../session.ts";
 import "./AppHeader.css";
 import { Logo } from "./Logo.tsx";
 
-/** Top of every signed-in page. `mode` is the full label, such as "Mode Étude"; `practice` colours it for exercises. */
+/** Top of every signed-in page. `mode` is the full label, such as "Mode Étude"; `practice` colours it for exercises. `children`: under the bar, for the progress. */
 export function AppHeader({
   course,
   mode,
   practice,
+  children,
 }: {
   course?: string;
   mode?: string;
   practice?: boolean;
+  children?: ReactNode;
 }) {
   const signOut = useContext(SignOutContext);
   const [open, setOpen] = useState(false);
@@ -71,6 +73,7 @@ export function AppHeader({
           </div>
         </div>
       </div>
+      {children}
       {error && <p role="alert">{errorMessage(error)}</p>}
     </header>
   );

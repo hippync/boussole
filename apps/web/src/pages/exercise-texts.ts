@@ -8,8 +8,6 @@ export const TEXTS = {
   mode: "Mode Exercices",
   title: (id: string) => `Exercice ${id}`,
   position: (current: number, total: number) => `Exercice ${current} sur ${total}`,
-  loading: "Chargement…",
-  retry: "Réessayer",
 
   attempt: "Ta tentative",
   firstAttempt: "Écris ta réponse dans tes mots. Une réponse incomplète compte aussi.",

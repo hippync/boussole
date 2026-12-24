@@ -29,6 +29,6 @@
 .feedback h2:focus {
   outline: none;
 }
-.feedback p {
+.feedback :is(p, .markdown, .markdown strong) {
   color: inherit;
 }

@@ -16,3 +16,6 @@ export const SignOutContext = createContext<SignOut>(() => Promise.resolve(null)
 
 /** The account whose page is on screen. */
 export const UserContext = createContext("");
+
+/** True while the sign-in dialog is open over the page. */
+export const ExpiredContext = createContext(false);
