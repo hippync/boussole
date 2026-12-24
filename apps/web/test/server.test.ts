@@ -8,9 +8,10 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 // Echoes what reaches the API behind the proxy.
-const api = createHttpServer((req, res) =>
-  res.end(JSON.stringify({ url: req.url, host: req.headers.host, cookie: req.headers.cookie })),
-);
+const api = createHttpServer((req, res) => {
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify({ url: req.url, host: req.headers.host, cookie: req.headers.cookie }));
+});
 let vite: ViteDevServer;
 let origin: string;
 const previousPort = process.env.PORT;
