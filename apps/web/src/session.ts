@@ -4,3 +4,6 @@ import { createContext } from "react";
 export type SignOut = () => Promise<string | null>;
 
 export const SignOutContext = createContext<SignOut>(() => Promise.resolve(null));
+
+/** True while the sign-in dialog is open over the page. */
+export const ExpiredContext = createContext(false);

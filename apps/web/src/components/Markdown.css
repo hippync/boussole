@@ -1,0 +1,81 @@
+.markdown {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.markdown > * + * {
+  margin-top: 12px;
+}
+.markdown strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.markdown :is(ul, ol) {
+  margin-bottom: 0;
+  padding-left: 24px;
+}
+.markdown > :is(ul, ol):first-child {
+  margin-top: 0;
+}
+.markdown li + li {
+  margin-top: 6px;
+}
+.markdown .contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+.markdown blockquote {
+  margin-right: 0;
+  margin-bottom: 0;
+  margin-left: 0;
+  padding-left: 16px;
+  border-left: 3px solid var(--border-control);
+}
+.markdown .notes {
+  color: var(--ink);
+  font-weight: 600;
+}
+.markdown code {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--border);
+  color: var(--ink);
+  font-size: 0.875em;
+}
+.markdown pre {
+  margin-bottom: 0;
+  padding: 18px 20px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: var(--code-bg);
+  overflow-wrap: normal;
+}
+.markdown pre code {
+  padding: 0;
+  background: none;
+  color: var(--code-ink);
+  font-size: 14px;
+}
+.markdown .table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow-wrap: normal;
+}
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.markdown :is(th, td) {
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown th {
+  color: var(--ink);
+  font-weight: 600;
+}
+.markdown td {
+  border-top: 1px solid var(--border);
+}

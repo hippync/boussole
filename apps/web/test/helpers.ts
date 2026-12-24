@@ -19,8 +19,12 @@ export const me = (user_id: string) => json(200, { user_id, course_id: "cours-in
 export const ME = me("u1");
 export const NO_SESSION = json(401, { error: "unauthenticated" });
 
-/** Stands in for the API: `answers` maps "METHOD /path" to its next answers; the last one repeats. */
-export function fakeApi(answers: Record<string, (Answer | Promise<Answer>)[]>): Sent[] {
+/** The home page reads it: a test that is not about the course needs no answer of its own. */
+const COURSE = json(200, { title: "Cours inventé", notions: [] });
+
+/** Stands in for the API: `given` maps "METHOD /path" to its next answers; the last one repeats. */
+export function fakeApi(given: Record<string, (Answer | Promise<Answer>)[]>): Sent[] {
+  const answers: typeof given = { "GET /api/course": [COURSE], ...given };
   const sent: Sent[] = [];
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
