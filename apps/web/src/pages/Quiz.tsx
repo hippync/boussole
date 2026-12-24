@@ -19,7 +19,7 @@ import { NotFound } from "./NotFound.tsx";
 import "./Quiz.css";
 import { submitError, TEXTS } from "./quiz-texts.ts";
 
-/** After a reply, a second click of a double click must neither send again nor leave the correction. */
+/** The second click of a double click must not send again, leave the correction or choose an option of a new quiz. */
 const REST_MS = 1000;
 
 const quizPath = (id: string) => `/quizzes/${encodeURIComponent(id)}` as const;
@@ -124,6 +124,8 @@ function Taking(props: {
   const [resting, setResting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
+  /** Just after the questions appear: a pointer cannot choose yet, the keyboard can. */
+  const [opening, setOpening] = useState(true);
   /** The questions as they were sent, with their correction. */
   const [done, setDone] = useState<{ questions: QuizQuestionView[]; correction: QuizCorrection } | null>(
     null,
@@ -145,6 +147,30 @@ function Taking(props: {
     }, REST_MS);
     return () => clearTimeout(timer);
   }, [resting]);
+
+  useEffect(() => {
+    if (!opening) return;
+    const timer = setTimeout(() => setOpening(false), REST_MS);
+    return () => clearTimeout(timer);
+  }, [opening]);
+
+  /** The choices are positions in the old questions: none is kept. */
+  const startAfresh = () => {
+    setChoices(new Map());
+    setRefused(false);
+    setError(null);
+    setChanged(true);
+    setOpening(true);
+  };
+
+  /** The quiz is read again after signing in: it may have changed meanwhile. */
+  const content = JSON.stringify(questions);
+  const shown = useRef(content);
+  useEffect(() => {
+    if (shown.current === content) return;
+    shown.current = content;
+    startAfresh();
+  }, [content]);
 
   const missing = questions.flatMap((q, i) => (choices.has(q.id) ? [] : [i]));
 
@@ -169,9 +195,7 @@ function Taking(props: {
       const again = await api<QuizView>(path);
       if (again.ok) {
         props.onChanged(again.data);
-        setChoices(new Map());
-        setRefused(false);
-        setChanged(true);
+        startAfresh();
       } else if (again.error !== "unauthenticated") setError(TEXTS.changedNotLoaded);
     } else if (reply.error !== "unauthenticated") setError(submitError(reply.error));
     setWaiting(false);
@@ -209,7 +233,16 @@ function Taking(props: {
           {TEXTS.changed}
         </p>
       )}
-      <div ref={list} className="questions">
+      <div
+        ref={list}
+        className="questions"
+        onClickCapture={(e) => {
+          // A key's click has no click count.
+          if (!opening || e.detail === 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
         <Questions
           questions={questions}
           choices={choices}

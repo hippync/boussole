@@ -442,3 +442,113 @@ it("statuses not loaded: the quiz can be taken, and nothing is claimed", async (
   await score();
   expect(document.body.textContent).not.toMatch(/Quiz à faire|Maîtrisées/);
 });
+
+const CHANGED_NOTICE = /^Le quiz a changé pendant que tu répondais\./;
+const expire = async (answers: Answers) => {
+  const sent = await open({ "POST /api/auth/login": [json(200, { ok: true })], ...answers });
+  choose();
+  fireEvent.click(button());
+  await screen.findByRole("dialog");
+  return sent;
+};
+
+it("quiz changed while the session was expired: only the order of the options, yet nothing stays chosen", async () => {
+  const [first, ...others] = QUIZ.questions;
+  const reordered = { ...QUIZ, questions: [{ ...first, options: ["Vert", "Rouge", "Bleu"] }, ...others] };
+  await expire({ [GET]: [json(200, QUIZ), json(200, reordered)], [POST]: [NO_SESSION] });
+  signIn();
+  const notice = await screen.findByText(CHANGED_NOTICE);
+  await waitFor(() => expect(document.activeElement).toBe(notice));
+  expect(checked()).toEqual([]);
+  expect(within(group(1)).getAllByRole("radio")[0]).toBe(radio(1, "Vert"));
+});
+
+it("same quiz after signing in again: no notice", async () => {
+  const sent = await expire({ [POST]: [NO_SESSION] });
+  signIn();
+  await waitFor(() => expect(sent.filter((s) => s.path === "/api/quizzes/demo.b")).toHaveLength(2));
+  await settle();
+  expect(checked()).toEqual(CHOSEN);
+  expect(screen.queryByText(CHANGED_NOTICE)).toBeNull();
+});
+
+it("quiz changed: the new questions are not marked as missing", async () => {
+  await open({ [GET]: [json(200, QUIZ), json(200, NEW)], [POST]: [CHANGED] });
+  fireEvent.click(button());
+  screen.getByRole("alert");
+  choose();
+  fireEvent.click(button());
+  await screen.findByText(CHANGED_NOTICE);
+  expect(document.body.textContent).not.toMatch(/Il manque|Choisis une réponse/);
+});
+
+it("session expired while reading the changed quiz: no error, then the new questions", async () => {
+  await expire({ [GET]: [json(200, QUIZ), NO_SESSION, json(200, NEW)], [POST]: [CHANGED] });
+  await settle();
+  expect(document.querySelector("main [role=alert]")).toBeNull();
+  signIn();
+  await screen.findByText("Quelle forme a le fanion ?");
+  await screen.findByText(CHANGED_NOTICE);
+  expect(checked()).toEqual([]);
+});
+
+/** A real click counts its clicks; the click a browser makes for a key counts none. */
+const pointer = (target: HTMLElement) => fireEvent.click(target, { detail: 1 });
+
+it("opens empty: a second click just after opening chooses nothing, a key does", async () => {
+  await open();
+  pointer(radio(1, "Vert"));
+  pointer(screen.getByText("Le mousse"));
+  expect(checked()).toEqual([]);
+  expect((group(1) as HTMLFieldSetElement).disabled).toBe(false);
+  fireEvent.click(radio(1, "Rouge"));
+  expect(checked()).toEqual(["Rouge"]);
+  await settle(1100);
+  pointer(screen.getByText("Le mousse"));
+  expect(checked()).toEqual(["Rouge", "Le mousse"]);
+});
+
+it("taken again: a second click just after chooses nothing", async () => {
+  await submit(json(200, CORRECTION));
+  await score();
+  await settle(1100);
+  pointer(screen.getByRole("button", { name: "Refaire le quiz" }));
+  await title();
+  pointer(radio(1, "Vert"));
+  expect(checked()).toEqual([]);
+});
+
+it("quiz changed: a second click just after chooses nothing in the new questions", async () => {
+  await open({ [GET]: [json(200, QUIZ), json(200, NEW)], [POST]: [CHANGED] });
+  await settle(1100);
+  choose();
+  fireEvent.click(button());
+  await screen.findByText(CHANGED_NOTICE);
+  pointer(screen.getByText("Carré"));
+  expect(checked()).toEqual([]);
+});
+
+it("request the server cannot read: the general message, not the one of the sign-in form", async () => {
+  await submit(json(400, { error: "bad_request" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Boussole ne répond pas. Réessaie dans un moment.",
+  );
+  expect(checked()).toEqual(CHOSEN);
+});
+
+it("quiz changed while the session was expired: an old error does not stay beside the new questions", async () => {
+  await open({
+    "GET /api/me": [ME, NO_SESSION, ME],
+    "POST /api/auth/login": [json(200, { ok: true })],
+    [GET]: [json(200, QUIZ), json(200, NEW)],
+    [POST]: ["down"],
+  });
+  choose();
+  fireEvent.click(button());
+  await screen.findByRole("alert");
+  fireEvent.focus(window);
+  await screen.findByRole("dialog");
+  signIn();
+  await screen.findByText(CHANGED_NOTICE);
+  expect(screen.queryByRole("alert")).toBeNull();
+});

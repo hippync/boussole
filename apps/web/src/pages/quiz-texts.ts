@@ -6,7 +6,7 @@ export const TEXTS = {
   mode: "Quiz de maîtrise",
   status: { not_taken: "Quiz à faire", not_mastered: "À consolider", mastered: "Maîtrisée" },
   counts: (mastered: number, toRepair: number, toTake: number) =>
-    `Maîtrisées : ${mastered} · À consolider : ${toRepair} · Quiz à faire : ${toTake}`,
+    `Maîtrisées\u00a0: ${mastered} · À consolider\u00a0: ${toRepair} · Quiz à faire\u00a0: ${toTake}`,
   statusesNotLoaded: "L'état de tes quiz n'a pas pu être chargé.",
   open: {
     not_taken: "Faire le quiz",
@@ -59,6 +59,8 @@ export const TEXTS = {
 } as const;
 
 const ERRORS: Record<string, string> = {
+  // The sign-in form has its own text for this one.
+  bad_request: errorMessage(UNREACHABLE),
   unknown_notion: "Ce quiz n'est plus disponible.",
   [UNREACHABLE]:
     "Boussole n'a pas répondu. Tes réponses ont peut-être été enregistrées. Tes choix sont toujours là : tu peux valider de nouveau.",

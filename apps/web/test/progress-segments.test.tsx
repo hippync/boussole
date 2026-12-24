@@ -22,6 +22,6 @@ it("with statuses: a class per status, the current one as before, and the counts
     PLAIN.replace('<span class="">', '<span class="mastered">').replace(
       '<span class="">',
       '<span class="not_taken">',
-    ) + '<p class="counts">Maîtrisées : 1 · À consolider : 1 · Quiz à faire : 1</p>',
+    ) + '<p class="counts">Maîtrisées&nbsp;: 1 · À consolider&nbsp;: 1 · Quiz à faire&nbsp;: 1</p>',
   );
 });
