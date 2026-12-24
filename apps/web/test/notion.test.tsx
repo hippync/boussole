@@ -33,8 +33,9 @@ const gauge = {
   ...contract,
   limit: 10,
   unit: "tokens",
-  segments: [{ id: "s", label: "Segment", value: 1, removable: false }],
+  segments: [{ id: "s", label: "Segment", value: 1, removable: true }],
 };
+const badGauge = { ...gauge, title: "JAUGE INVALIDE", limit: 0 };
 const notion = {
   id: "demo.b",
   title: "Notion B",
@@ -47,13 +48,14 @@ type Answers = Parameters<typeof fakeApi>[0];
 const open = (view: Partial<typeof notion> = {}, answers: Answers = {}, id = "demo.b") => {
   history.replaceState(null, "", `/notions/${id}`);
   const body = json(200, { ...notion, id, ...view });
-  fakeApi({
+  const sent = fakeApi({
     "GET /api/me": [ME],
     "GET /api/course": [course],
     [`GET /api/notions/${id}`]: [body],
     ...answers,
   });
   render(<App invitation={null} />);
+  return sent;
 };
 const title = () => screen.findByRole("heading", { level: 1, name: "Notion B" });
 const main = () => screen.getByRole("main");
@@ -97,14 +99,31 @@ it.each([
   expect(screen.queryByRole("heading", { name: "Exercices" })).toBeNull();
 });
 
-it("skips a visual it does not know, an invalid one and the gauge, without a trace", async () => {
+it("skips a visual it does not know and an invalid one, without a trace", async () => {
   const unknown = { ...pile, template: "flow", title: "INCONNU" };
   const invalid = { ...pile, title: "INVALIDE", steps: [] };
-  open({ visuals: [unknown, invalid, gauge, null, pile] });
+  open({ visuals: [unknown, invalid, badGauge, null, pile] });
   await title();
   screen.getByRole("region", { name: "UNE PILE" });
   expect(main().querySelectorAll("section.card")).toHaveLength(1);
   expect(main().textContent).not.toMatch(/INCONNU|INVALIDE|JAUGE/);
+});
+
+it("shows the gauge, which saves nothing and starts afresh when the student comes back", async () => {
+  const other = json(200, { ...notion, id: "demo.a", title: "Notion A" });
+  const sent = open({ visuals: [pile, gauge] }, { "GET /api/notions/demo.a": [other] });
+  await title();
+  expect(main().textContent).toMatch(/UNE PILE.*UNE JAUGE/);
+  const before = sent.length;
+  fireEvent.click(screen.getByRole("button", { name: "Retirer Segment" }));
+  screen.getByRole("button", { name: "Remettre Segment" });
+  expect(sent).toHaveLength(before);
+  expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+  fireEvent.click(screen.getByRole("link", { name: "← Notion 1 : Notion A" }));
+  await screen.findByRole("heading", { level: 1, name: "Notion A" });
+  history.back();
+  await title();
+  screen.getByRole("button", { name: "Retirer Segment" });
 });
 
 it("names the source of a passage only when it differs from the notion's", async () => {
@@ -134,7 +153,7 @@ it("does not say that a notion with a visual only is empty", async () => {
 });
 
 it("says that a notion is empty when its only visual cannot be shown", async () => {
-  open({ passages: [], visuals: [gauge] });
+  open({ passages: [], visuals: [badGauge] });
   await title();
   screen.getByText("Cette notion n'a pas encore de contenu.");
 });

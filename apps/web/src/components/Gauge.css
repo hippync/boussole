@@ -1,0 +1,137 @@
+.gauge-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.gauge-head h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font: 600 13px/1.6 var(--font-text);
+  letter-spacing: 0.04em;
+}
+.gauge-head p {
+  min-width: 0;
+  font-size: 14px;
+}
+.gauge .fixed {
+  background: var(--muted);
+}
+.gauge .removable {
+  background: var(--accent);
+}
+.gauge-scale {
+  position: relative;
+  padding: 24px 0 6px;
+}
+.gauge-bar {
+  display: flex;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg);
+}
+/* A very small segment still shows as a thin line. */
+.gauge-bar > span {
+  min-width: 2px;
+}
+.gauge-bar > span + span {
+  border-left: 1px solid var(--surface);
+}
+/* The limit line. Its light edges keep it visible over the segments. */
+.gauge-scale::after {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: 0;
+  left: clamp(0px, calc(var(--limit) - 1px), calc(100% - 2px));
+  width: 2px;
+  background: var(--warn-ink);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+/* Centred on the line, but never outside the card. */
+.gauge-limit {
+  position: absolute;
+  top: 0;
+  left: clamp(0px, calc(var(--limit) - 20px), calc(100% - 40px));
+  width: 40px;
+  color: var(--warn-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.gauge > [role="status"] {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.gauge > .over {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.gauge > .fits {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+.gauge ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gauge li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto 100px;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 56px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.gauge li:last-child {
+  border-bottom: 0;
+}
+.gauge .swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+.gauge .value {
+  color: var(--muted);
+  font-size: 14px;
+}
+.gauge .off .label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.gauge .off .swatch {
+  border: 2px solid var(--accent);
+  background: none;
+}
+.gauge li button {
+  /* The column's width, so the button does not move when its word changes. */
+  grid-column: 4;
+  padding: 0;
+}
+@media (max-width: 480px) {
+  .gauge li {
+    grid-template-columns: 14px minmax(0, 1fr) 100px;
+  }
+  .gauge .value {
+    grid-area: 2 / 2;
+  }
+  .gauge .swatch,
+  .gauge li button {
+    grid-row: 1 / 3;
+  }
+  .gauge li button {
+    grid-column: 3;
+  }
+}
