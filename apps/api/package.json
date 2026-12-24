@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:fake": "tsx watch scripts/dev-fake.ts",
     "invite": "tsx scripts/create-invite.ts"
   },
   "dependencies": {

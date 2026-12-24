@@ -1,6 +1,10 @@
 /** Dependency rules for Boussole (docs/adr/0010, 0017). Run by `pnpm check`. */
 // The answers: the harness's solutions module and every course pack's solutions folder.
 const SOLUTIONS = "(^packages/harness/src/solutions|^course-packs/[^/]+/solutions)";
+// Everything of the repo but the web app, the course-pack schemas and the API types. "@boussole/": a workspace package
+// the web app does not declare, so not resolved to a path.
+const SERVER =
+  "^(apps/(?!web/)|(packages|@boussole)/(?!(course-pack|api-types)(/|$))|(evals|scripts|db|test|course-packs)/)";
 
 module.exports = {
   forbidden: [
@@ -25,6 +29,28 @@ module.exports = {
       severity: "error",
       from: { path: "^apps/web" },
       to: { path: SOLUTIONS },
+    },
+    {
+      name: "web-imports-no-server-code",
+      comment:
+        "The student app talks to the server over HTTP only, type imports included. It may import the course-pack schemas and the API types.",
+      severity: "error",
+      from: { path: "^apps/web" },
+      to: { path: SERVER },
+    },
+    {
+      name: "web-imports-no-node-builtins",
+      comment: "The student app runs in the browser.",
+      severity: "error",
+      from: { path: "^apps/web/src" },
+      to: { dependencyTypes: ["core"] },
+    },
+    {
+      name: "api-cannot-import-evals",
+      comment: "The fakes live in evals/: the API never serves one, directly or through another module.",
+      severity: "error",
+      from: { path: "^apps/api/src" },
+      to: { path: "^evals/", reachable: true },
     },
     {
       name: "only-harness-reads-solutions",

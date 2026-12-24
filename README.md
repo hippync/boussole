@@ -238,7 +238,7 @@ General-purpose assistants are excellent at answering questions. Boussole is bui
 | LLM | Unknown wrong answers, free-text questions | Small prompts |
 | Judge | Rubric exercises, borderline attempts, validator checks on model-written replies | Small model |
 
-**Chosen stack** (decided in the ADRs and the architecture doc; in place except the React screens, and no Bedrock model is chosen yet): TypeScript throughout the request path; Hono API; React student screens; [Pi](docs/adr/0003-pi-runs-the-loop.md) (`pi-agent-core`, `pi-ai`) for the loop; Amazon Bedrock in the Canada region; Postgres with pgvector as the only datastore; Zod for course content validation. A Python worker for PDF ingestion comes after the pilot.
+**Chosen stack** (decided in the ADRs and the architecture doc; in place, with a first web app and no course screens yet, and no Bedrock model is chosen yet): TypeScript throughout the request path; Hono API; React student screens; [Pi](docs/adr/0003-pi-runs-the-loop.md) (`pi-agent-core`, `pi-ai`) for the loop; Amazon Bedrock in the Canada region; Postgres with pgvector as the only datastore; Zod for course content validation. A Python worker for PDF ingestion comes after the pilot.
 
 ## Screenshots and demonstrations
 
@@ -305,13 +305,14 @@ pnpm check
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm check` | Format check, lint, dependency rules, type check, tests, eval run (needs `pnpm pack:load agents-ia`) |
+| `pnpm check` | Format check, lint, dependency rules, type check, tests, web app build, eval run (needs `pnpm pack:load agents-ia`) |
 | `pnpm evals` | Eval run only: plays the golden cases through the API and reports the metrics, on a fake model (needs `pnpm pack:load agents-ia`; `--model bedrock` for the real one, by hand) |
-| `pnpm dev` | API locally, on Bedrock: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID`, AWS credentials and the course loaded with `--embedder titan` (the web app arrives in Phase 5) |
+| `pnpm dev:fake` | API and web app locally on a fake model, without AWS: to build and try the screens |
+| `pnpm dev` | API and web app locally, on Bedrock: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID`, AWS credentials and the course loaded with `--embedder titan` |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
 | `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |
 | `pnpm pack:load agents-ia` | Load the course, notions, exercises, chunks, and the answers, hints and feedback into `solutions` (fake embeddings; `--embedder titan` for real ones, with AWS credentials) |
-| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token (needs the course loaded with `pnpm pack:load`) |
+| `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token and its link (needs the course loaded with `pnpm pack:load`) |
 | `pnpm loop:turn [--notion <id>]` | One hint phrasing turn on Bedrock, by hand: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID` and AWS credentials (never run by `pnpm check`) |
 
 ## Project structure
@@ -324,6 +325,7 @@ boussole/
 ├── .dependency-cruiser.cjs   Rules: the model loop and the web app may never import the solutions module
 ├── .github/workflows/        CI: `pnpm check` against Postgres with pgvector; secret scan
 ├── apps/api/                 Hono API: invited-account sign-in and tutoring routes; course and role come from the session
+├── apps/web/                 React app: sign-in, invitation, page addresses. No course screen yet
 ├── CLAUDE.md                 Rules for Claude Code in this repo
 ├── CONTEXT.md                Glossary
 ├── course-packs/

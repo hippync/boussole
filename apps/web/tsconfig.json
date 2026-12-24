@@ -1,0 +1,13 @@
+{
+  // The browser's types, kept out of the server code. vite.config.ts and test/server.test.ts run in Node: the root
+  // tsconfig checks them.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx"
+  },
+  "files": [],
+  "include": ["src", "test"],
+  "exclude": ["test/server.test.ts"]
+}

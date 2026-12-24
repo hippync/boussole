@@ -1,0 +1,68 @@
+import { type ReactNode, useState } from "react";
+import { errorMessage } from "../api.ts";
+
+/** Shared by sign-in and the invitation: one request at a time, and the error in French above the button. */
+export function AuthForm(props: {
+  submitLabel: string;
+  /** Sends the form; gives an error code, or null when it worked. */
+  onSubmit: (fields: Record<"email" | "password", string>) => Promise<string | null>;
+  children: ReactNode;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  return (
+    <form
+      noValidate
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (sending) return;
+        const data = new FormData(e.currentTarget);
+        setSending(true);
+        setError(null);
+        setError(
+          await props.onSubmit({
+            email: String(data.get("email") ?? ""),
+            password: String(data.get("password") ?? ""),
+          }),
+        );
+        setSending(false);
+      }}
+    >
+      {props.children}
+      {error && (
+        <p role="alert" className="warn">
+          {errorMessage(error)}
+        </p>
+      )}
+      <button className="primary" aria-disabled={sending}>
+        {props.submitLabel}
+      </button>
+    </form>
+  );
+}
+
+export function PasswordField({ autoComplete, hint }: { autoComplete: string; hint?: string }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <>
+      <label>
+        <span>Mot de passe</span>
+        <input
+          name="password"
+          type={shown ? "text" : "password"}
+          autoComplete={autoComplete}
+          aria-describedby={hint ? "password-hint" : undefined}
+        />
+      </label>
+      {hint && (
+        <p id="password-hint" className="hint">
+          {hint}
+        </p>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
+        <span>Afficher le mot de passe</span>
+      </label>
+    </>
+  );
+}
