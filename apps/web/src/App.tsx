@@ -76,7 +76,9 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
     if (error) return error === "unauthenticated" ? null : error;
     const result = await request("/auth/logout", {});
     if (!result.ok) return result.error;
+    // A check still under way is about the closed session.
     checks.current++;
+    check.current = Promise.resolve(null);
     owner.current = null;
     // The next student to sign in here starts from the home page.
     navigate("/");
