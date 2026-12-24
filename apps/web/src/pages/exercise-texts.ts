@@ -30,7 +30,6 @@ export const TEXTS = {
     "Un indice peut se débloquer après une tentative à revoir. Prends le temps de réfléchir entre deux tentatives.",
   hint: (level: number) => `Indice ${level}`,
   locked: "verrouillé",
-  hintNotRead: "Recharge la page pour le relire ici.",
   newHint: (level: number) => `Indice ${level} débloqué : le lire`,
   sameHint: (level: number) => `Relire l'indice ${level}`,
   checks: (left: number, max: number) => `Vérifications restantes : ${left} sur ${max}`,

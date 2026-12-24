@@ -43,7 +43,8 @@ export function HintLadder(props: {
               ref={level === hint_level ? props.lastHint : undefined}
             >
               <strong>{TEXTS.hint(level)}</strong>
-              <Markdown text={body ?? TEXTS.hintNotRead} />
+              {/* Missing when the ladder could not be read again: the reply then shows the hint. */}
+              {body !== undefined && <Markdown text={body} />}
             </li>
           );
         })}
