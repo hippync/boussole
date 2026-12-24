@@ -8,7 +8,7 @@
 .hint-ladder > p {
   font-size: 15px;
 }
-.hint-ladder ol {
+.hint-ladder > ol {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -16,7 +16,7 @@
   padding: 0;
   list-style: none;
 }
-.hint-ladder li {
+.hint-ladder > ol > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -27,18 +27,28 @@
   color: var(--muted);
   font-size: 15px;
 }
-.hint-ladder li strong {
+.hint-ladder > ol > li strong {
   color: var(--ink);
   font-weight: 500;
 }
-.hint-ladder li.unlocked {
+.hint-ladder > ol > li:is(.unlocked, .used) {
   flex-flow: column nowrap;
   align-items: stretch;
+}
+.hint-ladder > ol > li > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.hint-ladder > ol > li.used {
+  border-style: solid;
+}
+.hint-ladder > ol > li.unlocked {
   border: 2px solid var(--accent);
   background: var(--accent-bg);
   color: var(--accent-ink);
 }
-.hint-ladder li.unlocked strong {
+.hint-ladder > ol > li.unlocked strong {
   color: inherit;
   font-weight: 600;
 }
