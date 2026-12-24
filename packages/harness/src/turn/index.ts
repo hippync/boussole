@@ -11,7 +11,8 @@ import {
   DEFAULT_MIN_HINT_DELAY_MS,
   type HintLevel,
 } from "../gate/effort-gate.ts";
-import { gateTurn } from "../gate/store.ts";
+import { type HintLadder, readLadder } from "../gate/ladder.ts";
+import { gateTurn, type HintKey } from "../gate/store.ts";
 import { guardInput } from "../guard/index.ts";
 import { replyGenerator } from "../loop/index.ts";
 import { PROMPT_VERSION, type PromptKind } from "../loop/prompts.ts";
@@ -104,6 +105,8 @@ export type TurnResult =
 
 export interface Tutor {
   turn(request: TurnRequest): Promise<TurnResult>;
+  /** What the student already unlocked on an exercise of the course. Changes nothing, calls no model. */
+  ladder(key: HintKey): Promise<HintLadder>;
 }
 
 export function createTutor(deps: TutorDeps): Tutor {
@@ -120,6 +123,7 @@ export function createTutor(deps: TutorDeps): Tutor {
         running.delete(request.userId);
       }
     },
+    ladder: (key) => readLadder(deps.harness, key),
   };
 }
 

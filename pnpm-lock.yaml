@@ -50,6 +50,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@boussole/api-types':
+        specifier: workspace:*
+        version: link:../../packages/api-types
       '@boussole/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -102,6 +105,12 @@ importers:
       '@boussole/db':
         specifier: workspace:*
         version: link:../packages/db
+
+  packages/api-types:
+    dependencies:
+      '@boussole/course-pack':
+        specifier: workspace:*
+        version: link:../course-pack
 
   packages/course-pack:
     dependencies:

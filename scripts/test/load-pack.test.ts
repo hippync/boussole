@@ -127,7 +127,8 @@ const snapshot = async (course = courseId) => ({
   notions: await owner`SELECT * FROM notions WHERE course_id = ${course} ORDER BY id`,
   misconceptions: await owner`SELECT * FROM misconceptions WHERE course_id = ${course} ORDER BY id`,
   exercises: await owner`SELECT * FROM exercises WHERE course_id = ${course} ORDER BY id`,
-  chunks: await owner`SELECT id, notion_id, type, source, section, misconception_id, text, embedding::text
+  chunks:
+    await owner`SELECT id, notion_id, type, source, section, misconception_id, text, position, embedding::text
                       FROM chunks WHERE course_id = ${course} ORDER BY id`,
   answerKeys:
     await owner`SELECT * FROM solutions.answer_keys WHERE course_id = ${course} ORDER BY exercise_id`,
@@ -191,6 +192,38 @@ describe("loadPack", () => {
         dims: 1024,
       },
     ]);
+  });
+
+  it("stores the file order of notions and chunks, and fills it in a database loaded without it (#80)", async () => {
+    const order = async () => ({
+      notions: await owner`SELECT id, position FROM notions WHERE course_id = ${courseId} ORDER BY id`,
+      chunks: await owner`SELECT id, position FROM chunks WHERE course_id = ${courseId} ORDER BY id`,
+    });
+    const expected = {
+      notions: [
+        { id: "agents.loop", position: 1 },
+        { id: "agents.tool_calling", position: 2 },
+      ],
+      chunks: [
+        { id: "agents.loop/definition-1", position: 1 },
+        { id: "agents.tool_calling/example-1", position: 2 },
+      ],
+    };
+    expect(await order()).toEqual(expected);
+    const user = await createStudent(owner, courseId);
+    try {
+      await harness`INSERT INTO hint_state (user_id, course_id, exercise_id, hint_level)
+                    VALUES (${user}, ${courseId}, 'E2', 2)`;
+      const states = () => owner`SELECT * FROM hint_state WHERE user_id = ${user}`;
+      const before = await states();
+      await owner`UPDATE notions SET position = NULL WHERE course_id = ${courseId}`;
+      await owner`UPDATE chunks SET position = NULL WHERE course_id = ${courseId}`;
+      await loadPack(owner, dir, fakeEmbedder);
+      expect(await order()).toEqual(expected);
+      expect(await states()).toEqual(before);
+    } finally {
+      await owner`DELETE FROM users WHERE id = ${user}`;
+    }
   });
 
   it("embeds each chunk with a short path header: course › notion", async () => {
@@ -972,15 +1005,15 @@ describe("loadPack and the students' state (#52)", () => {
       source: "hors_cours",
     };
     writePack({
+      notions: [TOOLS, LOOP],
       notionChanges: { [TOOLS]: notion },
       exercises: [e2, { id: "E3", notion: LOOP, ...exercise }],
       keys: { E2: e2Key, E3: { check_type: "set", expected: ["nord", "sud"] } },
-      visualCount: 2,
     });
     await loadPack(owner, dir, fakeEmbedder);
     const after = await rows();
     expect(after).toEqual({
-      notion: { course_id: courseId, id: TOOLS, ...notion },
+      notion: { course_id: courseId, id: TOOLS, position: 1, ...notion },
       exercise: { course_id: courseId, id: "E3", notion_id: LOOP, ...exercise },
     });
     // A column added later must be changed here too, and so be part of the update in place.

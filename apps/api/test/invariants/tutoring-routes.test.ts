@@ -77,11 +77,16 @@ const judge = (message: string) => (message.includes("Indice permis") ? BLOCK : 
 it("lists every route, so that a new one fails here until it is added", () => {
   expect(routes().sort()).toEqual([
     "ALL /*",
+    "ALL /course",
     "ALL /exercises/*",
     "ALL /me",
     "ALL /messages",
+    "ALL /notions/*",
     "ALL /quizzes/*",
+    "GET /course",
+    "GET /exercises/:id",
     "GET /me",
+    "GET /notions/:id",
     "GET /quizzes",
     "GET /quizzes/:notionId",
     "POST /exercises/:id/attempts",
