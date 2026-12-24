@@ -3,6 +3,10 @@ import { defineConfig } from "vite";
 const apiPort = process.env.PORT ?? "3000";
 
 export default defineConfig({
+  build: {
+    // Vite's own list with Safari 15 in place of 16.4, which alone reads "(width<=480px)". CSS only.
+    cssTarget: ["chrome111", "edge111", "firefox114", "safari15", "ios15"],
+  },
   server: {
     // By default, Vite serves any file of the repo under /@fs/. Only what the app needs, and never the answers.
     fs: {
