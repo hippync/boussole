@@ -1,0 +1,39 @@
+.course-title {
+  margin: 0;
+  font: 600 22px/1.3 var(--font-title);
+}
+.notions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notions a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.notions a:hover {
+  border-color: var(--muted);
+}
+.notions .number {
+  color: var(--muted);
+  font: 600 16px var(--font-title);
+}
+.notions .title {
+  flex: 1 1 180px;
+  font-weight: 500;
+}
+.notions .count {
+  color: var(--muted);
+  font-size: 14px;
+}

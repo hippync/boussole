@@ -1,0 +1,14 @@
+.app-header > .progress {
+  display: flex;
+  gap: 6px;
+  padding-top: 0;
+}
+.progress > span {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+}
+.progress > .current {
+  background: var(--accent);
+}

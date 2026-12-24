@@ -14,7 +14,7 @@ const COMPONENTS: Components = {
     if (url?.protocol !== "https:") return <>{children}</>;
     return (
       <a href={url.href} target="_blank" rel="noopener noreferrer">
-        {text}
+        {children}
         <span aria-hidden="true"> ↗</span>
         <span className="sr-only"> : {url.hostname.replace(/^www\./, "")} (nouvel onglet)</span>
       </a>
