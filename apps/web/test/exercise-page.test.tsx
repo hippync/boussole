@@ -697,3 +697,70 @@ it("after a visit to the notion page, the comparison is gone and hint 2 is still
   await screen.findByText(HINT_2.body);
   expect(comparison()).toBeNull();
 });
+
+const CODE = '{ "couleur": "vert" }';
+const HINT_3 = { level: 3, body: `Au refuge, le drapeau est vert.\n\n\`\`\`json\n${CODE}\n\`\`\`` };
+const AT_3: ExerciseView = { ...AT_2, hint_level: 3, checks_left: 2, hints: [HINT_1, HINT_2, HINT_3] };
+const WRONG_3: TutorReply = {
+  ...WRONG_2,
+  reply: `Encore un effort.\n\n${HINT_3.body}`,
+  hint_level: 3,
+  checks_left: 2,
+};
+const example = () => screen.queryByRole("region", { name: "Exemple guidé" });
+const LADDER_3 = [
+  `Indice 1déjà utilisé${HINT_1.body}`,
+  `Indice 2déjà utilisé${HINT_2.body}`,
+  "Indice 3débloquéLire l'exemple guidé",
+];
+
+it.each([
+  ["with a comparison", VISUAL],
+  ["without one", undefined],
+])("hint 3 %s: a worked example in its own card, once, with its code", async (_, visual) => {
+  await attempt(json(200, { ...WRONG_3, visual }), [AT_2, AT_3]);
+  const panel = await screen.findByRole("region", { name: "À revoir" });
+  const card = example() as HTMLElement;
+  within(card).getByText(
+    "Un autre cas que ton exercice, résolu pas à pas. Sers-t'en comme modèle pour reprendre le tien.",
+  );
+  expect(within(card).getByRole("group", { name: "Code" }).textContent).toContain(CODE);
+  expect(document.body.textContent?.split(CODE)).toHaveLength(2);
+  expect(comparison() !== null).toBe(visual !== undefined);
+  expect(places()).toEqual(LADDER_3);
+  for (const button of [
+    within(panel).getByRole("button", { name: "Exemple guidé débloqué : le lire" }),
+    screen.getByRole("button", { name: "Lire l'exemple guidé" }),
+  ]) {
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(document.activeElement).toBe(card));
+  }
+});
+
+it("no worked example before hint 3", async () => {
+  await open({ [GET]: [json(200, AT_2)] });
+  expect(example()).toBeNull();
+  expect(screen.queryByRole("button", { name: /exemple guidé/i })).toBeNull();
+});
+
+it("the worked example is still there after a reload, even with no check left", async () => {
+  await open({ [GET]: [json(200, { ...AT_3, checks_left: 0 })] });
+  expect(example()?.textContent).toContain(CODE);
+  expect(places()).toEqual(LADDER_3);
+});
+
+it("wrong again at hint 3: sends the student back to the example", async () => {
+  await attempt(json(200, WRONG_3), [AT_3]);
+  fireEvent.click(await screen.findByRole("button", { name: "Relire l'exemple guidé" }));
+  await waitFor(() => expect(document.activeElement).toBe(example()));
+});
+
+it("keeps the example in the reply when the ladder cannot be read again", async () => {
+  await open({ [GET]: [json(200, AT_2), "down"], [ATTEMPT]: [json(200, WRONG_3)] });
+  fireEvent.click(submit());
+  const panel = await screen.findByRole("region", { name: "À revoir" });
+  expect(panel.textContent).toContain(CODE);
+  expect(example()).toBeNull();
+  expect(screen.queryByRole("button", { name: "Lire l'exemple guidé" })).toBeNull();
+});

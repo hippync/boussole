@@ -19,6 +19,8 @@ export function HintLadder(props: {
   onAsk: () => void;
   /** The last unlocked place, to move the focus there. */
   lastHint: Ref<HTMLLIElement>;
+  /** Leads to hint 3, which has a card of its own. */
+  onOpenExample: () => void;
 }) {
   const { hint_level, hints, checks_left, max_checks } = props.view;
   return (
@@ -51,7 +53,12 @@ export function HintLadder(props: {
                 <span>{level === hint_level ? TEXTS.unlocked : TEXTS.used}</span>
               </div>
               {/* Missing when the ladder could not be read again: the reply then shows the hint. */}
-              {body !== undefined && <Markdown text={body} />}
+              {body !== undefined &&
+                (level === 3 ? (
+                  <button onClick={props.onOpenExample}>{TEXTS.readExample}</button>
+                ) : (
+                  <Markdown text={body} />
+                ))}
             </li>
           );
         })}

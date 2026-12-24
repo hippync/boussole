@@ -9,6 +9,7 @@ import { FeedbackPanel, type Tone } from "../components/FeedbackPanel.tsx";
 import { HintLadder } from "../components/HintLadder.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { ProgressSegments } from "../components/ProgressSegments.tsx";
+import { WorkedExample } from "../components/WorkedExample.tsx";
 import { readDraft, writeDraft } from "../drafts.ts";
 import { useLoad, Waiting } from "../load.tsx";
 import { Link } from "../router.tsx";
@@ -75,11 +76,12 @@ function Loaded({ read }: { read: ExerciseView }) {
   /** Set at once, before the button is drawn again, and until the rest is over. */
   const sending = useRef(false);
   const lastHint = useRef<HTMLLIElement>(null);
+  const exampleCard = useRef<HTMLElement>(null);
   const [goToHint, setGoToHint] = useState(false);
 
   useEffect(() => {
     if (!goToHint) return;
-    lastHint.current?.focus();
+    (exampleCard.current ?? lastHint.current)?.focus();
     setGoToHint(false);
   }, [goToHint]);
 
@@ -124,6 +126,7 @@ function Loaded({ read }: { read: ExerciseView }) {
     setResting(true);
   };
 
+  const example = view.hints.find((h) => h.level === 3)?.body;
   const noChecks = view.checks_left === 0;
   const at = siblings.indexOf(id);
   const place = at < 0 ? null : TEXTS.position(at + 1, siblings.length);
@@ -183,6 +186,7 @@ function Loaded({ read }: { read: ExerciseView }) {
               {error}
             </p>
           )}
+          {example !== undefined && <WorkedExample body={example} card={exampleCard} />}
           <nav>
             <Link to={`/notions/${encodeURIComponent(view.notion.id)}`}>{TEXTS.notion}</Link>
             {previous && <Link to={`/exercices/${encodeURIComponent(previous)}`}>{TEXTS.previous}</Link>}
@@ -195,6 +199,7 @@ function Loaded({ read }: { read: ExerciseView }) {
           closed={solved !== null || noChecks}
           onAsk={() => void send("hints")}
           lastHint={lastHint}
+          onOpenExample={() => setGoToHint(true)}
         />
       </main>
     </>

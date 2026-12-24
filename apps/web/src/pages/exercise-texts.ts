@@ -42,8 +42,13 @@ export const TEXTS = {
   locked: "verrouillé",
   unlocked: "débloqué",
   used: "déjà utilisé",
-  newHint: (level: number) => `Indice ${level} débloqué : le lire`,
-  sameHint: (level: number) => `Relire l'indice ${level}`,
+  newHint: (level: number) =>
+    level === 3 ? "Exemple guidé débloqué : le lire" : `Indice ${level} débloqué : le lire`,
+  sameHint: (level: number) => (level === 3 ? "Relire l'exemple guidé" : `Relire l'indice ${level}`),
+  example: "Exemple guidé",
+  exampleHelp:
+    "Un autre cas que ton exercice, résolu pas à pas. Sers-t'en comme modèle pour reprendre le tien.",
+  readExample: "Lire l'exemple guidé",
   checks: (left: number, max: number) => `Vérifications restantes : ${left} sur ${max}`,
 
   notion: "Revoir la notion",

@@ -29,6 +29,10 @@
 .exercise-prompt {
   font-size: 18px;
 }
+.worked-example h2 {
+  margin: 0;
+  font: 600 18px/1.3 var(--font-title);
+}
 .exercise nav {
   display: flex;
   flex-wrap: wrap;
