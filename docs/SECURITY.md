@@ -56,6 +56,10 @@ The exercise on screen always stays covered. Another one can be missed: its stat
 
 A reply close to a hint, even one already earned on another exercise, falls back to the written text.
 
+### The quiz correction
+
+Quiz grading is part of the answer checker, but unlike an exercise check its reply holds the correct options and their explanations. The quiz measures and gives no grade (ADR 0012), so the correction is shown as soon as a submission is saved, and only then: the role that serves the questions cannot read it, nor the saved results, which show it too.
+
 ### Known limits
 
 - **A number that can be read two ways counts both ways.** `1,500` or `1.500` in a reply is both 1.5 and 1500. A false match costs one written fallback; a miss would show an answer. `100, 200, 300` is three numbers; without spaces, `100,200,300` is read as 100.2, 300 and 100200300, so 100 and 200 are not found alone, and `100,200` shows neither 100 nor 200. `24_400`, `24.4k`, LaTeX separators and numbers in words are not read: only the judge can stop them.
@@ -67,3 +71,5 @@ A reply close to a hint, even one already earned on another exercise, falls back
 - **A judge failure says something.** On a `per_item` exercise that mixes items graded by code with a rubric item, the judge is called only when every item graded by code is right. "I could not check your answer", which deducts no check, therefore says that those items are right, and so does a slower reply. A student can bring it about, by using up the hourly limits or with a text that breaks the judge's JSON. Guessing stays bounded: a try with a wrong item still costs a check. Hiding it would mean calling the judge on wrong answers too, or taking a check for a verdict not given.
 - **Look-alikes of `<thinking>` in a student's text are not neutralised** (zero-width or full-width characters, for example); only the plain tag is. To matter, the model or the judge would have to open its own block, copy the student's text in it, turn the look-alike into an exact `</thinking>`, copy the strict JSON the student wrote after it, and stop there: any other text makes it fail. A model reply would still go through every check; a forged verdict of the judge would count (#74).
 - **A turn whose trace cannot be written still answers**, since its check is already counted. The failure is logged with its error code only. That turn does not count toward the hourly limits.
+- **A student can get a quiz's correction by answering only "Je ne sais pas"**, then submit a perfect quiz. It costs them their first submission, the only one the pilot measures. No cap and no delay.
+- **Quiz explanations are not checked by code against exercise answers.** One could give an exercise away. They are reread by hand before the site is shared.

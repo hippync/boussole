@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { connect, env, type Sql } from "@boussole/db";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQuiz } from "../../packages/harness/src/checks/quiz.ts";
 import { fakeEmbedder } from "../../packages/harness/src/loop/embedder.ts";
 import { proposeChunks } from "@boussole/course-pack";
 import { loadPack } from "../pack/load.ts";
@@ -817,6 +818,86 @@ describe("loadPack and the students' state (#52)", () => {
       ["E2", LOOP],
       ["E3", LOOP],
     ]);
+  });
+
+  describe("quiz results (#81)", () => {
+    const quiz = createQuiz({ app: appSql, harness });
+    const key = (userId: string) => ({ userId, courseId });
+    /** A student who answered every question right on both notions. */
+    const quizzed = async () => {
+      const user = await studentOn();
+      for (const [notionId, n] of [
+        [LOOP, "n1"],
+        [TOOLS, "n2"],
+      ] as const) {
+        const answers = [1, 2, 3].map((i) => ({ questionId: `${n}-q${i}`, choice: 1 }));
+        expect(await quiz.submit({ ...key(user), notionId, answers })).toMatchObject({ ok: true });
+      }
+      return user;
+    };
+    const resultsOf = (user: string) =>
+      owner`SELECT * FROM quiz_submissions WHERE user_id = ${user} ORDER BY id`;
+    const mastered = [
+      { notion_id: LOOP, status: "mastered" },
+      { notion_id: TOOLS, status: "mastered" },
+    ];
+
+    it("stay as they were, status included, when the same pack is loaded again", async () => {
+      const user = await quizzed();
+      const before = await resultsOf(user);
+      await loadPack(owner, dir, fakeEmbedder);
+      expect(before).toHaveLength(2);
+      expect(await resultsOf(user)).toEqual(before);
+      expect(await quiz.statuses(key(user))).toEqual(mastered);
+    });
+
+    it("stay when a question is reworded, its answer corrected, and another replaced", async () => {
+      const user = await quizzed();
+      const before = await resultsOf(user);
+      // Question 1 is reworded and its answer corrected; question 2 leaves and question 9 takes its place.
+      const questions = [LOOP, TOOLS].flatMap((notion, n) =>
+        [1, 2, 3].map((i) => ({
+          id: n === 0 && i === 2 ? "n1-q9" : `n${n + 1}-q${i}`,
+          notion,
+          text: n === 0 && i === 1 ? "Reformulée ?" : `Question ${i} ?`,
+          options: ["Oui", "Non"],
+        })),
+      );
+      write("quiz.json", { course_id: courseId, questions });
+      write("solutions/quiz-answers.json", {
+        answers: questions.map((q) => ({
+          question: q.id,
+          correct: q.id === "n1-q1" ? 0 : 1,
+          why: "Parce que.",
+        })),
+      });
+      await loadPack(owner, dir, fakeEmbedder);
+      expect(await resultsOf(user)).toEqual(before);
+      expect(await quiz.statuses(key(user))).toEqual(mastered);
+
+      // The next submission is graded on the new questions, and only then does the status move.
+      const submit = (second: string) =>
+        quiz.submit({
+          ...key(user),
+          notionId: LOOP,
+          answers: ["n1-q1", second, "n1-q3"].map((questionId) => ({ questionId, choice: 1 })),
+        });
+      expect(await submit("n1-q2")).toEqual({ ok: false, error: "invalid_answers" });
+      expect(await submit("n1-q9")).toMatchObject({ ok: true, correction: { score: 2, mastered: false } });
+      expect((await quiz.statuses(key(user)))[0]).toEqual({ notion_id: LOOP, status: "not_mastered" });
+    });
+
+    it("stay when their notion leaves the pack, and count again if it returns", async () => {
+      const user = await quizzed();
+      const before = await resultsOf(user);
+      writePack({ notions: [LOOP], exercises: [e2] });
+      await loadPack(owner, dir, fakeEmbedder);
+      expect(await resultsOf(user)).toEqual(before);
+      expect(await quiz.statuses(key(user))).toEqual(mastered.slice(0, 1));
+      writePack();
+      await loadPack(owner, dir, fakeEmbedder);
+      expect(await quiz.statuses(key(user))).toEqual(mastered);
+    });
   });
 
   it("removes an exercise that left the pack with its hint states, and says how many", async () => {

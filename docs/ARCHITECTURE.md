@@ -44,7 +44,7 @@ A turn where the attempt is right, or wrong in a known way, is served without ge
 
 | Layer | Handles | Cost |
 | --- | --- | --- |
-| Code | UI context, quiz grading (Phase 5), attempt quality, answer check, effort gate, known misconceptions, written hints, validator's code checks | 0 tokens |
+| Code | UI context, quiz grading, attempt quality, answer check, effort gate, known misconceptions, written hints, validator's code checks | 0 tokens |
 | Cache | Bedrock prompt caching (system prompt first, then the exercise, variable part last). Later: validated replies keyed by (exercise, normalized wrong answer) | Almost free |
 | LLM | Diagnosis of unknown wrong answers, answers to free-text questions | Paid, small prompts |
 | Judge | Rubric exercises, borderline attempts, validator checks on every model-written reply; skipped for code-built replies | Paid, small model |
@@ -53,7 +53,17 @@ Conversation history is never replayed whole: the prompt gets a short state summ
 
 ### Reading the course
 
-`GET /course`, `GET /notions/:id` and `GET /exercises/:id` give the screens the course content; `packages/api-types` holds their JSON types, shared with the web app. Reading changes nothing: no hint state, no trace, no model call. The unlocked hints come from the harness (`Tutor.ladder`), which never reads a locked one. Passages and notions are in the order of the pack files; a database loaded before migration 0009 gets it on the next `pnpm pack:load`.
+`GET /course`, `GET /notions/:id` and `GET /exercises/:id` give the screens the course content; `packages/api-types` holds their JSON types, shared with the web app. Reading changes nothing: no hint state, no trace, no model call. The unlocked hints come from the harness (`Tutor.ladder`), which never reads a locked one. Passages and notions are in the order of the pack files; a database loaded before migration 0010 gets it on the next `pnpm pack:load`.
+
+## The mastery quiz
+
+Graded by code, zero tokens (ADR 0012). `packages/harness/src/checks/quiz.ts` holds all of it.
+
+- `GET /quizzes/:notionId` gives the questions and options, read with the app role, which cannot reach the answers.
+- `POST /quizzes/:notionId/submissions` takes one answer per question, an option or "Je ne sais pas", and is the only way to the correction. A question missing, unknown or repeated refuses the whole submission, with nothing saved.
+- `GET /quizzes` gives each notion's status: not taken, not mastered, mastered (every question right).
+
+Every submission is one row of `quiz_submissions`. A student's first one on a notion is the pilot's measure, since later ones come after the correction; the latest gives the status. Each row keeps the question and option texts and points at no notion or question, so a pack reload changes neither results nor status, even when a question changes. Do not reload a pack while someone is taking a quiz: if only the wording or the option order changed, their answer is graded on the new version.
 
 ## Course pack and chunking
 
@@ -129,15 +139,15 @@ packages/harness  ← the product
 pi-ai → Bedrock (ca-central-1), no routing in the shed; the judge has its own model ID
         │
 Postgres + pgvector
-  ├─ public schema: notions, chunks (+ source), exercises, quiz, student state, traces
-  └─ solutions schema: answer keys, written hints, feedback (harness-only role)
+  ├─ public schema: notions, chunks (+ source), exercises, quiz, quiz submissions, student state, traces
+  └─ solutions schema: answer keys, written hints, feedback, quiz answers (harness-only role)
 
 Python worker (after the shed): PDF ingestion, SymPy
 Evals: golden set → same API as students, in CI
 ```
 
 - **TypeScript** for app and harness, because Pi is a TypeScript library. (ADRs 0003, 0004)
-- **One datastore:** Postgres with pgvector for vectors, state and traces. The `solutions` schema is reachable only through a database role used by the answer checker, the diagnosis, the validator and the code that serves the hint the gate allows. (ADRs 0010, 0015)
+- **One datastore:** Postgres with pgvector for vectors, state and traces. The `solutions` schema is reachable only through a database role used by the answer checker (quiz grading included), the diagnosis, the validator and the code that serves the hint the gate allows. (ADRs 0010, 0015)
 - **Evals call the same API as students**, so CI tests the real path. (ADR 0019)
 
 ## Proposed repo layout

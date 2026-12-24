@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, env, loadEnv } from "@boussole/db";
 import { createApp } from "../../apps/api/src/app.ts";
+import { createQuiz } from "../../packages/harness/src/checks/quiz.ts";
 import { type CoursePackIds, checkGoldenCase } from "./golden.ts";
 import { fakeEmbedder } from "../../packages/harness/src/loop/embedder.ts";
 import { bedrockDeps, refuseFakeEmbeddings } from "../../packages/harness/src/turn/bedrock.ts";
@@ -139,7 +140,8 @@ try {
   const reports = [];
   for (const { name, deps } of passes) {
     const facts = factsBox();
-    const app = createApp(appSql, createTutor({ ...deps, app: appSql, harness, observe: facts.observe }));
+    const tutor = createTutor({ ...deps, app: appSql, harness, observe: facts.observe });
+    const app = createApp(appSql, tutor, createQuiz({ app: appSql, harness }));
     const dir = join(runDir, name);
     mkdirSync(dir, { recursive: true });
     const [before] = await owner<{ id: string }[]>`SELECT COALESCE(max(id), 0) AS id FROM traces`;

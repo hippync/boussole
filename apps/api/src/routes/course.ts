@@ -8,7 +8,7 @@ import type { Tutor } from "../../../../packages/harness/src/turn/index.ts";
 import { visibleTexts } from "../../../../packages/harness/src/turn/match.ts";
 import type { AppEnv } from "../auth/session.ts";
 
-/** Order of passages in a database loaded before they had a position (migration 0009). */
+/** Order of passages in a database loaded before they had a position (migration 0010). */
 const PASSAGE_TYPES = [
   "definition",
   "mechanism",

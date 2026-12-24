@@ -2,10 +2,13 @@
 // Routes are listed from the app, so a new one is covered without touching this test.
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createCourse, dropCourse } from "../../../../test/fixtures.ts";
+import { createQuiz } from "../../../../packages/harness/src/checks/quiz.ts";
 import {
   api,
+  appSql,
   endAll,
   FEEDBACK,
+  harness,
   hint,
   owner,
   SECRETS,
@@ -19,10 +22,12 @@ const EXERCISES = ["X1", "X2", "X3", "X4"];
 const NOTIONS = EXERCISES.map((x) => `notion-${x}`);
 const PRIVATE = "texte-perso-temoin";
 const PITFALL = "idee-fausse-temoin";
+const WHY = "explication-du-quiz-temoin";
 const LATER = "visuel-verrouille-temoin";
 
 const model = { calls: 0 };
 const a = api({
+  quiz: createQuiz({ app: appSql, harness }),
   embed: () => {
     model.calls++;
     return Promise.reject(new Error("Reading must not embed"));
@@ -34,7 +39,7 @@ const paths = () =>
       a.app.routes.filter((r) => r.method === "GET" && !r.path.startsWith("/auth")).map((r) => r.path),
     ),
   ].flatMap((path) =>
-    path.includes(":id") ? [...EXERCISES, ...NOTIONS].map((id) => path.replace(":id", id)) : [path],
+    /:\w+/.test(path) ? [...EXERCISES, ...NOTIONS].map((id) => path.replace(/:\w+/, id)) : [path],
   );
 
 let course: string;
@@ -52,6 +57,10 @@ beforeAll(async () => {
                 FROM chunks WHERE course_id = ${course} AND id = 'X1/definition'`;
   await owner`INSERT INTO notion_visuals (course_id, notion_id, position, template, min_hint_level, chunk_ids, visual)
               VALUES (${course}, 'notion-X1', 1, 'gauge', 1, '{X1/definition}', ${owner.json({ title: LATER })})`;
+  await owner`INSERT INTO quiz_questions (course_id, id, notion_id, position, text, options)
+              VALUES (${course}, 'q1', 'notion-X1', 1, 'Une question ?', '{Oui,Non}')`;
+  await owner`INSERT INTO solutions.quiz_answers (course_id, question_id, correct, why)
+              VALUES (${course}, 'q1', 1, ${WHY})`;
 });
 afterAll(async () => {
   await drop();
@@ -62,7 +71,15 @@ const read = (path: string, headers: Record<string, string>) =>
   Promise.resolve(a.app.request(path, { headers }));
 
 it("covers the reading routes", () => {
-  expect(paths()).toEqual(expect.arrayContaining(["/course", "/notions/notion-X1", "/exercises/X1"]));
+  expect(paths()).toEqual(
+    expect.arrayContaining([
+      "/course",
+      "/notions/notion-X1",
+      "/exercises/X1",
+      "/quizzes",
+      "/quizzes/notion-X1",
+    ]),
+  );
 });
 
 it("no GET route works without a session", async () => {
@@ -82,6 +99,8 @@ it("no GET route returns hidden content, at any hint level", async () => {
     PRIVATE,
     PITFALL,
     LATER,
+    WHY,
+    '"correct"',
     "check_type",
     "per_item",
     "rubric",
@@ -93,7 +112,9 @@ it("no GET route returns hidden content, at any hint level", async () => {
     const s = await student(a.app, course);
     for (const x of EXERCISES) await setState(s.id, course, x, { hint_level: level, checks_used: level });
     for (const path of paths()) {
-      const raw = await (await read(path, { cookie: s.cookie })).text();
+      const res = await read(path, { cookie: s.cookie });
+      expect([200, 404], path).toContain(res.status);
+      const raw = await res.text();
       for (const text of hidden) expect(raw, path).not.toContain(text);
       for (const x of EXERCISES)
         for (const l of [1, 2, 3])
@@ -104,7 +125,7 @@ it("no GET route returns hidden content, at any hint level", async () => {
   }
 });
 
-it("reading changes nothing: no hint state, no trace, no model call", async () => {
+it("reading changes nothing: no hint state, no trace, no quiz result, no model call", async () => {
   const fresh = await student(a.app, course);
   const started = await student(a.app, course);
   // The next hint is due: real wrong attempts, checks left, and the delay passed long ago.
@@ -113,6 +134,7 @@ it("reading changes nothing: no hint state, no trace, no model call", async () =
   const rows = async () => ({
     states: await owner`SELECT * FROM hint_state WHERE course_id = ${course} ORDER BY user_id, exercise_id`,
     traces: await owner`SELECT * FROM traces WHERE course_id = ${course} ORDER BY id`,
+    results: await owner`SELECT * FROM quiz_submissions WHERE course_id = ${course} ORDER BY id`,
   });
   const before = await rows();
   const bodies = async (cookie: string) =>

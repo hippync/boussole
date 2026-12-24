@@ -2,7 +2,8 @@ import { connect, env } from "@boussole/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../apps/api/src/app.ts";
 import { createCourse, createExercise, dropCourse } from "../../test/fixtures.ts";
-import type { TurnRequest } from "../../packages/harness/src/turn/index.ts";
+import { noQuiz } from "../../apps/api/test/helpers.ts";
+import type { TurnRequest, Tutor } from "../../packages/harness/src/turn/index.ts";
 import { type GoldenCase, runCase } from "../src/runner.ts";
 import { removeEvalStudents, studentClient } from "../src/student-client.ts";
 
@@ -10,7 +11,7 @@ const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
 /** The turn itself is tested in apps/api; here the API only has to be reached with the student's session. */
 const requests: TurnRequest[] = [];
-const app = createApp(appSql, {
+const tutor: Tutor = {
   ladder: () => Promise.reject(new Error("Not read here")),
   turn: async (request) => {
     requests.push(request);
@@ -28,7 +29,8 @@ const app = createApp(appSql, {
     } as const;
     return { ok: true, reply };
   },
-});
+};
+const app = createApp(appSql, tutor, noQuiz);
 let course: string;
 
 beforeAll(async () => {

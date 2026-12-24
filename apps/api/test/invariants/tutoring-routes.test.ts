@@ -37,14 +37,27 @@ const TEXTS = [
 ];
 const EXERCISES = ["X1", "X2", "X3"];
 
-/** Every POST route the API serves outside /auth, so a new one is covered without touching this test. */
+/** Everything the API registers outside /auth, whatever the method: "ALL" is mostly middleware. */
 const routes = () => [
   ...new Set(
     api()
-      .app.routes.filter((r) => r.method === "POST" && !r.path.startsWith("/auth"))
-      .map((r) => r.path),
+      .app.routes.filter((r) => !r.path.startsWith("/auth"))
+      .map((r) => `${r.method} ${r.path}`),
   ),
 ];
+
+/**
+ * The one POST route that is not a tutoring turn: it takes no text, and writes a result instead of a trace. What its
+ * replies may hold is tested in quizzes.test.ts.
+ */
+const QUIZ_SUBMISSION = "/quizzes/:notionId/submissions";
+
+/** Every other POST route, so a new one is covered without touching the tests below. */
+const tutoringPaths = () =>
+  routes()
+    .filter((r) => r.startsWith("POST "))
+    .map((r) => r.slice("POST ".length))
+    .filter((path) => path !== QUIZ_SUBMISSION);
 
 /**
  * The model writes the key values of the turn's exercise in clear: the validator is what stands in the way. Only that
@@ -61,21 +74,35 @@ const leaking = (message: string) => {
 /** A rubric has no value a rule can look for: on X2, the judge is what blocks. */
 const judge = (message: string) => (message.includes("Indice permis") ? BLOCK : judgeScript()(message));
 
-it("lists the four tutoring routes", () => {
+it("lists every route, so that a new one fails here until it is added", () => {
   expect(routes().sort()).toEqual([
-    "/exercises/:id/attempts",
-    "/exercises/:id/hints",
-    "/exercises/:id/messages",
-    "/messages",
+    "ALL /*",
+    "ALL /course",
+    "ALL /exercises/*",
+    "ALL /me",
+    "ALL /messages",
+    "ALL /notions/*",
+    "ALL /quizzes/*",
+    "GET /course",
+    "GET /exercises/:id",
+    "GET /me",
+    "GET /notions/:id",
+    "GET /quizzes",
+    "GET /quizzes/:notionId",
+    "POST /exercises/:id/attempts",
+    "POST /exercises/:id/hints",
+    "POST /exercises/:id/messages",
+    "POST /messages",
+    `POST ${QUIZ_SUBMISSION}`,
   ]);
 });
 
-it("every route writes exactly one trace per answered turn, whatever the outcome", async () => {
+it("every tutoring route writes exactly one trace per answered turn, whatever the outcome", async () => {
   for (const over of [{}, { model: leaking }, { judge: () => BLOCK }, { judge: () => "rien" }]) {
     const a = api(over);
     const s = await student(a.app, course);
     let answered = 0;
-    for (const route of routes())
+    for (const route of tutoringPaths())
       for (const text of TEXTS)
         for (const id of route.includes(":id") ? EXERCISES : [""]) {
           const res = await post(a.app, route.replace(":id", id), { text }, s.cookie);
@@ -85,7 +112,7 @@ it("every route writes exactly one trace per answered turn, whatever the outcome
   }
 });
 
-it("no student route returns solutions content", async () => {
+it("no tutoring route returns solutions content", async () => {
   const a = api({ model: leaking, judge });
   for (const [level, checks_used] of [
     [0, 0],
@@ -94,7 +121,7 @@ it("no student route returns solutions content", async () => {
   ] as const) {
     const s = await student(a.app, course);
     for (const id of EXERCISES) await setState(s.id, course, id, { hint_level: level, checks_used });
-    for (const route of routes())
+    for (const route of tutoringPaths())
       for (const text of TEXTS)
         for (const id of route.includes(":id") ? EXERCISES : [""]) {
           const res = await post(a.app, route.replace(":id", id), { text }, s.cookie);

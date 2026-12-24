@@ -1,10 +1,11 @@
 // A throwaway course with made-up exercises, keys, hints and feedback, and an API whose model and judge are scripted.
 import { connect, env } from "@boussole/db";
 import { createCourse, dropCourse, testEmail } from "../../../test/fixtures.ts";
+import type { Quiz } from "../../../packages/harness/src/checks/quiz.ts";
 import { answeringProvider } from "../../../packages/harness/src/loop/provider.ts";
 import { createTutor, type TutorDeps } from "../../../packages/harness/src/turn/index.ts";
 import { createApp } from "../src/app.ts";
-import { invite, post, sessionCookie } from "./helpers.ts";
+import { invite, noQuiz, post, sessionCookie } from "./helpers.ts";
 
 export const owner = connect(env("DATABASE_URL"));
 export const appSql = connect(env("APP_DATABASE_URL"));
@@ -100,11 +101,11 @@ export const judgeScript =
       : JSON.stringify({ tentative: true, ...(m.includes("Critères") ? { criteres: [met] } : {}) });
 
 export function api(
-  over: { model?: Script; judge?: Script; embed?: TutorDeps["embed"] } & Partial<
+  over: { model?: Script; judge?: Script; embed?: TutorDeps["embed"]; quiz?: Quiz } & Partial<
     Pick<TutorDeps, "budgetMs" | "gradedWork" | "now" | "harness" | "log" | "observe" | "provider">
   > = {},
 ) {
-  const { model: modelScript, judge: judgeOf, ...rest } = over;
+  const { model: modelScript, judge: judgeOf, quiz = noQuiz, ...rest } = over;
   const model = scripted(modelScript ?? (() => phrase("Regarde qui reçoit la demande.")));
   const judge = scripted(judgeOf ?? judgeScript());
   const tutor = createTutor({
@@ -116,7 +117,7 @@ export function api(
     log: () => {},
     ...rest,
   });
-  return { app: createApp(appSql, tutor), model, judge };
+  return { app: createApp(appSql, tutor, quiz), model, judge };
 }
 
 /** A new invited student, signed in: the session cookie and the user ID. */
