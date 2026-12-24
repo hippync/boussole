@@ -89,16 +89,23 @@ function rowsOf(check: ItemCheck, text: string, item?: string): Row[] {
         return [{ field: field("JSON"), answer: text.trim(), expected: "un objet JSON", ok: false }];
       const fields = [...new Set([...Object.keys(check.expected), ...Object.keys(found)])];
       return fields.map((name) => ({
-        field: field(name),
-        answer: name in found ? JSON.stringify(found[name]) : "",
-        expected: name in check.expected ? typeOf(check.expected[name]) : "absent",
-        ok: name in check.expected && name in found && isDeepStrictEqual(found[name], check.expected[name]),
+        field: field(VISIBLE.test(name) ? name : UNNAMED_FIELD),
+        answer: Object.hasOwn(found, name) ? JSON.stringify(found[name]) : "",
+        expected: Object.hasOwn(check.expected, name) ? typeOf(check.expected[name]) : "absent",
+        ok:
+          Object.hasOwn(check.expected, name) &&
+          Object.hasOwn(found, name) &&
+          isDeepStrictEqual(found[name], check.expected[name]),
       }));
     }
   }
 }
 
 const ANSWER = "réponse";
+/** Shown for a field the student gave a blank or invisible name (#99). */
+const UNNAMED_FIELD = "(champ sans nom)";
+/** At least one character that is not a space, a control or a format character. */
+const VISIBLE = /[^\p{C}\p{Z}]/u;
 
 function typeOf(value: unknown): string {
   if (typeof value === "string") return "texte";

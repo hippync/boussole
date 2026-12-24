@@ -405,6 +405,105 @@ describe("an unreadable letter order (#73)", () => {
   });
 });
 
+describe("odd field names in a JSON answer (#99)", () => {
+  // Invented exercise and key, in a course of its own.
+  let own: Awaited<ReturnType<typeof tutoringCourse>>;
+  const PATH = "/exercises/X6/attempts";
+  beforeAll(async () => {
+    own = await tutoringCourse();
+    await owner`INSERT INTO exercises (course_id, id, notion_id, check_type, misconceptions, max_checks, source)
+                VALUES (${own.course}, 'X6', 'notion-X1', 'json_schema', '{m1}', ${MAX_CHECKS}, 'prof')`;
+    await owner`INSERT INTO chunks (course_id, id, notion_id, type, source, section, text, embedding)
+                VALUES (${own.course}, 'X6/exercise', 'notion-X1', 'exercise', 'prof', 'Section',
+                        '**X6 (notion 1).** Remplis la fiche du potager.',
+                        ${`[${axis(6).join(",")}]`}::vector)`;
+    const key = { check_type: "json_schema", expected: { plante: "zorglub" }, schema: "potager" };
+    await owner`INSERT INTO solutions.answer_keys (course_id, exercise_id, check_type, answer)
+                VALUES (${own.course}, 'X6', 'json_schema', ${owner.json(key)})`;
+    for (const level of [1, 2, 3])
+      await owner`INSERT INTO solutions.written_hints (course_id, exercise_id, level, body)
+                  VALUES (${own.course}, 'X6', ${level}, ${hint("X6", level)})`;
+  });
+  afterAll(() => own.drop());
+
+  /** One attempt from hint level 1: a wrong one unlocks level 2, where the comparison is built. */
+  const attempt = async (text: string, db = harness) => {
+    const logged: string[] = [];
+    const a = api({ harness: db, log: (m) => void logged.push(m) });
+    const s = await student(a.app, own.course);
+    await setState(s.id, own.course, "X6", { hint_level: 1 });
+    const { status, body } = await send(a, PATH, { text }, s.cookie);
+    const [state] = await owner`SELECT hint_level, attempts, checks_used FROM hint_state
+                                WHERE user_id = ${s.id} AND course_id = ${own.course} AND exercise_id = 'X6'`;
+    return { status, body, state, rows: await traces(s.id), logged };
+  };
+  type Outcome = Awaited<ReturnType<typeof attempt>>;
+  const expectNormalTurn = ({ status, body, state, rows }: Outcome) => {
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ answer_check: "wrong", hint_level: 2, checks_left: MAX_CHECKS - 1 });
+    expect(body.reply).toContain(hint("X6", 2));
+    expect(state).toEqual({ hint_level: 2, attempts: 1, checks_used: 1 });
+    expect(rows).toHaveLength(1);
+  };
+  const expectNoComparison = (turn: Outcome, kind: string) => {
+    expectNormalTurn(turn);
+    expect(turn.body).not.toHaveProperty("visual");
+    expect(turn.rows[0]?.visual_template).toBeNull();
+    expect(turn.rows[0]?.steps).toContain("comparison_failed");
+    expect(turn.logged).toEqual([`Comparison not built: ${kind}`]);
+  };
+
+  it.each([
+    ["empty", '{"": "carotte orange"}'],
+    ["only spaces", '{"   ": "carotte orange"}'],
+    ["invisible", '{"\u200b": "carotte orange"}'],
+    ["empty, beside a good field", '{"plante": "tomate", "": "carotte orange"}'],
+  ])("a name that is %s: a normal turn with a readable comparison", async (_, text) => {
+    const turn = await attempt(text);
+    expectNormalTurn(turn);
+    expect(turn.body.visual).toMatchObject({
+      rows: [
+        { field: "plante", expected: "texte", ok: false },
+        { field: "(champ sans nom)", answer: '"carotte orange"', expected: "absent", ok: false },
+      ],
+    });
+    expect(turn.rows[0]?.visual_template).toBe("answer_vs_expected");
+    expect(turn.rows[0]?.steps).not.toContain("comparison_failed");
+    expect(turn.logged).toEqual([]);
+  });
+
+  it("a value nested too deep to be written: the same turn without the comparison", async () => {
+    const text = `{"carotte": ${"[".repeat(1980)}${"]".repeat(1980)}}`;
+    expectNoComparison(await attempt(text), "RangeError");
+  });
+
+  it("a comparison the database fails: the same turn without it, logged by code only", async () => {
+    let keyReads = 0;
+    const failing = new Proxy(harness, {
+      apply(target, self, args: unknown[]) {
+        const query = Array.isArray(args[0]) ? args[0].join("") : "";
+        // The third read is the comparison's, after the validator's context and the answer check.
+        if (query.includes("solutions.answer_keys") && ++keyReads === 3)
+          return Promise.reject(Object.assign(new Error("texte privé"), { code: "53300" }));
+        return Reflect.apply(target, self, args) as unknown;
+      },
+    });
+    expectNoComparison(await attempt('{"plante": "tomate"}', failing), "53300");
+  });
+
+  it('{"": 1} is too short to be an attempt: no check used, one trace', async () => {
+    const { status, body, state, rows } = await attempt('{"": 1}');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      reply: REPLIES.notReal,
+      answer_check: "not_checked",
+      checks_left: MAX_CHECKS,
+    });
+    expect(state).toEqual({ hint_level: 1, attempts: 0, checks_used: 0 });
+    expect(rows).toHaveLength(1);
+  });
+});
+
 describe("per-item outcomes", () => {
   const half = { text: `a) ${SECRETS.X3a} b) aucune idée précise de couleur` };
   it.each([
