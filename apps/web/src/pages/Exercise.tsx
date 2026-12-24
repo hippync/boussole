@@ -1,4 +1,5 @@
 import type { ExerciseView, NotionView, TutorReply } from "@boussole/api-types";
+import { AnswerVsExpected } from "@boussole/course-pack";
 import { useContext, useEffect, useRef, useState } from "react";
 import { UNREACHABLE } from "../api.ts";
 import { AppHeader } from "../components/AppHeader.tsx";
@@ -8,6 +9,7 @@ import { FeedbackPanel, type Tone } from "../components/FeedbackPanel.tsx";
 import { HintLadder } from "../components/HintLadder.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { ProgressSegments } from "../components/ProgressSegments.tsx";
+import { WorkedExample } from "../components/WorkedExample.tsx";
 import { readDraft, writeDraft } from "../drafts.ts";
 import { useLoad, Waiting } from "../load.tsx";
 import { Link } from "../router.tsx";
@@ -30,6 +32,7 @@ interface Said {
   refusal: boolean;
   /** The label of the link to the hint, when the reply came with one the ladder shows. */
   hint: string | null;
+  visual: AnswerVsExpected | null;
 }
 
 /** GET /exercises/:id, or a turn's route below it. */
@@ -73,11 +76,12 @@ function Loaded({ read }: { read: ExerciseView }) {
   /** Set at once, before the button is drawn again, and until the rest is over. */
   const sending = useRef(false);
   const lastHint = useRef<HTMLLIElement>(null);
+  const exampleTitle = useRef<HTMLHeadingElement>(null);
   const [goToHint, setGoToHint] = useState(false);
 
   useEffect(() => {
     if (!goToHint) return;
-    lastHint.current?.focus();
+    (exampleTitle.current ?? lastHint.current)?.focus();
     setGoToHint(false);
   }, [goToHint]);
 
@@ -122,6 +126,7 @@ function Loaded({ read }: { read: ExerciseView }) {
     setResting(true);
   };
 
+  const example = view.hints.find((h) => h.level === 3)?.body;
   const noChecks = view.checks_left === 0;
   const at = siblings.indexOf(id);
   const place = at < 0 ? null : TEXTS.position(at + 1, siblings.length);
@@ -146,6 +151,7 @@ function Loaded({ read }: { read: ExerciseView }) {
               tone={said.tone}
               title={said.title}
               text={said.text}
+              visual={said.visual}
               note={solved === null ? null : TEXTS.rightAnswer}
               hint={said.hint === null ? null : { label: said.hint, onOpen: () => setGoToHint(true) }}
             />
@@ -180,6 +186,7 @@ function Loaded({ read }: { read: ExerciseView }) {
               {error}
             </p>
           )}
+          {example !== undefined && <WorkedExample body={example} title={exampleTitle} />}
           <nav>
             <Link to={`/notions/${encodeURIComponent(view.notion.id)}`}>{TEXTS.notion}</Link>
             {previous && <Link to={`/exercices/${encodeURIComponent(previous)}`}>{TEXTS.previous}</Link>}
@@ -192,17 +199,18 @@ function Loaded({ read }: { read: ExerciseView }) {
           closed={solved !== null || noChecks}
           onAsk={() => void send("hints")}
           lastHint={lastHint}
+          onOpenExample={() => setGoToHint(true)}
         />
       </main>
     </>
   );
 }
 
-/** `after` is the ladder read since, null when that failed: the reply then keeps its hint. */
+/** `after` is the ladder read since, null when that failed: the reply then keeps a hint that `before` does not show. */
 function whatWasSaid(reply: TutorReply, before: ExerciseView, after: ExerciseView | null): Said {
   const { answer_check, hint_level } = reply;
   // The server ends its reply with the current hint, which the ladder already shows.
-  const body = after?.hints.at(-1)?.body;
+  const body = (after ?? before).hints.at(-1)?.body;
   const withHint = body !== undefined && reply.reply.endsWith(body);
   return {
     refusal: reply.refusal,
@@ -218,5 +226,7 @@ function whatWasSaid(reply: TutorReply, before: ExerciseView, after: ExerciseVie
         ? TEXTS.newHint(hint_level)
         : TEXTS.sameHint(hint_level)
       : null,
+    // Any other template, or data that is not valid, leaves no trace: the reply stands alone.
+    visual: AnswerVsExpected.safeParse(reply.visual).data ?? null,
   };
 }

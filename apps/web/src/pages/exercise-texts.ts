@@ -21,6 +21,16 @@ export const TEXTS = {
 
   verdict: { correct: "Réponse juste", wrong: "À revoir", not_checked: "Tentative non vérifiée" },
   rightAnswer: "Réponds à cette question pour toi-même : elle n'est pas corrigée ici.",
+  comparison: {
+    answer: "Ta réponse",
+    expected: "Forme attendue",
+    empty: "(rien)",
+    right: "Juste",
+    wrong: "À revoir",
+    limits:
+      "La forme attendue dit quel type de réponse est demandé, pas la réponse. Une partie de l'exercice peut ne pas apparaître ici.",
+    leaves: "Cette comparaison disparaît si tu quittes ou recharges la page.",
+  },
   noChecks:
     "Tu as utilisé toutes tes vérifications pour cet exercice. Tu peux encore relire tes indices et la notion.",
   tooEarly: "Essaie d'abord",
@@ -30,8 +40,15 @@ export const TEXTS = {
     "Un indice peut se débloquer après une tentative à revoir. Prends le temps de réfléchir entre deux tentatives.",
   hint: (level: number) => `Indice ${level}`,
   locked: "verrouillé",
-  newHint: (level: number) => `Indice ${level} débloqué : le lire`,
-  sameHint: (level: number) => `Relire l'indice ${level}`,
+  unlocked: "débloqué",
+  used: "déjà utilisé",
+  newHint: (level: number) =>
+    level === 3 ? "Exemple guidé débloqué : le lire" : `Indice ${level} débloqué : le lire`,
+  sameHint: (level: number) => (level === 3 ? "Relire l'exemple guidé" : `Relire l'indice ${level}`),
+  example: "Exemple guidé",
+  exampleHelp:
+    "Un autre cas que ton exercice, résolu pas à pas. Sers-t'en comme modèle pour reprendre le tien.",
+  readExample: "Lire l'exemple guidé",
   checks: (left: number, max: number) => `Vérifications restantes : ${left} sur ${max}`,
 
   notion: "Revoir la notion",

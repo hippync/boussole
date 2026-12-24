@@ -1,4 +1,6 @@
+import type { AnswerVsExpected as Visual } from "@boussole/course-pack";
 import { useEffect, useRef } from "react";
+import { AnswerVsExpected } from "./AnswerVsExpected.tsx";
 import "./FeedbackPanel.css";
 import { Markdown } from "./Markdown.tsx";
 
@@ -15,6 +17,8 @@ export function FeedbackPanel(props: {
   title: string;
   text: string;
   note: string | null;
+  /** About the same attempt as the text, so it comes and goes with it. */
+  visual: Visual | null;
   /** Leads to the hint in the ladder. */
   hint: { label: string; onOpen: () => void } | null;
 }) {
@@ -29,6 +33,7 @@ export function FeedbackPanel(props: {
         {props.title}
       </h2>
       <Markdown text={props.text} />
+      {props.visual && <AnswerVsExpected title={props.visual.title} rows={props.visual.rows} />}
       {props.note && <p>{props.note}</p>}
       {props.hint && <button onClick={props.hint.onOpen}>{props.hint.label}</button>}
     </section>
