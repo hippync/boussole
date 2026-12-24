@@ -104,8 +104,8 @@ function rowsOf(check: ItemCheck, text: string, item?: string): Row[] {
 const ANSWER = "réponse";
 /** Shown for a field the student gave a blank or invisible name (#99). */
 const UNNAMED_FIELD = "(champ sans nom)";
-/** At least one character that is not a space, a control or a format character. */
-const VISIBLE = /[^\p{C}\p{Z}]/u;
+/** At least one character that is not a space, a control, half of a pair, or one Unicode says to show as nothing. */
+const VISIBLE = /[^\p{Cc}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}]/u;
 
 function typeOf(value: unknown): string {
   if (typeof value === "string") return "texte";

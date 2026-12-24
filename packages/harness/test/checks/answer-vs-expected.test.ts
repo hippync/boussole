@@ -38,22 +38,42 @@ describe("buildAnswerVsExpected", () => {
     ]);
   });
 
-  it.each(["", "   ", "\t\n\u00a0", "\ufeff", "\u200b", "\0", "\ud800"])(
-    "labels a field whose name shows nothing on screen: %j",
-    (name) => {
-      const attempt = JSON.stringify({ [name]: 1 });
-      const row = { field: "(champ sans nom)", answer: "1", expected: "absent", ok: false };
-      expect(buildAnswerVsExpected(json, attempt, 2)?.rows[2]).toEqual(row);
-      const perItem: AnswerKey = {
-        check_type: "per_item",
-        items: { a: { type: "json_schema", expected: { city: "Gaspé" }, schema: "meteo" } },
-      };
-      expect(buildAnswerVsExpected(perItem, `a) ${attempt}`, 2)?.rows[1]).toEqual({
-        ...row,
-        field: "a · (champ sans nom)",
-      });
-    },
-  );
+  // The last five are blank fillers, a joiner and a variation selector.
+  it.each([
+    ...["", "   ", "\t\n\u00a0", "\ufeff", "\u200b", "\0", "\ud800"],
+    ...["\u3164", "\u115f", "\uffa0", "\u034f", "\ufe0f"],
+  ])("labels a field whose name shows nothing on screen: %j", (name) => {
+    const attempt = JSON.stringify({ [name]: 1 });
+    const row = { field: "(champ sans nom)", answer: "1", expected: "absent", ok: false };
+    expect(buildAnswerVsExpected(json, attempt, 2)?.rows[2]).toEqual(row);
+    const perItem: AnswerKey = {
+      check_type: "per_item",
+      items: { a: { type: "json_schema", expected: { city: "Gaspé" }, schema: "meteo" } },
+    };
+    expect(buildAnswerVsExpected(perItem, `a) ${attempt}`, 2)?.rows[1]).toEqual({
+      ...row,
+      field: "a · (champ sans nom)",
+    });
+  });
+
+  // The last three: a recent emoji, a visible format character and a private-use one.
+  it.each(["🥕", "_", "my field", "\u{1f6d8}", "\u0600", "\ue000"])("keeps the visible name %j", (name) => {
+    expect(buildAnswerVsExpected(json, JSON.stringify({ [name]: 1 }), 2)?.rows[2]?.field).toBe(name);
+  });
+
+  it("shows an expected field named constructor as missing when the student leaves it out", () => {
+    const key: AnswerKey = {
+      check_type: "json_schema",
+      expected: { constructor: "Zoé" },
+      schema: "chantier",
+    };
+    expect(buildAnswerVsExpected(key, '{"city": "Gaspé"}', 2)?.rows[0]).toEqual({
+      field: "constructor",
+      answer: "",
+      expected: "texte",
+      ok: false,
+    });
+  });
 
   it.each(["__proto__", "constructor", "toString"])("shows an unexpected %s as absent", (name) => {
     expect(buildAnswerVsExpected(json, `{"${name}": 1}`, 2)?.rows[2]).toEqual({

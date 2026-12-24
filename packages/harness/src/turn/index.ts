@@ -53,7 +53,7 @@ export interface TutorDeps {
   gradedWork?: readonly string[];
   budgetMs?: number;
   now?: () => Date;
-  /** Told why a model reply failed: never the student's text nor the reply. */
+  /** Told what failed (model reply, comparison, observer, trace): never the student's text nor the reply. */
   log?: (message: string) => void;
   /** Told once per turn why a model reply was not shown. The eval run sets it; the API never does (#74). */
   observe?: (facts: TurnFacts) => void;

@@ -449,7 +449,8 @@ describe("odd field names in a JSON answer (#99)", () => {
     expectNormalTurn(turn);
     expect(turn.body).not.toHaveProperty("visual");
     expect(turn.rows[0]?.visual_template).toBeNull();
-    expect(turn.rows[0]?.steps).toContain("comparison_failed");
+    const steps = turn.rows[0]?.steps as string[];
+    expect(steps.filter((step) => step === "comparison_failed")).toHaveLength(1);
     expect(turn.logged).toEqual([`Comparison not built: ${kind}`]);
   };
 
@@ -495,6 +496,20 @@ describe("odd field names in a JSON answer (#99)", () => {
       },
     });
     expectNoComparison(await attempt('{"plante": "tomate"}', failing), kind);
+  });
+
+  it("a diagnosis that fails is still an error: only the comparison may be left out", async () => {
+    const failing = new Proxy(harness, {
+      apply(target, self, args: unknown[]) {
+        const query = Array.isArray(args[0]) ? args[0].join("") : "";
+        if (query.includes("solutions.feedback")) return Promise.reject(new Error("diagnosis down"));
+        return Reflect.apply(target, self, args) as unknown;
+      },
+    });
+    const a = api({ harness: failing });
+    const s = await student(a.app, own.course);
+    await setState(s.id, own.course, "X6", { hint_level: 1 });
+    expect((await post(a.app, PATH, { text: '{"plante": "tomate"}' }, s.cookie)).status).toBe(500);
   });
 
   it('{"": 1} is too short to be an attempt: no check used, one trace', async () => {
