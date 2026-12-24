@@ -2,15 +2,17 @@ import type { Sql } from "@boussole/db";
 import { Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { authRoutes } from "./auth/routes.ts";
+import type { Quiz } from "../../../packages/harness/src/checks/quiz.ts";
 import type { Tutor } from "../../../packages/harness/src/turn/index.ts";
 import { type AppEnv, requireSession } from "./auth/session.ts";
+import { quizRoutes } from "./routes/quizzes.ts";
 import { tutoringRoutes } from "./routes/tutoring.ts";
 
 /**
  * `sql` must be a client for the `boussole_app` role: it cannot read the solutions schema. Routes never hold the
- * harness client; they only see `tutor`.
+ * harness client; they only see `tutor` and `quiz`.
  */
-export function createApp(sql: Sql, tutor: Tutor) {
+export function createApp(sql: Sql, tutor: Tutor, quiz: Quiz) {
   const app = new Hono<AppEnv>();
   // Blocks cross-site form posts; cross-site JSON is already stopped by CORS, which the API does not open.
   app.use(csrf());
@@ -23,5 +25,7 @@ export function createApp(sql: Sql, tutor: Tutor) {
   app.use("/exercises/*", requireSession(sql));
   app.use("/messages", requireSession(sql));
   app.route("/", tutoringRoutes(tutor));
+  app.use("/quizzes/*", requireSession(sql));
+  app.route("/quizzes", quizRoutes(quiz));
   return app;
 }

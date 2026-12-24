@@ -4,7 +4,7 @@ import { createCourse, dropCourse, testEmail } from "../../../test/fixtures.ts";
 import { answeringProvider } from "../../../packages/harness/src/loop/provider.ts";
 import { createTutor, type TutorDeps } from "../../../packages/harness/src/turn/index.ts";
 import { createApp } from "../src/app.ts";
-import { invite, post, sessionCookie } from "./helpers.ts";
+import { invite, noQuiz, post, sessionCookie } from "./helpers.ts";
 
 export const owner = connect(env("DATABASE_URL"));
 export const appSql = connect(env("APP_DATABASE_URL"));
@@ -116,7 +116,7 @@ export function api(
     log: () => {},
     ...rest,
   });
-  return { app: createApp(appSql, tutor), model, judge };
+  return { app: createApp(appSql, tutor, noQuiz), model, judge };
 }
 
 /** A new invited student, signed in: the session cookie and the user ID. */
