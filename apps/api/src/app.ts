@@ -4,6 +4,7 @@ import { csrf } from "hono/csrf";
 import { authRoutes } from "./auth/routes.ts";
 import type { Tutor } from "../../../packages/harness/src/turn/index.ts";
 import { type AppEnv, requireSession } from "./auth/session.ts";
+import { courseRoutes } from "./routes/course.ts";
 import { tutoringRoutes } from "./routes/tutoring.ts";
 
 /**
@@ -20,8 +21,11 @@ export function createApp(sql: Sql, tutor: Tutor) {
     const { userId, courseId, role } = c.get("session");
     return c.json({ user_id: userId, course_id: courseId, role });
   });
+  app.use("/course", requireSession(sql));
+  app.use("/notions/*", requireSession(sql));
   app.use("/exercises/*", requireSession(sql));
   app.use("/messages", requireSession(sql));
+  app.route("/", courseRoutes(sql, tutor));
   app.route("/", tutoringRoutes(tutor));
   return app;
 }

@@ -51,6 +51,10 @@ A turn where the attempt is right, or wrong in a known way, is served without ge
 
 Conversation history is never replayed whole: the prompt gets a short state summary built from the database (attempts, hint level, misconceptions seen).
 
+### Reading the course
+
+`GET /course`, `GET /notions/:id` and `GET /exercises/:id` give the screens the course content; `packages/api-types` holds their JSON types, shared with the web app. Reading changes nothing: no hint state, no trace, no model call. The unlocked hints come from the harness (`Tutor.ladder`), which never reads a locked one. Passages and notions are in the order of the pack files; a database loaded before migration 0009 gets it on the next `pnpm pack:load`.
+
 ## Course pack and chunking
 
 Built once per chapter, at authoring time. In the shed, by a script plus manual review.
@@ -143,6 +147,7 @@ apps/web            React screens
 apps/api            Hono API
 packages/harness    gate/ validator/ checks/ diagnosis/ loop/ tagger/
 packages/course-pack  schemas (notion, chunk, exercise, hint, feedback, quiz, template)
+packages/api-types  types of the API's JSON, shared with apps/web
 packages/templates  StepStack, Gauge, AnswerVsExpected
 scripts/            authoring scripts (chunk, load pack)
 db/migrations       public + solutions schemas

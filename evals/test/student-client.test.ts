@@ -11,6 +11,7 @@ const appSql = connect(env("APP_DATABASE_URL"));
 /** The turn itself is tested in apps/api; here the API only has to be reached with the student's session. */
 const requests: TurnRequest[] = [];
 const app = createApp(appSql, {
+  ladder: () => Promise.reject(new Error("Not read here")),
   turn: async (request) => {
     requests.push(request);
     if (request.text !== "sans trace")

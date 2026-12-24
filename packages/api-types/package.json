@@ -1,0 +1,11 @@
+{
+  "name": "@boussole/api-types",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@boussole/course-pack": "workspace:*"
+  }
+}

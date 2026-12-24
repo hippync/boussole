@@ -31,4 +31,5 @@ export function sessionCookie(res: Response): string {
 /** For tests of routes that never start a turn. */
 export const noTutor: Tutor = {
   turn: () => Promise.reject(new Error("This test does not expect a tutoring turn")),
+  ladder: () => Promise.reject(new Error("This test does not expect a hint ladder")),
 };
