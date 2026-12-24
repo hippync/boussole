@@ -312,6 +312,33 @@ it("the last check used on a wrong answer: the feedback, the text to copy, nothi
   expect(screen.queryByRole("button", { name: "Soumettre ma tentative" })).toBeNull();
 });
 
+it("says only once that no check is left when the server's refusal already does", async () => {
+  await attempt(
+    json(200, {
+      ...REPLY,
+      reply: "Tu as tout utilisé.",
+      answer_check: "not_checked",
+      refusal: true,
+      checks_left: 0,
+    }),
+    [VIEW, { ...VIEW, checks_left: 0 }],
+  );
+  await screen.findByText("Tu as tout utilisé.");
+  expect(screen.queryByText(NO_CHECKS)).toBeNull();
+});
+
+it("does not hold the reply back when reading the ladder takes too long", async () => {
+  await open({ [GET]: [json(200, VIEW), NEVER], [ATTEMPT]: [json(200, WRONG)] });
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(submit());
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    screen.getByRole("heading", { name: "À revoir" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 /** The page again in the same tab, as after a reload. */
 async function reopen(user = "u1", id = "X1") {
   cleanup();
