@@ -102,7 +102,7 @@ it("shows the questions with nothing chosen, « Je ne sais pas » after the opti
       .map((r) => (r as HTMLInputElement).labels?.[0]?.textContent),
   ).toEqual(["Rouge", "Vert", "Bleu", "Je ne sais pas"]);
   expect(checked()).toEqual([]);
-  expect(document.body.textContent).not.toMatch(/Bonne réponse|Juste|À revoir/);
+  expect(document.body.textContent).not.toMatch(/Bonne réponse|Juste|À revoir|Le quiz a changé/);
 });
 
 it("draws every option of a question the same way before submitting", async () => {
