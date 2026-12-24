@@ -23,6 +23,7 @@
 }
 .choice {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 12px;
   min-height: 48px;
@@ -42,6 +43,7 @@
   flex: none;
   width: 18px;
   height: 18px;
+  min-height: 0;
   margin: 0;
   accent-color: var(--ink);
 }

@@ -32,7 +32,7 @@ export const TEXTS = {
     numbers.length === 1
       ? `Il manque une réponse : question ${numbers[0]}.`
       : `Il manque des réponses : questions ${numbers.slice(0, -1).join(", ")} et ${numbers.at(-1)}.`,
-  answerThis: "Choisis une réponse, ou « Je ne sais pas ».",
+  answerThis: "Choisis une réponse, ou «\u00a0Je ne sais pas\u00a0».",
   changed:
     "Le quiz a changé pendant que tu répondais. Rien n'a été enregistré. Voici les nouvelles questions.",
   changedNotLoaded:
@@ -46,7 +46,7 @@ export const TEXTS = {
         ? "Notion maîtrisée. C'était la dernière du cours : bravo !"
         : "Notion maîtrisée. Tu peux passer à la suivante."
       : `Cette notion n'est pas encore solide, et c'est utile de le savoir. Lis la correction, puis revois la notion${last ? "" : " avant de continuer"}.`,
-  verdict: { right: "Juste", wrong: "À revoir", unknown: "Tu as répondu « Je ne sais pas »" },
+  verdict: { right: "Juste", wrong: "À revoir", unknown: "Tu as répondu «\u00a0Je ne sais pas\u00a0»" },
   yours: "Ta réponse",
   correct: "Bonne réponse",
 

@@ -178,7 +178,7 @@ it("shows the correction in words: verdict, own answer, right answer, explanatio
   const wrong = "Question 2 sur 3 : À revoir";
   expect(options(wrong)).toEqual(["Le mousseBonne réponse", "Le cuisinierTa réponse"]);
   within(card(wrong)).getByText("C'est la tâche du mousse.");
-  const unknown = "Question 3 sur 3 : Tu as répondu « Je ne sais pas »";
+  const unknown = "Question 3 sur 3 : Tu as répondu «\u00a0Je ne sais pas\u00a0»";
   expect(options(unknown)).toEqual(["À midi", "À l'aubeBonne réponse"]);
   within(card(unknown)).getByText("L'aube ouvre la journée.");
   expect(screen.queryByRole("button", { name: "Valider mes réponses" })).toBeNull();

@@ -76,6 +76,7 @@ it("shows the notions while the statuses are loading, without a status", async (
   render(<App invitation={null} />);
   await screen.findByRole("link", { name: /Les bases/ });
   expect(texts()[0]).toBe("1Les bases1 exercice");
+  expect(document.querySelector(".quiz-status")).toBeNull();
   expect(screen.queryByText(/n'a pas pu être chargé/)).toBeNull();
 });
 

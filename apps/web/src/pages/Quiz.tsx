@@ -69,7 +69,9 @@ export function Quiz({ id }: { id: string }) {
           <PageTitle>{TEXTS.none.title}</PageTitle>
           <p>{TEXTS.none.text}</p>
           <p>
-            <Link to={notionPage(id)}>{TEXTS.notion}</Link>
+            <Link to={notionPage(id)} className="back-home">
+              {TEXTS.notion}
+            </Link>
           </p>
         </main>
       )}
