@@ -238,7 +238,7 @@ General-purpose assistants are excellent at answering questions. Boussole is bui
 | LLM | Unknown wrong answers, free-text questions | Small prompts |
 | Judge | Rubric exercises, borderline attempts, validator checks on model-written replies | Small model |
 
-**Chosen stack** (decided in the ADRs and the architecture doc; in place, with a first web app and no course screens yet, and no Bedrock model is chosen yet): TypeScript throughout the request path; Hono API; React student screens; [Pi](docs/adr/0003-pi-runs-the-loop.md) (`pi-agent-core`, `pi-ai`) for the loop; Amazon Bedrock in the Canada region; Postgres with pgvector as the only datastore; Zod for course content validation. A Python worker for PDF ingestion comes after the pilot.
+**Chosen stack** (decided in the ADRs and the architecture doc; in place, with a home page and notion pages but no exercise or quiz page yet, and no Bedrock model is chosen yet): TypeScript throughout the request path; Hono API; React student screens; [Pi](docs/adr/0003-pi-runs-the-loop.md) (`pi-agent-core`, `pi-ai`) for the loop; Amazon Bedrock in the Canada region; Postgres with pgvector as the only datastore; Zod for course content validation. A Python worker for PDF ingestion comes after the pilot.
 
 ## Screenshots and demonstrations
 
@@ -276,7 +276,7 @@ The student screens are designed ([`design/DESIGN-SPEC.md`](design/DESIGN-SPEC.m
 ## Getting started
 
 > [!WARNING]
-> Only the API runs today: sign-in for invited accounts and the tutoring routes (attempts, hints, messages). There is no student screen yet, and no default model: `pnpm dev` needs your own Bedrock model IDs.
+> Only part of the app runs today: the API, and a web app with sign-in for invited accounts, the home page and the notion pages. There is no exercise or quiz page yet, and no default model: `pnpm dev` needs your own Bedrock model IDs.
 
 **Explore the design.** Read in this order:
 
@@ -325,7 +325,7 @@ boussole/
 ├── .dependency-cruiser.cjs   Rules: the model loop and the web app may never import the solutions module
 ├── .github/workflows/        CI: `pnpm check` against Postgres with pgvector; secret scan
 ├── apps/api/                 Hono API: invited-account sign-in and tutoring routes; course and role come from the session
-├── apps/web/                 React app: sign-in, invitation, page addresses. No course screen yet
+├── apps/web/                 React app: sign-in, invitation, home page and notion pages. No exercise or quiz page yet
 ├── CLAUDE.md                 Rules for Claude Code in this repo
 ├── CONTEXT.md                Glossary
 ├── course-packs/

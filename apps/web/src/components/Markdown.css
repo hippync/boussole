@@ -19,6 +19,21 @@
 .markdown li + li {
   margin-top: 6px;
 }
+.markdown .contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+.markdown blockquote {
+  margin-right: 0;
+  margin-bottom: 0;
+  margin-left: 0;
+  padding-left: 16px;
+  border-left: 3px solid var(--border-control);
+}
+.markdown .notes {
+  color: var(--ink);
+  font-weight: 600;
+}
 .markdown code {
   padding: 2px 5px;
   border-radius: 5px;

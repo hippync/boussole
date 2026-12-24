@@ -1,5 +1,5 @@
 // Course texts, hints and replies are data: what they may show, and what they may never do. Invented content only.
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { Markdown } from "../src/components/Markdown.tsx";
 import "./helpers.ts";
@@ -32,6 +32,59 @@ it("opens an https link in a new tab, and its name says where it goes", () => {
   expect(link.getAttribute("href")).toBe("https://www.exemple.org/article");
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+});
+
+it("shows links in a browser without URL.parse", () => {
+  const parse = Object.getOwnPropertyDescriptor(URL, "parse");
+  Object.defineProperty(URL, "parse", { value: undefined, configurable: true });
+  try {
+    show("[bon](https://exemple.org) et [mauvais](/ici)");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  } finally {
+    if (parse) Object.defineProperty(URL, "parse", parse);
+    else Reflect.deleteProperty(URL, "parse");
+  }
+});
+
+it("lets the keyboard reach what scrolls sideways, and names it", () => {
+  show("```\ncode\n```\n\n| A |\n| --- |\n| b |");
+  const [code, table] = ["Code", "Tableau"].map((name) => screen.getByRole("group", { name }));
+  expect(code?.tagName).toBe("PRE");
+  expect(code?.tabIndex).toBe(0);
+  expect(table?.querySelector("table")).not.toBeNull();
+  expect(table?.tabIndex).toBe(0);
+});
+
+it("keeps the meaning of strikethrough, quotes and task lists", () => {
+  const page = show("~~barré~~\n\n> cité\n\n- [x] un\n- [ ] deux");
+  expect(page.querySelector("del")?.textContent).toBe("barré");
+  expect(page.querySelector("blockquote")?.textContent).toContain("cité");
+  const [done, todo] = screen.getAllByRole("checkbox") as HTMLInputElement[];
+  expect([done?.checked, done?.disabled, done?.getAttribute("aria-label")]).toEqual([true, true, "Fait"]);
+  expect([todo?.checked, todo?.disabled, todo?.getAttribute("aria-label")]).toEqual([false, true, "À faire"]);
+});
+
+it("links each footnote to its own note, in French, even with the same number in two texts", () => {
+  const text = (note: string) => `Phrase[^1].\n\n[^1]: ${note}`;
+  const page = render(
+    <>
+      <Markdown text={text("Première")} />
+      <Markdown text={text("Deuxième")} />
+    </>,
+  ).container;
+  const ids = [...page.querySelectorAll("[id]")].map((e) => e.id);
+  expect(ids).toHaveLength(4);
+  expect(new Set(ids).size).toBe(4);
+  const target = (a: HTMLElement) => document.getElementById(a.getAttribute("href")?.slice(1) ?? "");
+  const calls = screen.getAllByRole("link", { name: "Note 1" });
+  expect(calls.map((a) => target(a)?.textContent)).toEqual([
+    expect.stringContaining("Première"),
+    expect.stringContaining("Deuxième"),
+  ]);
+  const backs = screen.getAllByRole("link", { name: "Retour au texte, note 1" });
+  expect(backs.map(target)).toEqual(calls);
+  expect(within(page).getAllByText("Notes")).toHaveLength(2);
+  expect(page.textContent).not.toContain("Footnotes");
 });
 
 it.each([
@@ -74,7 +127,7 @@ it("never loads an image: its description is shown", () => {
 });
 
 it("shows only the text of anything else", () => {
-  const page = show("# Un titre\n\n- [x] fait\n\n~~barré~~");
-  expect(page.querySelector("h1, input, del")).toBeNull();
-  for (const text of ["Un titre", "fait", "barré"]) expect(page.textContent).toContain(text);
+  const page = show("# Un titre\n\n## Un autre\n\n---");
+  expect(page.querySelector("h1, h2, hr")).toBeNull();
+  for (const text of ["Un titre", "Un autre"]) expect(page.textContent).toContain(text);
 });

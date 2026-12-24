@@ -33,6 +33,15 @@ it("shows one complete state per step, forward and back", () => {
   expect(items()).toHaveLength(2);
 });
 
+it("sets the key element apart", () => {
+  open();
+  next();
+  const classes = within(screen.getByRole("list"))
+    .getAllByRole("listitem")
+    .map((li) => li.className);
+  expect(classes).toEqual(["neutral", "accent"]);
+});
+
 it("tells a screen reader the step and its caption", () => {
   open();
   expect(said()).toEqual(["Étape 1 sur 3", "On pose A."]);

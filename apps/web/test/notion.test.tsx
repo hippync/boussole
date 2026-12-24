@@ -114,6 +114,31 @@ it("names the source of a passage only when it differs from the notion's", async
   expect(screen.getAllByText("Hors cours : sources ouvertes")).toHaveLength(1);
 });
 
+it("names the student's own documents", async () => {
+  open({ source: "perso", passages: [passage("un", "definition", "perso")] });
+  await title();
+  screen.getByText("Tes documents");
+});
+
+it("shows the summary, and only it, as a card", async () => {
+  open({ visuals: [] });
+  await title();
+  expect([...main().querySelectorAll(".card")].map((c) => c.textContent)).toEqual(["Passage deux."]);
+});
+
+it("does not say that a notion with a visual only is empty", async () => {
+  open({ passages: [] });
+  await title();
+  screen.getByRole("region", { name: "UNE PILE" });
+  expect(main().textContent).not.toContain("pas encore de contenu");
+});
+
+it("says that a notion is empty when its only visual cannot be shown", async () => {
+  open({ passages: [], visuals: [gauge] });
+  await title();
+  screen.getByText("Cette notion n'a pas encore de contenu.");
+});
+
 it("says so when the notion has no passage", async () => {
   open({ passages: [], visuals: [] });
   await title();

@@ -37,6 +37,7 @@ function Loaded({ course, notion }: { course: CourseView; notion: NotionView }) 
   const at = course.notions.findIndex((n) => n.id === notion.id);
   const place = `Notion ${at + 1} sur ${course.notions.length}`;
   const [first, ...others] = notion.passages;
+  const visuals = notion.visuals.map(showVisual).filter((visual) => visual !== null);
   return (
     <>
       <AppHeader course={course.title} mode="Mode Étude">
@@ -48,14 +49,9 @@ function Loaded({ course, notion }: { course: CourseView; notion: NotionView }) 
           <PageTitle>{notion.title}</PageTitle>
           <p className="source">{SOURCES[notion.source]}</p>
         </div>
-        {first ? (
-          <PassageText passage={first} notion={notion} />
-        ) : (
-          <p>Cette notion n'a pas encore de contenu.</p>
-        )}
-        {notion.visuals.map((visual, i) => (
-          <Visual key={i} data={visual} />
-        ))}
+        {first && <PassageText passage={first} notion={notion} />}
+        {!first && visuals.length === 0 && <p>Cette notion n'a pas encore de contenu.</p>}
+        {visuals}
         {others.map((passage) => (
           <PassageText key={passage.id} passage={passage} notion={notion} />
         ))}
@@ -100,9 +96,11 @@ function PassageText({ passage, notion }: { passage: Passage; notion: NotionView
 }
 
 /** A visual this version cannot show, or whose data is not valid, leaves no trace. The gauge comes with #84. */
-function Visual({ data }: { data: unknown }) {
+function showVisual(data: unknown, i: number) {
   const visual = NotionVisual.safeParse(data).data;
-  return visual?.template === "step_stack" ? <StepStack title={visual.title} steps={visual.steps} /> : null;
+  return visual?.template === "step_stack" ? (
+    <StepStack key={i} title={visual.title} steps={visual.steps} />
+  ) : null;
 }
 
 function Neighbour({

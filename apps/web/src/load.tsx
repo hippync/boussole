@@ -18,6 +18,7 @@ export function useLoad<T>(path: `/${string}`): Load<T> {
   useEffect(() => {
     if (expired) return;
     let left = false;
+    setError(null);
     void api<T>(path).then((result) => {
       if (left) return;
       // After a failure, what is already on screen stays there.
@@ -26,11 +27,7 @@ export function useLoad<T>(path: `/${string}`): Load<T> {
     });
     return () => void (left = true);
   }, [path, tries, expired]);
-  const retry = () => {
-    setError(null);
-    setTries(tries + 1);
-  };
-  return { data, error, retry };
+  return { data, error, retry: () => setTries(tries + 1) };
 }
 
 /** In place of the page while its data is missing. */

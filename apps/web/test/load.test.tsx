@@ -1,5 +1,6 @@
 // How a page reads the API: loading, failure, another try, and a session that expired meanwhile.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { expect, it } from "vitest";
 import { App } from "../src/App.tsx";
 import { useLoad, Waiting } from "../src/load.tsx";
@@ -62,6 +63,38 @@ it("loads by itself once the student has signed in again", async () => {
   await signIn();
   await screen.findByText("un deux");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("says it is loading, not the old error, once the student has signed in again", async () => {
+  const { answer, arrive } = late();
+  open({ [DATA]: ["down", answer], "GET /api/me": [ME, NO_SESSION, ME] });
+  await screen.findByRole("alert");
+  fireEvent.focus(window);
+  await signIn();
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Chargement…"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  arrive(json(200, { text: "un" }));
+  await screen.findByText("un deux");
+});
+
+it("ignores the late answer to an earlier question", async () => {
+  function Two() {
+    const [path, setPath] = useState<"/ancien" | "/nouveau">("/ancien");
+    const { data } = useLoad<{ text: string }>(path);
+    return <button onClick={() => setPath("/nouveau")}>{data?.text ?? "rien"}</button>;
+  }
+  const { answer, arrive } = late();
+  fakeApi({
+    "GET /api/me": [ME],
+    "GET /api/ancien": [answer],
+    "GET /api/nouveau": [json(200, { text: "nouveau" })],
+  });
+  render(<App invitation={null} routes={[route("/", () => <Two />)]} />);
+  fireEvent.click(await screen.findByRole("button", { name: "rien" }));
+  await screen.findByRole("button", { name: "nouveau" });
+  arrive(json(200, { text: "ancien" }));
+  await new Promise((done) => setTimeout(done, 20));
+  screen.getByRole("button", { name: "nouveau" });
 });
 
 it("keeps what is on screen when reading it again fails", async () => {
