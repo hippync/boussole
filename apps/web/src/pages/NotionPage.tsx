@@ -81,10 +81,20 @@ function Loaded({ course, notion }: { course: CourseView; notion: NotionView }) 
 }
 
 function PassageText({ passage, notion }: { passage: Passage; notion: NotionView }) {
-  return (
-    <div className={passage.type === "summary" ? "card summary" : undefined}>
+  const text = (
+    <div>
       {passage.source !== notion.source && <p className="source">{SOURCES[passage.source]}</p>}
       <Markdown text={passage.text} />
+    </div>
+  );
+  if (passage.type !== "summary") return text;
+  return (
+    <div className="card summary">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M12 8v5M12 16.5v.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+      {text}
     </div>
   );
 }

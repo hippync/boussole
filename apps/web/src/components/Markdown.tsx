@@ -15,7 +15,7 @@ const COMPONENTS: Components = {
     return (
       <a href={url.href} target="_blank" rel="noopener noreferrer">
         {children}
-        <span aria-hidden="true"> ↗</span>
+        <span aria-hidden="true">{"\u00a0↗"}</span>
         <span className="sr-only"> : {url.hostname.replace(/^www\./, "")} (nouvel onglet)</span>
       </a>
     );
