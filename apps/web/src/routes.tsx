@@ -1,3 +1,4 @@
+import { Exercise } from "./pages/Exercise.tsx";
 import { Home } from "./pages/Home.tsx";
 import { NotionPage } from "./pages/NotionPage.tsx";
 import { type Route, route } from "./router.tsx";
@@ -6,5 +7,6 @@ import { type Route, route } from "./router.tsx";
 export const ROUTES: Route[] = [
   // One line per page.
   route("/", () => <Home />),
+  route("/exercices/:id", ({ id }) => <Exercise id={id} />),
   route("/notions/:id", ({ id }) => <NotionPage id={id} />),
 ];

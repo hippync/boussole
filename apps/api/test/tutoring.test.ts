@@ -92,6 +92,16 @@ describe("requests", () => {
       expect((await send(a, "/exercises/X1/attempts", body, s.cookie)).status).toBe(400);
     expect((await send(a, "/exercises/X1/hints", { text: 3 }, s.cookie)).status).toBe(400);
     expect((await send(a, "/messages", { text: "  " }, s.cookie)).status).toBe(400);
+    expect(
+      (
+        await send(
+          api(),
+          "/exercises/X1/attempts",
+          { text: "a".repeat(4000) },
+          (await student(a.app, course)).cookie,
+        )
+      ).status,
+    ).toBe(200);
     for (const length of [4001, 100_000])
       expect(await send(a, "/exercises/X1/attempts", { text: "a".repeat(length) }, s.cookie)).toEqual({
         status: 413,
@@ -99,6 +109,21 @@ describe("requests", () => {
       });
     expect(await traces(s.id)).toHaveLength(0);
     expect(a.model.sent.length + a.judge.sent.length).toBe(0);
+  });
+
+  it("records nothing for a page of another account", async () => {
+    const a = api();
+    const [s, other] = [await student(a.app, course), await student(a.app, course)];
+    const res = await a.app.request("/exercises/X1/attempts", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: s.cookie, "x-boussole-user": other.id },
+      body: JSON.stringify({ text: KNOWN_WRONG }),
+    });
+    expect(res.status).toBe(409);
+    for (const { id } of [s, other]) {
+      expect(await traces(id)).toHaveLength(0);
+      expect(await stateOf(id, "X1")).toBeUndefined();
+    }
   });
 
   it("ignores course_id, exercise_id, role and hint_level in the body", async () => {

@@ -1,0 +1,52 @@
+.hint-ladder {
+  padding: 20px;
+}
+.hint-ladder h2 {
+  margin: 0;
+  font: 600 18px/1.3 var(--font-title);
+}
+.hint-ladder > p {
+  font-size: 15px;
+}
+.hint-ladder ol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hint-ladder li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 12px;
+  border: 1px dashed var(--border-control);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: 15px;
+}
+.hint-ladder li strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.hint-ladder li.unlocked {
+  flex-flow: column nowrap;
+  align-items: stretch;
+  border: 2px solid var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-ink);
+}
+.hint-ladder li.unlocked strong {
+  color: inherit;
+  font-weight: 600;
+}
+.hint-ladder .checks {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+/* The hint's own text takes the colour of its place. */
+.hint-ladder .unlocked :is(p, .markdown, .markdown strong) {
+  color: inherit;
+}

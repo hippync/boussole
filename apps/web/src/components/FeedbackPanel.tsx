@@ -1,0 +1,36 @@
+import { useEffect, useRef } from "react";
+import "./FeedbackPanel.css";
+import { Markdown } from "./Markdown.tsx";
+
+export type Tone = "ok" | "review" | "neutral";
+const ICONS = {
+  ok: "M4 10l4 4 8-9",
+  review: "M4 10a6 6 0 1 1 2 4.5M4 10l-2-3M4 10l3-2",
+  neutral: "M5 10h10",
+};
+
+/** The server's reply to a turn. Mounted anew for each one: it takes the focus, so a screen reader reads it. */
+export function FeedbackPanel(props: {
+  tone: Tone;
+  title: string;
+  text: string;
+  note: string | null;
+  /** Leads to the hint in the ladder. */
+  hint: { label: string; onOpen: () => void } | null;
+}) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
+  return (
+    <section className={`feedback ${props.tone}`} aria-labelledby="feedback-title">
+      <h2 id="feedback-title" ref={title} tabIndex={-1}>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d={ICONS[props.tone]} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+        {props.title}
+      </h2>
+      <Markdown text={props.text} />
+      {props.note && <p>{props.note}</p>}
+      {props.hint && <button onClick={props.hint.onOpen}>{props.hint.label}</button>}
+    </section>
+  );
+}

@@ -35,6 +35,10 @@
   font-size: 13px;
   font-weight: 500;
 }
+.pill.practice {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
 .menu {
   position: relative;
   margin-left: auto;

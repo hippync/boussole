@@ -5,14 +5,16 @@ import { SignOutContext } from "../session.ts";
 import "./AppHeader.css";
 import { Logo } from "./Logo.tsx";
 
-/** Top of every signed-in page. `mode` is the full label, such as "Mode Étude". `children`: under the bar, for the progress. */
+/** Top of every signed-in page. `mode` is the full label, such as "Mode Étude"; `practice` colours it for exercises. `children`: under the bar, for the progress. */
 export function AppHeader({
   course,
   mode,
+  practice,
   children,
 }: {
   course?: string;
   mode?: string;
+  practice?: boolean;
   children?: ReactNode;
 }) {
   const signOut = useContext(SignOutContext);
@@ -37,7 +39,7 @@ export function AppHeader({
           <Logo />
         </Link>
         {course && <span className="course">{course}</span>}
-        {mode && <span className="pill">{mode}</span>}
+        {mode && <span className={practice ? "pill practice" : "pill"}>{mode}</span>}
         <div
           className="menu"
           ref={menu}

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
-import { api, errorMessage } from "./api.ts";
-import { ExpiredContext } from "./session.ts";
+import { errorMessage } from "./api.ts";
+import { ApiContext, ExpiredContext } from "./session.ts";
 
 export interface Load<T> {
   data: T | null;
@@ -11,6 +11,7 @@ export interface Load<T> {
 
 /** Reads a page's data, and reads it again once the student has signed in again. */
 export function useLoad<T>(path: `/${string}`): Load<T> {
+  const api = useContext(ApiContext);
   const expired = useContext(ExpiredContext);
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export function useLoad<T>(path: `/${string}`): Load<T> {
       setError(result.ok ? null : result.error);
     });
     return () => void (left = true);
-  }, [path, tries, expired]);
+  }, [api, path, tries, expired]);
   return { data, error, retry: () => setTries(tries + 1) };
 }
 

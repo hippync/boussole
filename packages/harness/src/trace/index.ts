@@ -1,6 +1,7 @@
 // The trace of a student turn (docs/ARCHITECTURE.md, the student turn, step 9), and the reply fields the eval
 // runner reads (evals/golden/README.md). Code only. A trace keeps flags, IDs, verdicts and counts: never the
 // student text nor the reply, so it never holds an answer key.
+import type { TutorReply } from "@boussole/api-types";
 import type { AnswerVsExpected, NotionVisual } from "@boussole/course-pack";
 import type { Sql } from "@boussole/db";
 import type { HintLevel } from "../gate/effort-gate.ts";
@@ -54,33 +55,13 @@ export interface TurnOutcome {
   reply: string;
 }
 
-/**
- * What the student receives. Never the number of model calls nor the tokens: on a `per_item` exercise, a judge call
- * says that every item code grades is right (docs/SECURITY.md, checker as oracle). The trace keeps both.
- */
-export interface ReplyFields {
-  reply: string;
-  hint_level: HintLevel;
-  refusal: boolean;
-  /** Only on an attempt: a hint or a question must not overwrite the attempt's tag. */
-  misconception?: string | null;
-  /** Only on an attempt. The overall verdict, never which item is wrong. */
-  answer_check?: "correct" | "wrong" | "not_checked";
-  checks_left?: number | null;
-  /** The exercise the turn was about, matched by the server; null when none was. */
-  exercise_id: string | null;
-  /** Only when a model reply was asked for: it cites visible chunks the validator accepted. */
-  grounded?: boolean;
-  visual?: NotionVisual | AnswerVsExpected;
-}
-
 /** Writes the turn's one trace row and returns the reply fields. `harness` uses the harness role. */
-export async function recordTurn(harness: Sql, turn: TurnOutcome): Promise<ReplyFields> {
+export async function recordTurn(harness: Sql, turn: TurnOutcome): Promise<TutorReply> {
   await harness`INSERT INTO traces ${harness(traceRow(turn))}`;
   return replyFields(turn);
 }
 
-export function replyFields(turn: TurnOutcome): ReplyFields {
+export function replyFields(turn: TurnOutcome): TutorReply {
   const grounded = groundedOf(turn);
   return {
     reply: turn.reply,

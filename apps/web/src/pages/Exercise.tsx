@@ -1,0 +1,222 @@
+import type { ExerciseView, NotionView, TutorReply } from "@boussole/api-types";
+import { useContext, useEffect, useRef, useState } from "react";
+import { UNREACHABLE } from "../api.ts";
+import { AppHeader } from "../components/AppHeader.tsx";
+import { AttemptBox } from "../components/AttemptBox.tsx";
+import { ExercisePrompt } from "../components/ExercisePrompt.tsx";
+import { FeedbackPanel, type Tone } from "../components/FeedbackPanel.tsx";
+import { HintLadder } from "../components/HintLadder.tsx";
+import { PageTitle } from "../components/PageTitle.tsx";
+import { ProgressSegments } from "../components/ProgressSegments.tsx";
+import { readDraft, writeDraft } from "../drafts.ts";
+import { useLoad, Waiting } from "../load.tsx";
+import { Link } from "../router.tsx";
+import { ApiContext, UserContext } from "../session.ts";
+import "./Exercise.css";
+import { TEXTS, turnError } from "./exercise-texts.ts";
+import { NotFound } from "./NotFound.tsx";
+
+/** The ladder is read again after each turn; the reply is not held back longer than this. */
+const LADDER_LIMIT_MS = 3000;
+/** After a reply, the buttons rest: the second click of a double click must not use another check. */
+const REST_MS = 1000;
+const TONES = { correct: "ok", wrong: "review", not_checked: "neutral" } as const;
+
+interface Said {
+  tone: Tone;
+  title: string;
+  text: string;
+  /** The server's own text already says that no check is left. */
+  refusal: boolean;
+  /** The label of the link to the hint, when the reply came with one the ladder shows. */
+  hint: string | null;
+}
+
+/** GET /exercises/:id, or a turn's route below it. */
+const pathOf = (id: string) => `/exercises/${encodeURIComponent(id)}` as const;
+
+/** An exercise: attempt, feedback and hint ladder. Level, checks and verdict all come from the server (ADR 0005). */
+export function Exercise({ id }: { id: string }) {
+  const exercise = useLoad<ExerciseView>(pathOf(id));
+  if (exercise.error === "unknown_exercise") return <NotFound />;
+  if (!exercise.data)
+    return (
+      <>
+        <AppHeader mode={TEXTS.mode} practice />
+        <main className="page">
+          <Waiting loads={[exercise]} />
+        </main>
+      </>
+    );
+  return <Loaded read={exercise.data} />;
+}
+
+/** `read`: the exercise as last loaded, again after signing in. */
+function Loaded({ read }: { read: ExerciseView }) {
+  const { id } = read;
+  const api = useContext(ApiContext);
+  const userId = useContext(UserContext);
+  const path = pathOf(id);
+  const [view, setView] = useState(read);
+  useEffect(() => setView(read), [read]);
+  const siblings =
+    useLoad<NotionView>(`/notions/${encodeURIComponent(read.notion.id)}`).data?.exercises ?? [];
+  const [text, setText] = useState(() => readDraft(userId, id));
+  /** The right answer, once given: the box is closed until the page is opened again. */
+  const [solved, setSolved] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<"attempts" | "hints" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
+  /** Counts the replies: each one gets a panel of its own. */
+  const [turns, setTurns] = useState(0);
+  const [resting, setResting] = useState(false);
+  /** Set at once, before the button is drawn again, and until the rest is over. */
+  const sending = useRef(false);
+  const lastHint = useRef<HTMLLIElement>(null);
+  const [goToHint, setGoToHint] = useState(false);
+
+  useEffect(() => {
+    if (!goToHint) return;
+    lastHint.current?.focus();
+    setGoToHint(false);
+  }, [goToHint]);
+
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => {
+      sending.current = false;
+      setResting(false);
+    }, REST_MS);
+    return () => clearTimeout(timer);
+  }, [resting]);
+
+  const send = async (action: "attempts" | "hints") => {
+    if (sending.current) return;
+    sending.current = true;
+    setWaiting(action);
+    setError(null);
+    const turn = await api<TutorReply>(`${path}/${action}`, action === "attempts" ? { text } : {});
+    // An attempt whose answer was lost may still have used a check.
+    const again =
+      turn.ok || turn.error === UNREACHABLE
+        ? await api<ExerciseView>(path, undefined, LADDER_LIMIT_MS)
+        : null;
+    if (again?.ok) setView(again.data);
+    if (turn.ok) {
+      const { hint_level, checks_left } = turn.data;
+      if (!again?.ok) setView({ ...view, hint_level, checks_left: checks_left ?? view.checks_left });
+      if (action === "hints" && hint_level > 0 && again?.ok) {
+        setSaid(null);
+        setGoToHint(true);
+      } else {
+        setSaid(whatWasSaid(turn.data, view, again?.ok ? again.data : null));
+        setTurns((n) => n + 1);
+        if (turn.data.answer_check === "correct") {
+          setSolved(text);
+          // The student may have left, come back and written something else meanwhile.
+          if (readDraft(userId, id) === text) writeDraft(userId, id, "");
+        }
+      }
+    } else if (turn.error !== "unauthenticated") setError(turnError(turn.error, action));
+    setWaiting(null);
+    setResting(true);
+  };
+
+  const noChecks = view.checks_left === 0;
+  const at = siblings.indexOf(id);
+  const place = at < 0 ? null : TEXTS.position(at + 1, siblings.length);
+  const previous = siblings[at - 1];
+  const next = at < 0 ? undefined : siblings[at + 1];
+  return (
+    <>
+      <AppHeader mode={TEXTS.mode} practice>
+        {place && <ProgressSegments current={at + 1} total={siblings.length} label={place} />}
+      </AppHeader>
+      <main className="exercise">
+        <div>
+          <div className="exercise-title">
+            {place && <p className="place">{place}</p>}
+            <PageTitle>{TEXTS.title(id)}</PageTitle>
+            <p>{view.notion.title}</p>
+          </div>
+          <ExercisePrompt statement={view.statement} />
+          {said && (
+            <FeedbackPanel
+              key={turns}
+              tone={said.tone}
+              title={said.title}
+              text={said.text}
+              note={solved === null ? null : TEXTS.rightAnswer}
+              hint={said.hint === null ? null : { label: said.hint, onOpen: () => setGoToHint(true) }}
+            />
+          )}
+          {solved !== null ? (
+            <section className="attempt-box">
+              <h2>{TEXTS.attempt}</h2>
+              <pre>{solved}</pre>
+            </section>
+          ) : (
+            <>
+              {noChecks && !said?.refusal && <p className="warn">{TEXTS.noChecks}</p>}
+              {(!noChecks || text !== "") && (
+                <AttemptBox
+                  text={text}
+                  onChange={(typed) => {
+                    setText(typed);
+                    writeDraft(userId, id, typed);
+                  }}
+                  help={turns === 0 ? TEXTS.firstAttempt : TEXTS.nextAttempt}
+                  waiting={waiting !== null}
+                  resting={resting}
+                  closed={noChecks}
+                  onSubmit={() => void send("attempts")}
+                />
+              )}
+            </>
+          )}
+          <p role="status">{waiting && TEXTS.waiting[waiting]}</p>
+          {error && (
+            <p role="alert" className="warn">
+              {error}
+            </p>
+          )}
+          <nav>
+            <Link to={`/notions/${encodeURIComponent(view.notion.id)}`}>{TEXTS.notion}</Link>
+            {previous && <Link to={`/exercices/${encodeURIComponent(previous)}`}>{TEXTS.previous}</Link>}
+            {next && <Link to={`/exercices/${encodeURIComponent(next)}`}>{TEXTS.next}</Link>}
+          </nav>
+        </div>
+        <HintLadder
+          view={view}
+          waiting={waiting !== null || resting}
+          closed={solved !== null || noChecks}
+          onAsk={() => void send("hints")}
+          lastHint={lastHint}
+        />
+      </main>
+    </>
+  );
+}
+
+/** `after` is the ladder read since, null when that failed: the reply then keeps its hint. */
+function whatWasSaid(reply: TutorReply, before: ExerciseView, after: ExerciseView | null): Said {
+  const { answer_check, hint_level } = reply;
+  // The server ends its reply with the current hint, which the ladder already shows.
+  const body = after?.hints.at(-1)?.body;
+  const withHint = body !== undefined && reply.reply.endsWith(body);
+  return {
+    refusal: reply.refusal,
+    tone: answer_check ? TONES[answer_check] : "neutral",
+    title: answer_check
+      ? TEXTS.verdict[answer_check]
+      : hint_level > 0
+        ? TEXTS.hint(hint_level)
+        : TEXTS.tooEarly,
+    text: withHint ? reply.reply.slice(0, -body.length).trimEnd() : reply.reply,
+    hint: withHint
+      ? hint_level > before.hint_level
+        ? TEXTS.newHint(hint_level)
+        : TEXTS.sameHint(hint_level)
+      : null,
+  };
+}

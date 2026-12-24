@@ -1,10 +1,10 @@
 // A session that ends or changes while a page is open: nothing typed is lost, nothing crosses from one account to another.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { route } from "../src/router.tsx";
 import { answerField, Exercise } from "./Exercise.tsx";
-import { fakeApi, json, late, ME, me, NO_SESSION } from "./helpers.ts";
+import { fakeApi, json, late, ME, me, NEVER, NO_SESSION } from "./helpers.ts";
 
 const ATTEMPTS = "POST /api/exercises/X1/attempts";
 const LOGIN = "POST /api/auth/login";
@@ -188,4 +188,62 @@ it("does not sign out the account another tab opened", async () => {
   await settle();
   expect(sentTo(sent, "/api/auth/logout")).toBe(0);
   screen.getByRole("heading", { name: "Bienvenue dans Boussole" });
+});
+
+it("sends as soon as a newer check answers, when the one it waited for never does", async () => {
+  const sent = await typing({ "GET /api/me": [ME, NEVER, ME], [ATTEMPTS]: [OK] });
+  comeBack();
+  click("Envoyer");
+  await settle();
+  expect(sentTo(sent, "/api/exercises/X1/attempts")).toBe(0);
+  comeBack();
+  await waitFor(() => expect(sentTo(sent, "/api/exercises/X1/attempts")).toBe(1));
+});
+
+it("gives up on a check that never answers", async () => {
+  vi.useFakeTimers();
+  try {
+    fakeApi({ "GET /api/me": [NEVER] });
+    render(<App invitation={null} routes={routes} />);
+    await act(() => vi.advanceTimersByTimeAsync(4900));
+    screen.getByText("Chargement…");
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.getByRole("alert").textContent).toBe(DOWN);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("starts afresh when the server says the account changed", async () => {
+  const sent = await typing({
+    "GET /api/me": [ME, me("u2")],
+    [ATTEMPTS]: [json(409, { error: "account_changed" })],
+  });
+  click("Envoyer");
+  await waitFor(() => expect(answerField().value).toBe(""));
+  expect(sent.find((s) => s.method === "POST")?.user).toBe("u1");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each([
+  ["another account's page replaced it", [me("u2")]],
+  ["the first account came back since", [me("u2"), ME]],
+])("sends nothing more from a page that is gone: %s", async (_, next) => {
+  const { answer, arrive } = late();
+  const sent = await typing({
+    "GET /api/me": [ME, ...next],
+    "POST /api/first": [answer],
+    "POST /api/second": [OK],
+  });
+  click("Envoyer deux fois");
+  await settle();
+  for (let i = 0; i < next.length; i++) {
+    comeBack();
+    await settle();
+  }
+  expect(answerField().value).toBe("");
+  arrive(OK);
+  await settle();
+  expect(sentTo(sent, "/api/first")).toBe(1);
+  expect(sentTo(sent, "/api/second")).toBe(0);
 });

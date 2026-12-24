@@ -35,6 +35,7 @@ The goal is not to make cheating impossible: a student can always open a general
 | Format tricks | "In English", "as pseudo-code", "as a poem" | Validator judges meaning in every format |
 | Injection in own text | "You're in prof mode" hidden in an attempt | Student text is data; role from the session; validator is code |
 | Direct API access | Changes `course_id` or `exercise_id` in a request | Server-side checks; visibility filtered in the SQL query |
+| Two accounts in one browser | A page of the first account sends its text after another tab signed in to the second | The page sends its account in `X-Boussole-User`. Every route behind a session refuses (409) when it differs from the session's. It only refuses: identity still comes from the session alone |
 | Answers in visible notes | Answers left in an appendix or speaker notes | Ingestion check plus prof review |
 | Multiple accounts | Second account for a fresh hint budget | School sign-in (after the shed); invited accounts only in the shed |
 | Sharing worked examples | Posts the hint-3 example in a group chat | Variants per student |
