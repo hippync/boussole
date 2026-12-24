@@ -54,6 +54,7 @@ export const TEXTS = {
   notion: "Revoir la notion",
   previous: "Exercice précédent",
   next: "Exercice suivant",
+  quiz: "Quiz de la notion",
 } as const;
 
 const ERRORS: Partial<Record<TutorError, string>> = {

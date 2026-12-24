@@ -191,6 +191,9 @@ function Loaded({ read }: { read: ExerciseView }) {
             <Link to={`/notions/${encodeURIComponent(view.notion.id)}`}>{TEXTS.notion}</Link>
             {previous && <Link to={`/exercices/${encodeURIComponent(previous)}`}>{TEXTS.previous}</Link>}
             {next && <Link to={`/exercices/${encodeURIComponent(next)}`}>{TEXTS.next}</Link>}
+            {at >= 0 && !next && (
+              <Link to={`/notions/${encodeURIComponent(view.notion.id)}/quiz`}>{TEXTS.quiz}</Link>
+            )}
           </nav>
         </div>
         <HintLadder
