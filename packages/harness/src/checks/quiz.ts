@@ -1,18 +1,14 @@
 // The mastery quiz (ADR 0012): served, graded and saved by code, with no model call.
+import type { NotionStatus, QuizCorrection, QuizQuestionView } from "@boussole/api-types";
 import type { Sql } from "@boussole/db";
 import { type QuizKey, quizKeysFor } from "../solutions/quiz-answers.ts";
+
+type QuizResult = QuizCorrection["questions"][number]["result"];
 
 /** `userId` and `courseId` come from the session. */
 export interface QuizStudent {
   userId: string;
   courseId: string;
-}
-
-/** What the student sees before submitting: never the correct option. */
-export interface ShownQuestion {
-  id: string;
-  text: string;
-  options: string[];
 }
 
 /** `choice` is an index into the question's options, null for « Je ne sais pas ». */
@@ -21,28 +17,12 @@ export interface QuizChoice {
   choice: number | null;
 }
 
-/** `unknown` is « Je ne sais pas », kept apart from a wrong answer. */
-type QuizResult = "right" | "wrong" | "unknown";
-
-export interface QuizCorrection {
-  notion_id: string;
-  questions: { id: string; result: QuizResult; choice: number | null; correct: number; why: string }[];
-  score: number;
-  total: number;
-  mastered: boolean;
-}
-
 export type QuizSubmitResult =
   { ok: true; correction: QuizCorrection } | { ok: false; error: "unknown_notion" | "invalid_answers" };
 
-export interface NotionStatus {
-  notion_id: string;
-  status: "not_taken" | "not_mastered" | "mastered";
-}
-
 export interface Quiz {
   /** In order; empty for a notion the course does not have. */
-  questions(courseId: string, notionId: string): Promise<ShownQuestion[]>;
+  questions(courseId: string, notionId: string): Promise<QuizQuestionView[]>;
   /** The only way to the correction. Refused with nothing saved unless each question has exactly one answer. */
   submit(submission: QuizStudent & { notionId: string; answers: QuizChoice[] }): Promise<QuizSubmitResult>;
   /** Every notion of the course, by ID, from the student's latest submission. */
@@ -53,7 +33,7 @@ export interface Quiz {
 export function createQuiz({ app, harness }: { app: Sql; harness: Sql }): Quiz {
   return {
     async questions(courseId, notionId) {
-      return app<ShownQuestion[]>`
+      return app<QuizQuestionView[]>`
         SELECT id, text, options FROM quiz_questions
         WHERE course_id = ${courseId} AND notion_id = ${notionId} ORDER BY position`;
     },

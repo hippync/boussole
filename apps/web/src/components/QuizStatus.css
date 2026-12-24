@@ -1,0 +1,16 @@
+.quiz-status {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.quiz-status.mastered {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+.quiz-status.not_mastered {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}

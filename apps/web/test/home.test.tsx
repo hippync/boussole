@@ -42,3 +42,49 @@ it("says that the network failed, and tries again", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
   await screen.findByRole("link", { name: /Les bases/ });
 });
+
+const STATUSES = "GET /api/quizzes";
+const statuses = json(200, {
+  quizzes: [
+    { notion_id: "demo.a", status: "not_mastered" },
+    { notion_id: "demo.b", status: "mastered" },
+    { notion_id: "demo.c", status: "not_taken" },
+  ],
+});
+const three = json(200, {
+  ...course,
+  notions: [...course.notions, { id: "demo.c", title: "La fin", prerequisites: [], exercise_count: 0 }],
+});
+const texts = () =>
+  within(screen.getByRole("main"))
+    .getAllByRole("link")
+    .map((a) => a.textContent);
+
+it("says the status of each notion in words", async () => {
+  fakeApi({ "GET /api/me": [ME], [COURSE]: [three], [STATUSES]: [statuses] });
+  render(<App invitation={null} />);
+  await screen.findByText("Maîtrisée");
+  expect(texts()).toEqual([
+    "1Les bases1 exerciceMaîtrisée",
+    "2La suite3 exercicesÀ consolider",
+    "3La fin0 exerciceQuiz à faire",
+  ]);
+});
+
+it("shows the notions while the statuses are loading, without a status", async () => {
+  fakeApi({ "GET /api/me": [ME], [COURSE]: [three], [STATUSES]: [late().answer] });
+  render(<App invitation={null} />);
+  await screen.findByRole("link", { name: /Les bases/ });
+  expect(texts()[0]).toBe("1Les bases1 exercice");
+  expect(screen.queryByText(/n'a pas pu être chargé/)).toBeNull();
+});
+
+it("statuses not loaded: says so, claims nothing, and tries again", async () => {
+  fakeApi({ "GET /api/me": [ME], [COURSE]: [three], [STATUSES]: ["down", statuses] });
+  render(<App invitation={null} />);
+  await screen.findByText("L'état de tes quiz n'a pas pu être chargé.");
+  expect(texts()[2]).toBe("3La fin0 exercice");
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+  await screen.findByText("Quiz à faire");
+  expect(screen.queryByText("L'état de tes quiz n'a pas pu être chargé.")).toBeNull();
+});

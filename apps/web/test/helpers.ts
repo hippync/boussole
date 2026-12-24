@@ -27,9 +27,12 @@ export const NEVER = new Promise<never>(() => {});
 /** The home page reads it: a test that is not about the course needs no answer of its own. */
 const COURSE = json(200, { title: "Cours inventé", notions: [] });
 
+/** No status known: a test that is not about them sees none. */
+const STATUSES = json(200, { quizzes: [] });
+
 /** Stands in for the API: `given` maps "METHOD /path" to its next answers; the last one repeats. */
 export function fakeApi(given: Record<string, (Answer | Promise<Answer>)[]>): Sent[] {
-  const answers: typeof given = { "GET /api/course": [COURSE], ...given };
+  const answers: typeof given = { "GET /api/course": [COURSE], "GET /api/quizzes": [STATUSES], ...given };
   const sent: Sent[] = [];
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
