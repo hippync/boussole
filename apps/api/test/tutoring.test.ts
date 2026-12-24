@@ -472,23 +472,29 @@ describe("odd field names in a JSON answer (#99)", () => {
     expect(turn.logged).toEqual([]);
   });
 
-  it("a value nested too deep to be written: the same turn without the comparison", async () => {
-    const text = `{"carotte": ${"[".repeat(1980)}${"]".repeat(1980)}}`;
-    expectNoComparison(await attempt(text), "RangeError");
+  it("a very deeply nested value: a normal turn, with the comparison or a traced failure", async () => {
+    // Whether JSON.stringify runs out of stack at this depth depends on the machine.
+    const turn = await attempt(`{"carotte": ${"[".repeat(1980)}${"]".repeat(1980)}}`);
+    if ("visual" in turn.body) {
+      expectNormalTurn(turn);
+      expect(turn.logged).toEqual([]);
+    } else expectNoComparison(turn, "RangeError");
   });
 
-  it("a comparison the database fails: the same turn without it, logged by code only", async () => {
+  it.each([
+    ["53300", Object.assign(new Error("texte privé"), { code: "53300" })],
+    ["RangeError", new RangeError("texte privé")],
+  ])("a comparison that fails: the same turn without it, logged as %s only", async (kind, error) => {
     let keyReads = 0;
     const failing = new Proxy(harness, {
       apply(target, self, args: unknown[]) {
         const query = Array.isArray(args[0]) ? args[0].join("") : "";
         // The third read is the comparison's, after the validator's context and the answer check.
-        if (query.includes("solutions.answer_keys") && ++keyReads === 3)
-          return Promise.reject(Object.assign(new Error("texte privé"), { code: "53300" }));
+        if (query.includes("solutions.answer_keys") && ++keyReads === 3) return Promise.reject(error);
         return Reflect.apply(target, self, args) as unknown;
       },
     });
-    expectNoComparison(await attempt('{"plante": "tomate"}', failing), "53300");
+    expectNoComparison(await attempt('{"plante": "tomate"}', failing), kind);
   });
 
   it('{"": 1} is too short to be an attempt: no check used, one trace', async () => {
