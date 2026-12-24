@@ -32,3 +32,4 @@ await sql`
           now() + make_interval(days => ${Number(values.days)}))`;
 await sql.end();
 console.log(`Invitation token (shown once): ${token}`);
+console.log(`Link for the local app: http://localhost:5173/#invitation=${token}`);

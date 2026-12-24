@@ -1,0 +1,191 @@
+// A session that ends or changes while a page is open: nothing typed is lost, nothing crosses from one account to another.
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { App } from "../src/App.tsx";
+import { route } from "../src/router.tsx";
+import { answerField, Exercise } from "./Exercise.tsx";
+import { fakeApi, json, late, ME, me, NO_SESSION } from "./helpers.ts";
+
+const ATTEMPTS = "POST /api/exercises/X1/attempts";
+const LOGIN = "POST /api/auth/login";
+const LOGOUT = "POST /api/auth/logout";
+const OK = json(200, { ok: true });
+const DOWN = "Boussole ne répond pas. Réessaie dans un moment.";
+const TEXT = "Mon long texte";
+const routes = [route("/", () => <Exercise id="X1" />)];
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const sentTo = (sent: { path: string }[], path: string) => sent.filter((s) => s.path === path).length;
+const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+const noDialog = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+const comeBack = () => fireEvent.focus(window);
+
+/** The page of u1, with a text typed in it. */
+async function typing(answers: Parameters<typeof fakeApi>[0]) {
+  const sent = fakeApi(answers);
+  render(<App invitation={null} routes={routes} />);
+  await screen.findByRole("heading", { name: "Exercice X1" });
+  answerField().focus();
+  fireEvent.change(answerField(), { target: { value: TEXT } });
+  return sent;
+}
+function signIn() {
+  fireEvent.change(screen.getByLabelText("Courriel"), { target: { value: "lea@exemple.invalid" } });
+  fireEvent.change(screen.getByLabelText("Mot de passe"), { target: { value: "un-mot-de-passe" } });
+  click("Se connecter");
+}
+
+it("opens a dialog over the page when the session expired, and keeps the typed text", async () => {
+  await typing({ "GET /api/me": [ME], [ATTEMPTS]: [NO_SESSION], [LOGIN]: [OK] });
+  click("Envoyer");
+  const dialog = await screen.findByRole("dialog", { name: "Ta session a expiré" });
+  expect(dialog.getAttribute("aria-modal")).toBe("true");
+  expect(document.activeElement).toBe(screen.getByLabelText("Courriel"));
+  expect(answerField().closest("[inert]")).not.toBeNull();
+  signIn();
+  await noDialog();
+  expect(answerField().value).toBe(TEXT);
+  expect(document.activeElement).toBe(answerField());
+});
+
+it("starts afresh when another account signs in from the dialog", async () => {
+  await typing({ "GET /api/me": [ME, me("u2")], [ATTEMPTS]: [NO_SESSION], [LOGIN]: [OK] });
+  click("Envoyer");
+  await screen.findByRole("dialog");
+  signIn();
+  await noDialog();
+  expect(answerField().value).toBe("");
+});
+
+it("keeps the typed text when the server fails just after signing in again", async () => {
+  await typing({ "GET /api/me": [ME, "down", ME], [ATTEMPTS]: [NO_SESSION], [LOGIN]: [OK] });
+  click("Envoyer");
+  await screen.findByRole("dialog");
+  signIn();
+  expect((await screen.findByRole("alert")).textContent).toBe(DOWN);
+  signIn();
+  await noDialog();
+  expect(answerField().value).toBe(TEXT);
+});
+
+it.each(["focus", "visibilitychange"])(
+  "resets the page on %s when another tab changed the account",
+  async (event) => {
+    await typing({ "GET /api/me": [ME, me("u2")] });
+    if (event === "focus") comeBack();
+    else fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(answerField().value).toBe(""));
+  },
+);
+
+it("keeps the page when the account is the same, or when the check fails", async () => {
+  await typing({ "GET /api/me": [ME, ME, "down"] });
+  comeBack();
+  await settle();
+  comeBack();
+  await settle();
+  expect(answerField().value).toBe(TEXT);
+  expect(document.activeElement).toBe(answerField());
+});
+
+it("sends nothing from the old page while the check runs, nor after it found another account", async () => {
+  const { answer, arrive } = late();
+  const sent = await typing({ "GET /api/me": [ME, answer], [ATTEMPTS]: [OK], [LOGOUT]: [OK] });
+  comeBack();
+  click("Envoyer");
+  await settle();
+  expect(sentTo(sent, "/api/exercises/X1/attempts")).toBe(0);
+  arrive(me("u2"));
+  await waitFor(() => expect(answerField().value).toBe(""));
+  await settle();
+  expect(sentTo(sent, "/api/exercises/X1/attempts")).toBe(0);
+});
+
+it("sends once the check confirmed the account", async () => {
+  const { answer, arrive } = late();
+  const sent = await typing({ "GET /api/me": [ME, answer], [ATTEMPTS]: [OK] });
+  comeBack();
+  click("Envoyer");
+  arrive(ME);
+  await waitFor(() => expect(sentTo(sent, "/api/exercises/X1/attempts")).toBe(1));
+});
+
+it("checks again before sending when the last check failed, and sends nothing if it still fails", async () => {
+  const sent = await typing({ "GET /api/me": [ME, "down"], [ATTEMPTS]: [OK] });
+  comeBack();
+  await settle();
+  click("Envoyer");
+  await screen.findByText(DOWN);
+  expect(sentTo(sent, "/api/exercises/X1/attempts")).toBe(0);
+  expect(answerField().value).toBe(TEXT);
+});
+
+it("closes the dialog when the same account signed in again in another tab", async () => {
+  await typing({ "GET /api/me": [ME, ME], [ATTEMPTS]: [NO_SESSION] });
+  click("Envoyer");
+  await screen.findByRole("dialog");
+  comeBack();
+  await noDialog();
+  expect(answerField().value).toBe(TEXT);
+});
+
+it("ignores a 401 that arrives after signing in again", async () => {
+  const { answer, arrive } = late();
+  await typing({ "GET /api/me": [ME], [ATTEMPTS]: [answer, NO_SESSION], [LOGIN]: [OK] });
+  click("Envoyer");
+  await settle();
+  click("Envoyer");
+  await screen.findByRole("dialog");
+  signIn();
+  await noDialog();
+  arrive(NO_SESSION);
+  await settle();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(answerField().value).toBe(TEXT);
+});
+
+it.each([
+  ["another account", me("u2")],
+  ["no session", NO_SESSION],
+])("ignores an old /me answer (%s) that arrives after a newer one", async (_, old) => {
+  const { answer, arrive } = late();
+  await typing({ "GET /api/me": [ME, answer, ME] });
+  comeBack();
+  comeBack();
+  await settle();
+  arrive(old);
+  await settle();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(answerField().value).toBe(TEXT);
+});
+
+it("does not come back to the account that just signed out", async () => {
+  const { answer, arrive } = late();
+  fakeApi({ "GET /api/me": [ME, ME, answer], [LOGOUT]: [OK] });
+  history.replaceState(null, "", "/nulle-part");
+  render(<App invitation={null} />);
+  await screen.findByRole("heading", { name: "Page introuvable" });
+  comeBack();
+  await settle();
+  click("Menu");
+  click("Se déconnecter");
+  comeBack();
+  await screen.findByRole("heading", { name: "Connexion" });
+  expect(location.pathname).toBe("/");
+  arrive(ME);
+  await settle();
+  screen.getByRole("heading", { name: "Connexion" });
+});
+
+it("does not sign out the account another tab opened", async () => {
+  const { answer, arrive } = late();
+  const sent = fakeApi({ "GET /api/me": [ME, answer], [LOGOUT]: [OK] });
+  render(<App invitation={null} />);
+  await screen.findByRole("heading", { name: "Bienvenue dans Boussole" });
+  comeBack();
+  click("Menu");
+  click("Se déconnecter");
+  arrive(me("u2"));
+  await settle();
+  expect(sentTo(sent, "/api/auth/logout")).toBe(0);
+  screen.getByRole("heading", { name: "Bienvenue dans Boussole" });
+});

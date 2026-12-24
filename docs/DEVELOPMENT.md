@@ -29,6 +29,7 @@ A rule that code enforces doesn't need to be repeated in CLAUDE.md, and can't be
 | Only the checker, gate, diagnosis, validator and harness tests import the answers (solutions module or a course pack's `solutions/` files) | Dependency rules | `.dependency-cruiser.cjs` |
 | The pack loader (`scripts/pack/load.ts`, owner role, run by hand) is the one other reader of `solutions/` files: it writes them to the `solutions` schema and refuses a chunk that repeats a hint or feedback | Loader tests | `scripts/test` |
 | Student routes never return solutions; new tables are closed to the app role until granted | Database role plus invariant tests | `db/migrations`, `packages/harness/test/invariants` |
+| The web app imports no server code and no Node built-in, and the API never reaches the fakes in `evals/` | Dependency rules | `.dependency-cruiser.cjs` |
 | Hint state survives sessions and modes | Invariant test | `packages/harness/test/invariants` |
 | Course content is valid | Zod schemas in the loader | `packages/course-pack` |
 | No regression | `pnpm check` in CI | `.github/workflows` |
@@ -56,9 +57,22 @@ pnpm db:up
 pnpm check
 ```
 
-`pnpm check` applies the migrations before the tests, so the database only has to be running. `pnpm db:migrate` applies them by hand; `pnpm pack:load agents-ia` loads the pilot course (fake embeddings unless `--embedder titan`); `pnpm invite --email <email> --course <course_id>` prints a one-time invitation token.
+`pnpm check` applies the migrations before the tests, so the database only has to be running. `pnpm db:migrate` applies them by hand; `pnpm pack:load agents-ia` loads the pilot course (fake embeddings unless `--embedder titan`); `pnpm invite --email <email> --course <course_id>` prints a one-time invitation token and its link.
 
-`pnpm dev` starts the API on the real model: it refuses to start without `BEDROCK_MODEL_ID` and `BEDROCK_JUDGE_MODEL_ID`, or when a course was loaded with fake embeddings. It never falls back to a fake.
+`pnpm dev` starts the web app, and the API on the real model: it refuses to start without `BEDROCK_MODEL_ID` and `BEDROCK_JUDGE_MODEL_ID`, or when a course was loaded with fake embeddings. It never falls back to a fake.
+
+## Web app without AWS
+
+```bash
+pnpm invite --email lea@example.com --course agents-ia-pilote   # prints a link
+pnpm dev:fake                                                   # http://localhost:5173
+```
+
+`pnpm dev:fake` runs the API with a fake model, judge and embedder, and says so in the console. The model always gives the same sentence, marked "[Réponse factice]"; the judge is the crude one of the eval run, so its verdicts mean little. It refuses to start when `NODE_ENV` is anything but `development` or `test`, or on a database that is not on this machine, and it cannot reach AWS. It works on a course loaded with either kind of embeddings and only reads the course; attempts, hint state and traces are saved as usual.
+
+The browser only talks to Vite, which forwards `/api/*` to the API without the prefix. Set `PORT` in the shell, not in `.env`, to move the API (default 3000): Vite does not read `.env`. Cookies ignore ports: two worktrees open in the same browser share one session cookie.
+
+To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`. Its styles go in a `.css` file next to it, not in `styles.css`. A page starts with `AppHeader`, then `PageTitle`, calls the API with `api()` only, and links with `Link`. Signing in, an expired session and another account opened in another tab are handled around it.
 
 ## Eval run on a real model
 

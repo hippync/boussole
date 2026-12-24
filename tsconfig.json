@@ -17,6 +17,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
+  "files": ["apps/web/test/server.test.ts"],
   "include": [
     "apps/*/src",
     "apps/*/test",
@@ -27,7 +28,8 @@
     "evals/test",
     "test",
     "scripts",
-    "*.config.ts"
+    "*.config.ts",
+    "apps/web/vite.config.ts"
   ],
-  "exclude": ["node_modules", "**/dist"]
+  "exclude": ["node_modules", "**/dist", "apps/web/src", "apps/web/test"]
 }

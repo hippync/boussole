@@ -1,0 +1,66 @@
+.app-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.app-header > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 24px;
+}
+.app-header > p {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px 12px;
+  color: var(--warn-ink);
+}
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+.course {
+  color: var(--muted);
+  font-size: 14px;
+}
+.pill {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-bg);
+  color: var(--accent-hover);
+  font-size: 13px;
+  font-weight: 500;
+}
+.menu {
+  position: relative;
+  margin-left: auto;
+}
+.menu > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#menu {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  z-index: 5;
+  width: min(240px, calc(100vw - 48px));
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(20 23 31 / 10%);
+}
+#menu button {
+  width: 100%;
+  border: 0;
+  text-align: left;
+}
+#menu button:hover {
+  background: var(--bg);
+}
