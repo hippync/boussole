@@ -5,6 +5,8 @@ export interface Sent {
   method: string;
   path: string;
   body: string;
+  /** The account the page says it belongs to. */
+  user: string | null;
 }
 type Answer = { status: number; body: unknown } | "down";
 /** An answer that arrives when the test says so. */
@@ -19,14 +21,27 @@ export const me = (user_id: string) => json(200, { user_id, course_id: "cours-in
 export const ME = me("u1");
 export const NO_SESSION = json(401, { error: "unauthenticated" });
 
+/** An answer that never arrives. */
+export const NEVER = new Promise<never>(() => {});
+
 /** Stands in for the API: `answers` maps "METHOD /path" to its next answers; the last one repeats. */
 export function fakeApi(answers: Record<string, (Answer | Promise<Answer>)[]>): Sent[] {
   const sent: Sent[] = [];
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
-    sent.push({ method, path, body: String(init.body ?? "") });
+    sent.push({
+      method,
+      path,
+      body: String(init.body ?? ""),
+      user: new Headers(init.headers).get("x-boussole-user"),
+    });
     const queue = answers[`${method} ${path}`];
-    const answer = await (queue && queue.length > 1 ? queue.shift() : queue?.[0]);
+    const answer = await Promise.race([
+      queue && queue.length > 1 ? queue.shift() : queue?.[0],
+      new Promise<never>((_, reject) =>
+        init.signal?.addEventListener("abort", () => reject(new Error("Aborted"))),
+      ),
+    ]);
     if (!answer) throw new Error(`Unexpected request: ${method} ${path}`);
     if (answer === "down") throw new TypeError("Failed to fetch");
     return new Response(JSON.stringify(answer.body), { status: answer.status });

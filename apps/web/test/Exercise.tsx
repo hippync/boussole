@@ -1,10 +1,12 @@
 import { screen } from "@testing-library/react";
-import { useState } from "react";
-import { api, errorMessage } from "../src/api.ts";
+import { useContext, useState } from "react";
+import { errorMessage } from "../src/api.ts";
 import { Link } from "../src/router.tsx";
+import { ApiContext } from "../src/session.ts";
 
-/** A page where the student types and sends, as the exercise page will be. */
+/** A minimal page where the student types and sends. */
 export function Exercise({ id }: { id: string }) {
+  const api = useContext(ApiContext);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const send = async () => {
@@ -16,6 +18,14 @@ export function Exercise({ id }: { id: string }) {
       <h1>Exercice {id}</h1>
       <textarea aria-label="Réponse" value={text} onChange={(e) => setText(e.target.value)} />
       <button onClick={() => void send()}>Envoyer</button>
+      <button
+        onClick={async () => {
+          await api("/first", { text });
+          await api("/second", { text });
+        }}
+      >
+        Envoyer deux fois
+      </button>
       <p>{error}</p>
       <Link to="/exercices/X2">Suivant</Link>
     </main>

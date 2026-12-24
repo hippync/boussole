@@ -5,8 +5,16 @@ import { SignOutContext } from "../session.ts";
 import "./AppHeader.css";
 import { Logo } from "./Logo.tsx";
 
-/** Top of every signed-in page. `mode` is the full label, such as "Mode Étude". */
-export function AppHeader({ course, mode }: { course?: string; mode?: string }) {
+/** Top of every signed-in page. `mode` is the full label, such as "Mode Étude"; `practice` colours it for exercises. */
+export function AppHeader({
+  course,
+  mode,
+  practice,
+}: {
+  course?: string;
+  mode?: string;
+  practice?: boolean;
+}) {
   const signOut = useContext(SignOutContext);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +37,7 @@ export function AppHeader({ course, mode }: { course?: string; mode?: string }) 
           <Logo />
         </Link>
         {course && <span className="course">{course}</span>}
-        {mode && <span className="pill">{mode}</span>}
+        {mode && <span className={practice ? "pill practice" : "pill"}>{mode}</span>}
         <div
           className="menu"
           ref={menu}

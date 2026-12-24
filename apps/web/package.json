@@ -8,6 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@boussole/api-types": "workspace:*",
     "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/space-grotesk": "^5.3.1",

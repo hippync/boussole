@@ -1,0 +1,40 @@
+.attempt-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.attempt-box label,
+.attempt-box h2 {
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+}
+.attempt-box textarea {
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--border-control);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 16px/1.6 var(--font-code);
+  resize: vertical;
+}
+.attempt-box textarea:read-only {
+  background: var(--bg);
+}
+.attempt-box p {
+  color: var(--muted);
+  font-size: 14px;
+}
+/* An answer that was right: the box is closed. */
+.attempt-box pre {
+  width: 100%;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

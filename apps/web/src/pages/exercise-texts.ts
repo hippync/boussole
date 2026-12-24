@@ -1,0 +1,56 @@
+// Every French text the exercise page writes itself. The replies come from the server.
+import type { MaxTextLength, TutorError } from "@boussole/api-types";
+import { errorMessage, UNREACHABLE } from "../api.ts";
+
+const MAX_TEXT: MaxTextLength = 4000;
+
+export const TEXTS = {
+  mode: "Mode Exercices",
+  title: (id: string) => `Exercice ${id}`,
+  position: (current: number, total: number) => `Exercice ${current} sur ${total}`,
+  loading: "Chargement…",
+  retry: "Réessayer",
+
+  attempt: "Ta tentative",
+  firstAttempt: "Écris ta réponse dans tes mots. Une réponse incomplète compte aussi.",
+  nextAttempt: "Ton texte est toujours là : change seulement ce qui doit l'être.",
+  submit: "Soumettre ma tentative",
+  askHint: "Demander un indice",
+  waiting: {
+    attempts: "Boussole lit ta tentative… Ça peut prendre quelques secondes.",
+    hints: "Boussole cherche un indice…",
+  },
+
+  verdict: { correct: "Réponse juste", wrong: "À revoir", not_checked: "Tentative non vérifiée" },
+  rightAnswer: "Réponds à cette question pour toi-même : elle n'est pas corrigée ici.",
+  noChecks:
+    "Tu as utilisé toutes tes vérifications pour cet exercice. Tu peux encore relire tes indices et la notion.",
+  tooEarly: "Essaie d'abord",
+
+  hints: "Indices",
+  hintsHelp:
+    "Un indice peut se débloquer après une tentative à revoir. Prends le temps de réfléchir entre deux tentatives.",
+  hint: (level: number) => `Indice ${level}`,
+  locked: "verrouillé",
+  hintNotRead: "Recharge la page pour le relire ici.",
+  newHint: (level: number) => `Indice ${level} débloqué : le lire`,
+  sameHint: (level: number) => `Relire l'indice ${level}`,
+  checks: (left: number, max: number) => `Vérifications restantes : ${left} sur ${max}`,
+
+  notion: "Revoir la notion",
+  previous: "Exercice précédent",
+  next: "Exercice suivant",
+} as const;
+
+const ERRORS: Partial<Record<TutorError, string>> = {
+  turn_in_progress: "Ta demande précédente est encore en cours. Attends quelques secondes, puis réessaie.",
+  text_too_long: `Ton texte dépasse ${MAX_TEXT} caractères. Raccourcis-le, puis réessaie.`,
+  unknown_exercise: "Cet exercice n'est plus disponible.",
+};
+const ATTEMPT_LOST =
+  "Boussole n'a pas répondu. Ton texte est toujours là. Ta tentative a peut-être été reçue : regarde tes vérifications restantes avant de réessayer.";
+
+export function turnError(error: string, action: "attempts" | "hints"): string {
+  if (error === UNREACHABLE && action === "attempts") return ATTEMPT_LOST;
+  return ERRORS[error as TutorError] ?? errorMessage(error);
+}

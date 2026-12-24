@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import { errorMessage, type Guard, guardRequests, request } from "./api.ts";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { errorMessage, request } from "./api.ts";
+import { keepDraftsOf } from "./drafts.ts";
 import { takeInvitation } from "./invitation.ts";
 import { AccountOpen, Invitation } from "./pages/Invitation.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
 import { SignIn } from "./pages/SignIn.tsx";
 import { navigate, usePath } from "./router.tsx";
 import { ROUTES } from "./routes.tsx";
-import { type SignOut, SignOutContext } from "./session.ts";
+import { type Api, ApiContext, UserContext, type SignOut, SignOutContext } from "./session.ts";
+
+/** /me is quick: past this, the server is not answering. */
+const CHECK_LIMIT_MS = 5000;
 
 type Session =
   | { state: "loading" }
@@ -23,6 +27,7 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
   /** The latest /me check: the only one that counts, so a late answer changes nothing. Gives its error code. */
   const check = useRef<Promise<string | null>>(Promise.resolve(null));
   const checks = useRef(0);
+  const checking = useRef(new AbortController());
   /** Whose page is on screen. */
   const owner = useRef<string | null>(null);
   /** Where the focus was when the dialog opened. */
@@ -35,11 +40,15 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
   /** When it fails, a page or a sign-in form already on screen stays there. */
   const refresh = (): Promise<string | null> => {
     const mine = ++checks.current;
+    // Whoever waits for the previous check then waits for this one.
+    checking.current.abort();
+    const stop = (checking.current = new AbortController());
     check.current = (async () => {
-      const me = await request<{ user_id: string }>("/me");
+      const me = await request<{ user_id: string }>("/me", undefined, { limitMs: CHECK_LIMIT_MS, stop });
       if (checks.current !== mine) return check.current;
       if (me.ok) {
         owner.current = me.data.user_id;
+        keepDraftsOf(me.data.user_id);
         setSession({ state: "signed_in", userId: me.data.user_id, expired: false });
         return null;
       }
@@ -55,23 +64,27 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
     })();
     return check.current;
   };
-  /** Null when the page on screen still belongs to the open session, as far as the latest check knows. */
-  const refusal = async (): Promise<string | null> => {
-    const asking = owner.current;
+  /** Null when `userId` still has the open session, as far as the latest check knows. */
+  const refusal = async (userId: string | null): Promise<string | null> => {
     const error = (await check.current) && (await refresh());
-    return error ?? (owner.current === asking ? null : "unauthenticated");
+    return error ?? (owner.current === userId ? null : "unauthenticated");
   };
-  const guard: Guard = async (send) => {
-    const error = await refusal();
-    if (error) return { ok: false, error };
-    const before = checks.current;
-    const result = await send();
-    // After a newer check, this 401 is about an older session.
-    if (!result.ok && result.error === "unauthenticated" && checks.current === before) expire();
-    return result;
-  };
+  const callApi =
+    (userId: string, onScreen: () => boolean): Api =>
+    async (path, body, limitMs) => {
+      const error = (await refusal(userId)) ?? (onScreen() ? null : "unauthenticated");
+      if (error) return { ok: false, error };
+      const before = checks.current;
+      const result = await request(path, body, { userId, ...(limitMs === undefined ? {} : { limitMs }) });
+      // The new account's page replaces this one.
+      if (!result.ok && result.error === "account_changed")
+        return { ok: false, error: (await refresh()) ?? "unauthenticated" };
+      // After a newer check, this 401 is about an older session.
+      if (!result.ok && result.error === "unauthenticated" && checks.current === before) expire();
+      return result as never;
+    };
   const signOut: SignOut = async () => {
-    const error = await refusal();
+    const error = await refusal(session.state === "signed_in" ? session.userId : null);
     // Another account, or none: the check already changed the screen, and there is nothing of this student's to close.
     if (error) return error === "unauthenticated" ? null : error;
     const result = await request("/auth/logout", {});
@@ -80,6 +93,7 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
     checks.current++;
     check.current = Promise.resolve(null);
     owner.current = null;
+    keepDraftsOf(null);
     // The next student to sign in here starts from the home page.
     navigate("/");
     setSession({ state: "signed_out" });
@@ -87,7 +101,6 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
   };
 
   useEffect(() => {
-    guardRequests(guard);
     // An invitation link opened in a tab where the app already runs only changes the fragment.
     const onHash = () => setToken((current) => takeInvitation() ?? current);
     // Another tab may have changed the account meanwhile.
@@ -149,7 +162,11 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
     <>
       {/* Another page or another account starts afresh. */}
       <div key={`${session.userId} ${path}`} inert={session.expired}>
-        <SignOutContext value={signOut}>{page}</SignOutContext>
+        <SignOutContext value={signOut}>
+          <UserContext value={session.userId}>
+            <PageApi connect={(onScreen) => callApi(session.userId, onScreen)}>{page}</PageApi>
+          </UserContext>
+        </SignOutContext>
       </div>
       {session.expired && (
         <div className="overlay">
@@ -164,4 +181,16 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
       )}
     </>
   );
+}
+
+/** Gives a page its own way to call the API, which stops working with the page. */
+function PageApi(props: { connect: (onScreen: () => boolean) => Api; children: ReactNode }) {
+  const onScreen = useRef(false);
+  const [api] = useState(() => props.connect(() => onScreen.current));
+  // A layout effect: it runs before the page's own effects, which may call the API at once.
+  useLayoutEffect(() => {
+    onScreen.current = true;
+    return () => void (onScreen.current = false);
+  }, []);
+  return <ApiContext value={api}>{props.children}</ApiContext>;
 }

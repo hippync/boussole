@@ -16,6 +16,8 @@ export interface Session {
 export type AppEnv = { Variables: { session: Session } };
 
 const COOKIE = "boussole_session";
+/** Whose page sent the request. It can only refuse: the session alone says who is calling. */
+const PAGE_USER = "x-boussole-user";
 const TTL_DAYS = 30;
 
 export async function startSession(c: Context, sql: Sql, userId: string, courseId: string): Promise<void> {
@@ -49,6 +51,9 @@ export function requireSession(sql: Sql) {
       JOIN enrollments e USING (user_id, course_id)
       WHERE s.token_hash = ${hashToken(token)} AND s.expires_at > now()`;
     if (!row) return c.json({ error: "unauthenticated" }, 401);
+    // Another tab signed in to another account since this page was opened: its text must not count for that account.
+    const pageUser = c.req.header(PAGE_USER);
+    if (pageUser !== undefined && pageUser !== row.user_id) return c.json({ error: "account_changed" }, 409);
     c.set("session", { userId: row.user_id, courseId: row.course_id, role: row.role });
     await next();
   });

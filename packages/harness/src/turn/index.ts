@@ -1,5 +1,6 @@
 // One student turn (docs/ARCHITECTURE.md, the student turn): guard, attempt quality, answer check, effort gate,
 // diagnosis, reply, validator, trace. The only path from a route to the harness; the order is fixed here (ADR 0002).
+import type { TutorError, TutorReply } from "@boussole/api-types";
 import type { AnswerVsExpected } from "@boussole/course-pack";
 import type { Sql } from "@boussole/db";
 import { checkAttemptQuality } from "../checks/attempt-quality.ts";
@@ -18,14 +19,7 @@ import { replyGenerator } from "../loop/index.ts";
 import { PROMPT_VERSION, type PromptKind } from "../loop/prompts.ts";
 import type { ModelProvider } from "../loop/provider.ts";
 import { type EmbedQuery, visibleChunkIds } from "../loop/tools.ts";
-import {
-  recordTurn,
-  replyFields,
-  type ReplyFields,
-  type TurnAction,
-  type TurnOutcome,
-  type TurnStep,
-} from "../trace/index.ts";
+import { recordTurn, replyFields, type TurnAction, type TurnOutcome, type TurnStep } from "../trace/index.ts";
 import { type HiddenContent, hiddenContentFor } from "../validator/context.ts";
 import { loadProbes } from "../validator/leak.ts";
 import { JUDGE_PROMPT_VERSION } from "../validator/judge-prompts.ts";
@@ -101,7 +95,8 @@ export interface TurnRequest {
 }
 
 export type TurnResult =
-  { ok: true; reply: ReplyFields } | { ok: false; error: "unknown_exercise" | "turn_in_progress" };
+  | { ok: true; reply: TutorReply }
+  | { ok: false; error: Extract<TutorError, "unknown_exercise" | "turn_in_progress"> };
 
 export interface Tutor {
   turn(request: TurnRequest): Promise<TurnResult>;

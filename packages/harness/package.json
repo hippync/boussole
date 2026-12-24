@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
+    "@boussole/api-types": "workspace:*",
     "@boussole/course-pack": "workspace:*",
     "@boussole/db": "workspace:*",
     "@earendil-works/pi-agent-core": "1.11.0",

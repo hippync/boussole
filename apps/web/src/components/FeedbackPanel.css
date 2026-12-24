@@ -1,0 +1,34 @@
+.feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.feedback.ok {
+  border-color: transparent;
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+.feedback.review {
+  border-color: transparent;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.feedback h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 600 18px/1.3 var(--font-title);
+}
+/* Takes the focus by code; it is not a control. */
+.feedback h2:focus {
+  outline: none;
+}
+.feedback p {
+  color: inherit;
+}

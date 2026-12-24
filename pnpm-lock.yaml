@@ -65,6 +65,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@boussole/api-types':
+        specifier: workspace:*
+        version: link:../../packages/api-types
       '@fontsource/inter':
         specifier: ^5.3.2
         version: 5.3.2
@@ -129,6 +132,9 @@ importers:
       '@aws-sdk/client-bedrock-runtime':
         specifier: ^3.1189.0
         version: 3.1189.0
+      '@boussole/api-types':
+        specifier: workspace:*
+        version: link:../api-types
       '@boussole/course-pack':
         specifier: workspace:*
         version: link:../course-pack

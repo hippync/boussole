@@ -101,6 +101,21 @@ describe("requests", () => {
     expect(a.model.sent.length + a.judge.sent.length).toBe(0);
   });
 
+  it("records nothing for a page of another account", async () => {
+    const a = api();
+    const [s, other] = [await student(a.app, course), await student(a.app, course)];
+    const res = await a.app.request("/exercises/X1/attempts", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: s.cookie, "x-boussole-user": other.id },
+      body: JSON.stringify({ text: KNOWN_WRONG }),
+    });
+    expect(res.status).toBe(409);
+    for (const { id } of [s, other]) {
+      expect(await traces(id)).toHaveLength(0);
+      expect(await stateOf(id, "X1")).toBeUndefined();
+    }
+  });
+
   it("ignores course_id, exercise_id, role and hint_level in the body", async () => {
     const a = api();
     const s = await student(a.app, course);

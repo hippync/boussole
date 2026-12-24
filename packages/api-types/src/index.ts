@@ -1,5 +1,5 @@
-/** The JSON of the API's reading routes, shared with the web app. Types only: no server code, nothing at run time. */
-import type { Chunk, Notion, NotionVisual } from "@boussole/course-pack";
+/** The JSON of the API's reading and tutoring routes, shared with the web app. Types only: no server code, nothing at run time. */
+import type { AnswerVsExpected, Chunk, Notion, NotionVisual } from "@boussole/course-pack";
 
 /** GET /course */
 export interface CourseView {
@@ -41,3 +41,30 @@ export interface ExerciseView {
   /** The unlocked hints only, lowest level first. */
   hints: { level: number; body: string }[];
 }
+
+/**
+ * What the student receives for a turn: POST /exercises/:id/attempts, /hints or /messages, and POST /messages. Never
+ * the number of model calls nor the tokens: on a `per_item` exercise, a judge call says that every item code grades is
+ * right (docs/SECURITY.md, checker as oracle). The trace keeps both.
+ */
+export interface TutorReply {
+  reply: string;
+  hint_level: 0 | 1 | 2 | 3;
+  refusal: boolean;
+  /** Only on an attempt: a hint or a question must not overwrite the attempt's tag. */
+  misconception?: string | null;
+  /** Only on an attempt. The overall verdict, never which item is wrong. */
+  answer_check?: "correct" | "wrong" | "not_checked";
+  checks_left?: number | null;
+  /** The exercise the turn was about, matched by the server; null when none was. */
+  exercise_id: string | null;
+  /** Only when a model reply was asked for: it cites visible chunks the validator accepted. */
+  grounded?: boolean;
+  visual?: NotionVisual | AnswerVsExpected;
+}
+
+/** The `error` of a tutoring route's 4xx answer, beside `unauthenticated`. */
+export type TutorError = "bad_request" | "text_too_long" | "unknown_exercise" | "turn_in_progress";
+
+/** Characters of a student's text. A type, so the API and the page cannot name two different limits. */
+export type MaxTextLength = 4000;

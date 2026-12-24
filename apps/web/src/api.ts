@@ -2,34 +2,40 @@
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
-/** Runs a page's request, or refuses it. App.tsx sets it: it knows whose page is on screen. */
-export type Guard = <T>(send: () => Promise<Result<T>>) => Promise<Result<T>>;
-let guard: Guard = (send) => send();
-export function guardRequests(next: Guard): void {
-  guard = next;
-}
+/** Gives up on an answer that does not come. A turn takes almost 5 s at most. */
+const REQUEST_LIMIT_MS = 15_000;
 
-/** For the pages: sent only while the page on screen belongs to the open session. A 401 opens the sign-in dialog. */
-export function api<T = unknown>(path: `/${string}`, body?: unknown): Promise<Result<T>> {
-  return guard(() => request<T>(path, body));
-}
+export const UNREACHABLE = "unreachable";
 
-const UNREACHABLE = "unreachable";
+interface Options {
+  limitMs?: number;
+  /** Cancels the request, as the time limit does. */
+  stop?: AbortController;
+  /** Whose page is asking: the server refuses when the session is another account's. */
+  userId?: string;
+}
 
 /**
  * The bare request, for the session itself (/me, /auth). GET without a body, POST with one. Never throws: a failure
  * gives the API's error code, or `unreachable`.
  */
-export async function request<T = unknown>(path: `/${string}`, body?: unknown): Promise<Result<T>> {
+export async function request<T = unknown>(
+  path: `/${string}`,
+  body?: unknown,
+  { limitMs = REQUEST_LIMIT_MS, stop = new AbortController(), userId }: Options = {},
+): Promise<Result<T>> {
   let error = UNREACHABLE;
+  const headers: Record<string, string> = userId === undefined ? {} : { "x-boussole-user": userId };
+  const timer = setTimeout(() => stop.abort(), limitMs);
   try {
     const res = await fetch(
       `/api${path}`,
       body === undefined
-        ? {}
+        ? { headers, signal: stop.signal }
         : {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            signal: stop.signal,
+            headers: { ...headers, "content-type": "application/json" },
             body: JSON.stringify(body),
           },
     );
@@ -37,7 +43,9 @@ export async function request<T = unknown>(path: `/${string}`, body?: unknown): 
     if (res.ok) return { ok: true, data: data as T };
     error = (data as { error?: string } | null)?.error ?? UNREACHABLE;
   } catch {
-    // No network, or an answer that is not JSON.
+    // No network, no answer in time, or an answer that is not JSON.
+  } finally {
+    clearTimeout(timer);
   }
   return { ok: false, error };
 }

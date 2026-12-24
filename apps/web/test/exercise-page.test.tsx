@@ -1,0 +1,391 @@
+// The exercise page (#83): every outcome of the tutoring routes. All content is invented.
+import type { ExerciseView, TutorReply } from "@boussole/api-types";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { App } from "../src/App.tsx";
+import { navigate } from "../src/router.tsx";
+import { fakeApi, json, late, ME, me, NEVER, NO_SESSION } from "./helpers.ts";
+
+const VIEW: ExerciseView = {
+  id: "X1",
+  notion: { id: "notion.inventee", title: "Notion inventée" },
+  statement: "Quelle couleur porte le fanion ?",
+  hint_level: 0,
+  checks_left: 5,
+  max_checks: 5,
+  hints: [],
+};
+const HINT_1 = { level: 1, body: "Regarde le mât de près." };
+const HINT_2 = { level: 2, body: "Compare les deux fanions." };
+const AT_1: ExerciseView = { ...VIEW, hint_level: 1, checks_left: 4, hints: [HINT_1] };
+const REPLY: TutorReply = { reply: "", hint_level: 0, refusal: false, checks_left: 5, exercise_id: "X1" };
+const WRONG: TutorReply = {
+  ...REPLY,
+  reply: `Tu décris le drapeau du voisin.\n\n${HINT_1.body}`,
+  hint_level: 1,
+  answer_check: "wrong",
+  misconception: "idee_fausse_inventee",
+  checks_left: 4,
+};
+const NOTION = json(200, { id: "notion.inventee", title: "Notion inventée", exercises: ["X0", "X1", "X2"] });
+const GET = "GET /api/exercises/X1";
+const ATTEMPT = "POST /api/exercises/X1/attempts";
+const HINT = "POST /api/exercises/X1/hints";
+const TEXT = "Le fanion est rouge.";
+
+beforeEach(() => {
+  sessionStorage.clear();
+  history.replaceState(null, "", "/exercices/X1");
+});
+const box = () => screen.getByLabelText("Ta tentative") as HTMLTextAreaElement;
+const submit = () => screen.getByRole("button", { name: "Soumettre ma tentative" });
+const places = () =>
+  within(screen.getByRole("list", { name: "Indices" }))
+    .getAllByRole("listitem")
+    .map((place) => place.textContent);
+const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+const LOCKED = (n: number) => `Indice ${n}verrouillé`;
+
+async function open(answers: Parameters<typeof fakeApi>[0]) {
+  const sent = fakeApi({ "GET /api/me": [ME], "GET /api/notions/notion.inventee": [NOTION], ...answers });
+  render(<App invitation={null} />);
+  await screen.findByRole("heading", { name: "Exercice X1" });
+  return sent;
+}
+/** Opens the page, writes TEXT and sends it. `views`: what each reading of the exercise answers. */
+async function attempt(reply: Awaited<Parameters<typeof fakeApi>[0][string][number]>, views = [VIEW]) {
+  const sent = await open({ [GET]: views.map((v) => json(200, v)), [ATTEMPT]: [reply] });
+  fireEvent.change(box(), { target: { value: TEXT } });
+  fireEvent.click(submit());
+  return sent;
+}
+
+it("shows the statement, three locked places and the checks left, and nothing more about a locked hint", async () => {
+  await open({ [GET]: [json(200, VIEW)] });
+  screen.getByText(VIEW.statement);
+  screen.getByText("Mode Exercices");
+  expect(places()).toEqual([LOCKED(1), LOCKED(2), LOCKED(3)]);
+  screen.getByText("Vérifications restantes : 5 sur 5");
+  expect(document.title).toBe("Exercice X1 · Boussole");
+});
+
+it("shows the ladder as the server gives it after a reload", async () => {
+  await open({ [GET]: [json(200, { ...AT_1, hint_level: 2, checks_left: 1, hints: [HINT_1, HINT_2] })] });
+  expect(places()).toEqual([`Indice 1${HINT_1.body}`, `Indice 2${HINT_2.body}`, LOCKED(3)]);
+  screen.getByText("Vérifications restantes : 1 sur 5");
+  expect(screen.queryByRole("button", { name: "Demander un indice" })).toBeNull();
+});
+
+it("wrong: the feedback, the new hint in the ladder only, the text still in the box", async () => {
+  const sent = await attempt(json(200, WRONG), [VIEW, AT_1]);
+  const title = await screen.findByRole("heading", { name: "À revoir" });
+  expect(document.activeElement).toBe(title);
+  screen.getByText("Tu décris le drapeau du voisin.");
+  expect(screen.getAllByText(HINT_1.body)).toHaveLength(1);
+  expect(places()).toEqual([`Indice 1${HINT_1.body}`, LOCKED(2), LOCKED(3)]);
+  screen.getByText("Vérifications restantes : 4 sur 5");
+  expect(box().value).toBe(TEXT);
+  expect(document.body.textContent).not.toContain("idee_fausse_inventee");
+  expect(sent.find((s) => s.method === "POST")?.body).toBe(JSON.stringify({ text: TEXT }));
+  fireEvent.click(screen.getByRole("button", { name: "Indice 1 débloqué : le lire" }));
+  expect(document.activeElement?.textContent).toContain(HINT_1.body);
+});
+
+it("wrong again with no new hint: sends the student back to the hint they have", async () => {
+  await attempt(json(200, WRONG), [AT_1, { ...AT_1, checks_left: 3 }]);
+  await screen.findByRole("button", { name: "Relire l'indice 1" });
+  screen.getByText("Vérifications restantes : 3 sur 5");
+});
+
+it("keeps the hint in the reply when the ladder cannot be read again", async () => {
+  await open({ [GET]: [json(200, VIEW), "down"], [ATTEMPT]: [json(200, WRONG)] });
+  fireEvent.click(submit());
+  await screen.findByRole("heading", { name: "À revoir" });
+  expect(document.body.textContent).toContain(HINT_1.body);
+  screen.getByText("Vérifications restantes : 4 sur 5");
+  expect(places()[0]).not.toContain("verrouillé");
+});
+
+it("correct: says so, with the server's text", async () => {
+  await attempt(
+    json(200, { ...REPLY, reply: "C'est juste. Pourquoi ?", answer_check: "correct", checks_left: 4 }),
+    [VIEW, { ...VIEW, checks_left: 4 }],
+  );
+  await screen.findByRole("heading", { name: "Réponse juste" });
+  screen.getByText("C'est juste. Pourquoi ?");
+  screen.getByText("Réponds à cette question pour toi-même : elle n'est pas corrigée ici.");
+  // The box is closed, so that answering the question cannot use a check. The answer stays readable.
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Soumettre ma tentative" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Demander un indice" })).toBeNull();
+  screen.getByText(TEXT);
+  expect(sessionStorage).toHaveLength(0);
+  screen.getByText("Vérifications restantes : 4 sur 5");
+});
+
+it.each([
+  ["not counted", { reply: "Écris ce que tu penses." }],
+  ["not checked: the judge failed", { reply: "Je n'ai pas pu vérifier ta réponse." }],
+  ["unreadable letter order", { reply: "Je n'arrive pas à lire ton ordre." }],
+  ["refusal", { reply: "Je ne peux pas faire ce travail.", refusal: true }],
+  ["no checks left", { reply: "Tu as tout utilisé.", refusal: true, checks_left: 0 }],
+])("%s: the server's text under a neutral title, the text kept", async (_, fields) => {
+  const reply = { ...REPLY, answer_check: "not_checked" as const, ...fields };
+  await attempt(json(200, reply), [VIEW, { ...VIEW, checks_left: reply.checks_left ?? 0 }]);
+  await screen.findByRole("heading", { name: "Tentative non vérifiée" });
+  screen.getByText(fields.reply);
+  screen.getByText(`Vérifications restantes : ${reply.checks_left} sur 5`);
+  expect(box().value).toBe(TEXT);
+});
+
+it("sends an empty attempt: the server answers it", async () => {
+  const sent = await open({
+    [GET]: [json(200, VIEW)],
+    [ATTEMPT]: [json(200, { ...REPLY, reply: "Écris ce que tu penses.", answer_check: "not_checked" })],
+  });
+  fireEvent.click(submit());
+  await screen.findByText("Écris ce que tu penses.");
+  expect(sent.find((s) => s.method === "POST")?.body).toBe(JSON.stringify({ text: "" }));
+});
+
+it("a hint asked too early: the guiding question, and the box untouched", async () => {
+  const sent = await open({
+    [GET]: [json(200, VIEW)],
+    [HINT]: [json(200, { ...REPLY, reply: "Où bloques-tu ?" })],
+  });
+  fireEvent.change(box(), { target: { value: TEXT } });
+  fireEvent.click(screen.getByRole("button", { name: "Demander un indice" }));
+  const title = await screen.findByRole("heading", { name: "Essaie d'abord" });
+  expect(document.activeElement).toBe(title);
+  screen.getByText("Où bloques-tu ?");
+  expect(box().value).toBe(TEXT);
+  expect(sent.find((s) => s.method === "POST")?.body).toBe("{}");
+});
+
+it("a hint unlocked in another window: goes to it in the ladder", async () => {
+  await open({
+    [GET]: [json(200, VIEW), json(200, AT_1)],
+    [HINT]: [json(200, { ...REPLY, reply: `Voici un indice :\n\n${HINT_1.body}`, hint_level: 1 })],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Demander un indice" }));
+  await waitFor(() => expect(document.activeElement?.textContent).toContain(HINT_1.body));
+  expect(screen.queryByText("Essaie d'abord")).toBeNull();
+});
+
+it.each([
+  ["turn already running", json(409, { error: "turn_in_progress" }), /encore en cours/],
+  ["text too long", json(413, { error: "text_too_long" }), /4000 caractères/],
+  ["exercise gone", json(404, { error: "unknown_exercise" }), /n'est plus disponible/],
+  ["network failure", "down" as const, /Ton texte est toujours là/],
+])("%s: an error, the text kept, and the button works again", async (_, answer, message) => {
+  const sent = await attempt(answer);
+  expect((await screen.findByRole("alert")).textContent).toMatch(message);
+  expect(box().value).toBe(TEXT);
+  fireEvent.click(submit());
+  await waitFor(() => expect(sent.filter((s) => s.method === "POST")).toHaveLength(2));
+});
+
+it("after a lost answer, shows the check the server used", async () => {
+  await attempt("down", [VIEW, { ...VIEW, checks_left: 4 }]);
+  await screen.findByText("Vérifications restantes : 4 sur 5");
+});
+
+it("session expired: the sign-in dialog, the text kept under it", async () => {
+  await attempt(NO_SESSION);
+  await screen.findByRole("dialog", { name: "Ta session a expiré" });
+  expect(box().value).toBe(TEXT);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("waits visibly, sends once, and keeps the focus on the button", async () => {
+  const { answer, arrive } = late();
+  const sent = await open({ [GET]: [json(200, VIEW)], [ATTEMPT]: [answer] });
+  const button = submit();
+  button.focus();
+  fireEvent.click(button);
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("button", { name: "Demander un indice" }));
+  await settle();
+  expect(screen.getByRole("status").textContent).toContain("Boussole lit ta tentative");
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(button);
+  expect(box().readOnly).toBe(true);
+  expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
+  arrive(json(200, { ...REPLY, reply: "Écris.", answer_check: "not_checked" }));
+  await screen.findByText("Écris.");
+  expect(screen.getByRole("status").textContent).toBe("");
+  expect(box().readOnly).toBe(false);
+});
+
+it("gives up on a turn that never answers", async () => {
+  await open({ [GET]: [json(200, VIEW)], [ATTEMPT]: [NEVER] });
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(submit());
+    await act(() => vi.advanceTimersByTimeAsync(15_100));
+    expect(screen.getByRole("alert").textContent).toMatch(/Ton texte est toujours là/);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("shows HTML in a reply as text", async () => {
+  const reply = '<img src="x" onerror="alert(1)"> et <b>gras</b>';
+  await attempt(json(200, { ...REPLY, reply, answer_check: "not_checked" }));
+  await screen.findByText(reply);
+  expect(document.querySelector("main img, main b")).toBeNull();
+});
+
+it("goes to the other exercises of the notion and back to the notion", async () => {
+  await open({ [GET]: [json(200, VIEW)] });
+  await screen.findByText("Exercice 2 sur 3");
+  const target = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+  expect(target("Exercice précédent")).toBe("/exercices/X0");
+  expect(target("Exercice suivant")).toBe("/exercices/X2");
+  expect(target("Revoir la notion")).toBe("/notions/notion.inventee");
+});
+
+it("works without the list of exercises", async () => {
+  await open({ [GET]: [json(200, VIEW)], "GET /api/notions/notion.inventee": ["down"] });
+  await settle();
+  expect(screen.queryByRole("link", { name: "Exercice suivant" })).toBeNull();
+  submit();
+});
+
+it("an unknown exercise: the page-not-found message", async () => {
+  fakeApi({ "GET /api/me": [ME], [GET]: [json(404, { error: "unknown_exercise" })] });
+  render(<App invitation={null} />);
+  await screen.findByRole("heading", { name: "Page introuvable" });
+});
+
+it("offers to try again when the exercise cannot be read", async () => {
+  fakeApi({
+    "GET /api/me": [ME],
+    "GET /api/notions/notion.inventee": [NOTION],
+    [GET]: ["down", json(200, VIEW)],
+  });
+  render(<App invitation={null} />);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/ne répond pas/);
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+  await screen.findByText(VIEW.statement);
+});
+
+it("from a first attempt to hint 1, then to a right answer", async () => {
+  const right = {
+    ...REPLY,
+    reply: "C'est juste.",
+    hint_level: 1 as const,
+    answer_check: "correct" as const,
+    checks_left: 3,
+  };
+  await open({
+    [GET]: [json(200, VIEW), json(200, AT_1), json(200, { ...AT_1, checks_left: 3 })],
+    [ATTEMPT]: [json(200, WRONG), json(200, right)],
+  });
+  fireEvent.change(box(), { target: { value: TEXT } });
+  fireEvent.click(submit());
+  await screen.findByRole("heading", { name: "À revoir" });
+  fireEvent.change(box(), { target: { value: "Le fanion est bleu." } });
+  fireEvent.click(submit());
+  await screen.findByRole("heading", { name: "Réponse juste" });
+  expect(screen.queryByRole("heading", { name: "À revoir" })).toBeNull();
+  screen.getByText("Vérifications restantes : 3 sur 5");
+  expect(places()[0]).toContain(HINT_1.body);
+});
+
+const NO_CHECKS =
+  "Tu as utilisé toutes tes vérifications pour cet exercice. Tu peux encore relire tes indices et la notion.";
+
+it("no check left when the page opens: says so, with nothing to send", async () => {
+  await open({ [GET]: [json(200, { ...AT_1, checks_left: 0 })] });
+  screen.getByText(NO_CHECKS);
+  expect(screen.queryByRole("button", { name: "Soumettre ma tentative" })).toBeNull();
+  expect(screen.queryByText(/Un indice peut se débloquer/)).toBeNull();
+});
+
+it("the last check used on a wrong answer: the feedback, the text to copy, nothing to send", async () => {
+  await attempt(json(200, { ...WRONG, checks_left: 0 }), [VIEW, { ...AT_1, checks_left: 0 }]);
+  await screen.findByRole("heading", { name: "À revoir" });
+  screen.getByText(NO_CHECKS);
+  expect(box().value).toBe(TEXT);
+  expect(box().readOnly).toBe(true);
+  expect(screen.queryByRole("button", { name: "Soumettre ma tentative" })).toBeNull();
+});
+
+/** The page again in the same tab, as after a reload. */
+async function reopen(user = "u1", id = "X1") {
+  cleanup();
+  history.replaceState(null, "", `/exercices/${id}`);
+  fakeApi({
+    "GET /api/me": [me(user)],
+    "GET /api/notions/notion.inventee": [NOTION],
+    [`GET /api/exercises/${id}`]: [json(200, { ...VIEW, id })],
+  });
+  render(<App invitation={null} />);
+  await screen.findByRole("heading", { name: `Exercice ${id}` });
+}
+async function typed() {
+  await open({ [GET]: [json(200, VIEW)], "POST /api/auth/logout": [json(200, { ok: true })] });
+  fireEvent.change(box(), { target: { value: TEXT } });
+}
+
+it("keeps the text through a reload, for this exercise only", async () => {
+  await typed();
+  await reopen("u1", "X2");
+  expect(box().value).toBe("");
+  await reopen();
+  expect(box().value).toBe(TEXT);
+});
+
+it("never shows the text to another account, and removes it from the tab", async () => {
+  await typed();
+  await reopen("u2");
+  expect(box().value).toBe("");
+  expect(JSON.stringify({ ...sessionStorage })).not.toContain(TEXT);
+  await reopen("u1");
+  expect(box().value).toBe("");
+});
+
+it("removes the text from the tab on sign-out", async () => {
+  await typed();
+  expect(sessionStorage).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Se déconnecter" }));
+  await screen.findByRole("heading", { name: "Connexion" });
+  expect(sessionStorage).toHaveLength(0);
+});
+
+const openInvitation = () => {
+  history.replaceState(null, "", "/exercices/X1#invitation=jeton");
+  fireEvent(window, new Event("hashchange"));
+};
+const backToExercise = async () => {
+  act(() => navigate("/exercices/X1"));
+  await screen.findByRole("heading", { name: "Exercice X1" });
+  expect(box().value).toBe(TEXT);
+};
+
+it("keeps the text when the student keeps their account over an invitation", async () => {
+  await typed();
+  openInvitation();
+  fireEvent.click(await screen.findByRole("button", { name: "Garder ce compte" }));
+  await backToExercise();
+});
+
+it("keeps the text when an invitation is left during an expired session", async () => {
+  await open({
+    [GET]: [json(200, VIEW)],
+    [ATTEMPT]: [NO_SESSION],
+    "POST /api/auth/login": [json(200, { ok: true })],
+  });
+  fireEvent.change(box(), { target: { value: TEXT } });
+  fireEvent.click(submit());
+  await screen.findByRole("dialog");
+  openInvitation();
+  fireEvent.click(await screen.findByRole("button", { name: "J'ai déjà un compte" }));
+  fireEvent.change(screen.getByLabelText("Courriel"), { target: { value: "lea@exemple.invalid" } });
+  fireEvent.change(screen.getByLabelText("Mot de passe"), { target: { value: "un-mot-de-passe" } });
+  fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await backToExercise();
+});
