@@ -19,6 +19,9 @@ import {
 /** /me is quick: past this, the server is not answering. */
 const CHECK_LIMIT_MS = 5000;
 
+/** The request was refused, but the page is still this account's: it can be sent again. */
+const TRY_AGAIN = "try_again";
+
 type Session =
   | { state: "loading" }
   | { state: "signed_out" }
@@ -81,13 +84,21 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
     async (path, body, limitMs) => {
       const error = (await refusal(userId)) ?? (onScreen() ? null : "unauthenticated");
       if (error) return { ok: false, error };
+      const refused = () => (owner.current === userId ? TRY_AGAIN : "unauthenticated");
       const before = checks.current;
       const result = await request(path, body, { userId, ...(limitMs === undefined ? {} : { limitMs }) });
       // The new account's page replaces this one.
       if (!result.ok && result.error === "account_changed")
-        return { ok: false, error: (await refresh()) ?? "unauthenticated" };
+        return { ok: false, error: (await refresh()) ?? refused() };
       // After a newer check, this 401 is about an older session.
-      if (!result.ok && result.error === "unauthenticated" && checks.current === before) expire();
+      if (!result.ok && result.error === "unauthenticated") {
+        if (checks.current !== before)
+          return {
+            ok: false,
+            error: (await check.current) === "unauthenticated" ? "unauthenticated" : refused(),
+          };
+        expire();
+      }
       return result as never;
     };
   const signOut: SignOut = async () => {

@@ -1,6 +1,7 @@
 import type { ExerciseView } from "@boussole/api-types";
 import { type Ref } from "react";
 import { TEXTS } from "../pages/exercise-texts.ts";
+import { ignoreHeldKey } from "./held-key.ts";
 import "./HintLadder.css";
 import { Markdown } from "./Markdown.tsx";
 
@@ -51,7 +52,7 @@ export function HintLadder(props: {
       </ol>
       {/* Later, the server would only repeat the hint already in the ladder. */}
       {hint_level === 0 && !props.closed && (
-        <button aria-disabled={props.waiting} onClick={props.onAsk}>
+        <button aria-disabled={props.waiting} onKeyDown={ignoreHeldKey} onClick={props.onAsk}>
           {TEXTS.askHint}
         </button>
       )}

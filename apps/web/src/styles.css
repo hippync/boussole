@@ -80,7 +80,7 @@ button.primary {
 button.primary:hover {
   background: var(--accent-hover);
 }
-button.primary[aria-disabled="true"] {
+button[aria-disabled="true"] {
   opacity: 0.6;
 }
 button.plain {

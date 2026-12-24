@@ -92,6 +92,16 @@ describe("requests", () => {
       expect((await send(a, "/exercises/X1/attempts", body, s.cookie)).status).toBe(400);
     expect((await send(a, "/exercises/X1/hints", { text: 3 }, s.cookie)).status).toBe(400);
     expect((await send(a, "/messages", { text: "  " }, s.cookie)).status).toBe(400);
+    expect(
+      (
+        await send(
+          api(),
+          "/exercises/X1/attempts",
+          { text: "a".repeat(4000) },
+          (await student(a.app, course)).cookie,
+        )
+      ).status,
+    ).toBe(200);
     for (const length of [4001, 100_000])
       expect(await send(a, "/exercises/X1/attempts", { text: "a".repeat(length) }, s.cookie)).toEqual({
         status: 413,

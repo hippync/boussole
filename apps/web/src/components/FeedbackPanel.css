@@ -25,6 +25,10 @@
   margin: 0;
   font: 600 18px/1.3 var(--font-title);
 }
+/* As wide as the panel, so that a long code line scrolls inside it. */
+.feedback .markdown {
+  width: 100%;
+}
 /* Takes the focus by code; it is not a control. */
 .feedback h2:focus {
   outline: none;

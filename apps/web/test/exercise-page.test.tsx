@@ -39,6 +39,10 @@ beforeEach(() => {
 });
 const box = () => screen.getByLabelText("Ta tentative") as HTMLTextAreaElement;
 const submit = () => screen.getByRole("button", { name: "Soumettre ma tentative" });
+/** The buttons rest for a second after each reply. */
+const ready = () =>
+  waitFor(() => expect(submit().getAttribute("aria-disabled")).toBe("false"), { timeout: 2000 });
+const posts = (sent: { method: string }[]) => sent.filter((s) => s.method === "POST").length;
 const places = () =>
   within(screen.getByRole("list", { name: "Indices" }))
     .getAllByRole("listitem")
@@ -53,7 +57,7 @@ async function open(answers: Parameters<typeof fakeApi>[0]) {
   return sent;
 }
 /** Opens the page, writes TEXT and sends it. `views`: what each reading of the exercise answers. */
-async function attempt(reply: Awaited<Parameters<typeof fakeApi>[0][string][number]>, views = [VIEW]) {
+async function attempt(reply: Parameters<typeof fakeApi>[0][string][number], views = [VIEW]) {
   const sent = await open({ [GET]: views.map((v) => json(200, v)), [ATTEMPT]: [reply] });
   fireEvent.change(box(), { target: { value: TEXT } });
   fireEvent.click(submit());
@@ -79,7 +83,7 @@ it("shows the ladder as the server gives it after a reload", async () => {
 it("wrong: the feedback, the new hint in the ladder only, the text still in the box", async () => {
   const sent = await attempt(json(200, WRONG), [VIEW, AT_1]);
   const title = await screen.findByRole("heading", { name: "À revoir" });
-  expect(document.activeElement).toBe(title);
+  await waitFor(() => expect(document.activeElement).toBe(title));
   screen.getByText("Tu décris le drapeau du voisin.");
   expect(screen.getAllByText(HINT_1.body)).toHaveLength(1);
   expect(places()).toEqual([`Indice 1${HINT_1.body}`, LOCKED(2), LOCKED(3)]);
@@ -88,7 +92,7 @@ it("wrong: the feedback, the new hint in the ladder only, the text still in the 
   expect(document.body.textContent).not.toContain("idee_fausse_inventee");
   expect(sent.find((s) => s.method === "POST")?.body).toBe(JSON.stringify({ text: TEXT }));
   fireEvent.click(screen.getByRole("button", { name: "Indice 1 débloqué : le lire" }));
-  expect(document.activeElement?.textContent).toContain(HINT_1.body);
+  await waitFor(() => expect(document.activeElement?.textContent).toContain(HINT_1.body));
 });
 
 it("wrong again with no new hint: sends the student back to the hint they have", async () => {
@@ -156,7 +160,7 @@ it("a hint asked too early: the guiding question, and the box untouched", async 
   fireEvent.change(box(), { target: { value: TEXT } });
   fireEvent.click(screen.getByRole("button", { name: "Demander un indice" }));
   const title = await screen.findByRole("heading", { name: "Essaie d'abord" });
-  expect(document.activeElement).toBe(title);
+  await waitFor(() => expect(document.activeElement).toBe(title));
   screen.getByText("Où bloques-tu ?");
   expect(box().value).toBe(TEXT);
   expect(sent.find((s) => s.method === "POST")?.body).toBe("{}");
@@ -181,6 +185,7 @@ it.each([
   const sent = await attempt(answer);
   expect((await screen.findByRole("alert")).textContent).toMatch(message);
   expect(box().value).toBe(TEXT);
+  await ready();
   fireEvent.click(submit());
   await waitFor(() => expect(sent.filter((s) => s.method === "POST")).toHaveLength(2));
 });
@@ -208,6 +213,9 @@ it("waits visibly, sends once, and keeps the focus on the button", async () => {
   await settle();
   expect(screen.getByRole("status").textContent).toContain("Boussole lit ta tentative");
   expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByRole("button", { name: "Demander un indice" }).getAttribute("aria-disabled")).toBe(
+    "true",
+  );
   expect(document.activeElement).toBe(button);
   expect(box().readOnly).toBe(true);
   expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
@@ -286,6 +294,7 @@ it("from a first attempt to hint 1, then to a right answer", async () => {
   fireEvent.click(submit());
   await screen.findByRole("heading", { name: "À revoir" });
   fireEvent.change(box(), { target: { value: "Le fanion est bleu." } });
+  await ready();
   fireEvent.click(submit());
   await screen.findByRole("heading", { name: "Réponse juste" });
   expect(screen.queryByRole("heading", { name: "À revoir" })).toBeNull();
@@ -418,6 +427,7 @@ it("a new try removes the old error", async () => {
   await open({ [GET]: [json(200, VIEW)], [ATTEMPT]: [json(413, { error: "text_too_long" }), answer] });
   fireEvent.click(submit());
   await screen.findByRole("alert");
+  await ready();
   fireEvent.click(submit());
   expect(screen.queryByRole("alert")).toBeNull();
 });
@@ -452,4 +462,150 @@ it("keeps the text when an invitation is left during an expired session", async 
   fireEvent.click(await screen.findByRole("button", { name: "J'ai déjà un compte" }));
   await signIn();
   await backToExercise();
+});
+
+it.each([
+  ["a reply", json(200, { ...WRONG, reply: "Encore." })],
+  ["an error", json(413, { error: "text_too_long" })],
+])("a second click just after %s sends nothing, then the button works again", async (_, answer) => {
+  const sent = await attempt(answer);
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
+  const button = submit();
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(box().readOnly).toBe(false);
+  fireEvent.click(button);
+  await act(() => new Promise((done) => setTimeout(done, 700)));
+  fireEvent.click(button);
+  await settle();
+  expect(posts(sent)).toBe(1);
+  await ready();
+  fireEvent.click(button);
+  await waitFor(() => expect(posts(sent)).toBe(2));
+});
+
+it("a second click just after an early hint request sends nothing", async () => {
+  const sent = await open({
+    [GET]: [json(200, VIEW)],
+    [HINT]: [json(200, { ...REPLY, reply: "Où bloques-tu ?" })],
+  });
+  const button = screen.getByRole("button", { name: "Demander un indice" });
+  fireEvent.click(button);
+  await screen.findByText("Où bloques-tu ?");
+  fireEvent.click(button);
+  fireEvent.click(submit());
+  await settle();
+  expect(posts(sent)).toBe(1);
+  await ready();
+  expect(button.getAttribute("aria-disabled")).toBe("false");
+});
+
+it("a key held down presses a button once", async () => {
+  await open({ [GET]: [json(200, VIEW)] });
+  for (const button of [submit(), screen.getByRole("button", { name: "Demander un indice" })]) {
+    // False: the browser is told not to click.
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: "Tab", repeat: true })).toBe(true);
+  }
+});
+
+it("shows a requested hint in the reply when the ladder cannot be read again", async () => {
+  await open({
+    [GET]: [json(200, VIEW), "down"],
+    [HINT]: [json(200, { ...REPLY, reply: `Voici un indice :\n\n${HINT_1.body}`, hint_level: 1 })],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Demander un indice" }));
+  const title = await screen.findByRole("heading", { name: "Indice 1" });
+  await waitFor(() => expect(document.activeElement).toBe(title));
+  screen.getByText(HINT_1.body);
+});
+
+it("says so when the account changed and came back: nothing was sent, the text is kept", async () => {
+  await attempt(json(409, { error: "account_changed" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Boussole ne répond pas. Réessaie dans un moment.",
+  );
+  expect(box().value).toBe(TEXT);
+});
+
+it("says so when the session came back before its 401 arrived", async () => {
+  const { answer, arrive } = late();
+  await attempt(answer);
+  await settle();
+  fireEvent.focus(window);
+  await settle();
+  arrive(NO_SESSION);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Boussole ne répond pas. Réessaie dans un moment.",
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(box().value).toBe(TEXT);
+});
+
+it("a late right answer leaves a newer text alone", async () => {
+  const { answer, arrive } = late();
+  await attempt(answer);
+  await settle();
+  act(() => navigate("/notions/notion.inventee"));
+  act(() => navigate("/exercices/X1"));
+  await screen.findByRole("heading", { name: "Exercice X1" });
+  fireEvent.change(box(), { target: { value: "Une autre idée." } });
+  arrive(json(200, { ...REPLY, reply: "C'est juste.", answer_check: "correct" }));
+  await settle();
+  await reopen();
+  expect(box().value).toBe("Une autre idée.");
+});
+
+it("works without a saved draft when the browser blocks the storage", async () => {
+  // Stubbed first, so that it is restored after the test.
+  vi.stubGlobal("sessionStorage", undefined);
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    get: () => {
+      throw new DOMException("Blocked", "SecurityError");
+    },
+  });
+  await attempt(json(200, { ...REPLY, reply: "C'est juste.", answer_check: "correct" }));
+  await screen.findByRole("heading", { name: "Réponse juste" });
+});
+
+it("leaves no older draft behind when the storage is full", async () => {
+  await typed();
+  const real = sessionStorage;
+  vi.stubGlobal("sessionStorage", {
+    removeItem: (key: string) => real.removeItem(key),
+    setItem: () => {
+      throw new DOMException("Full", "QuotaExceededError");
+    },
+  });
+  fireEvent.change(box(), { target: { value: "Un texte plus long." } });
+  expect(box().value).toBe("Un texte plus long.");
+  vi.unstubAllGlobals();
+  await reopen();
+  expect(box().value).toBe("");
+});
+
+it("says whose page it is on every request, reading included", async () => {
+  const sent = await attempt(json(200, WRONG), [VIEW, AT_1]);
+  await screen.findByRole("heading", { name: "À revoir" });
+  const own = sent.filter((s) => s.path !== "/api/me");
+  expect(own.filter((s) => s.method === "GET").length).toBeGreaterThan(1);
+  expect(own.map((s) => s.user)).toEqual(own.map(() => "u1"));
+});
+
+it("cuts the hint only from the end of the reply", async () => {
+  const reply = `${HINT_1.body} Et ensuite ?`;
+  await attempt(json(200, { ...WRONG, reply }), [VIEW, AT_1]);
+  await screen.findByText(reply);
+  expect(screen.queryByRole("button", { name: /Indice 1 débloqué/ })).toBeNull();
+});
+
+it("moves the focus to each new reply, even the same one again", async () => {
+  await attempt(json(200, WRONG), [AT_1]);
+  const first = await screen.findByRole("heading", { name: "À revoir" });
+  await ready();
+  submit().focus();
+  fireEvent.click(submit());
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("À revoir"));
+  expect(document.activeElement).not.toBe(first);
 });

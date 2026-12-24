@@ -39,8 +39,3 @@
   align-items: center;
   min-height: 44px;
 }
-@media (max-width: 480px) {
-  .exercise {
-    padding: 24px 16px 48px;
-  }
-}

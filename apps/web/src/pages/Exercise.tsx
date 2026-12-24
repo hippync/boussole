@@ -18,6 +18,8 @@ import { NotFound } from "./NotFound.tsx";
 
 /** The ladder is read again after each turn; the reply is not held back longer than this. */
 const LADDER_LIMIT_MS = 3000;
+/** After a reply, the buttons rest: the second click of a double click must not use another check. */
+const REST_MS = 1000;
 const TONES = { correct: "ok", wrong: "review", not_checked: "neutral" } as const;
 
 interface Said {
@@ -67,7 +69,8 @@ function Loaded({ read }: { read: ExerciseView }) {
   const [said, setSaid] = useState<Said | null>(null);
   /** Counts the replies: each one gets a panel of its own. */
   const [turns, setTurns] = useState(0);
-  /** Set at once, before the button is drawn again: a double click sends one turn. */
+  const [resting, setResting] = useState(false);
+  /** Set at once, before the button is drawn again, and until the rest is over. */
   const sending = useRef(false);
   const lastHint = useRef<HTMLLIElement>(null);
   const [goToHint, setGoToHint] = useState(false);
@@ -77,6 +80,15 @@ function Loaded({ read }: { read: ExerciseView }) {
     lastHint.current?.focus();
     setGoToHint(false);
   }, [goToHint]);
+
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => {
+      sending.current = false;
+      setResting(false);
+    }, REST_MS);
+    return () => clearTimeout(timer);
+  }, [resting]);
 
   const send = async (action: "attempts" | "hints") => {
     if (sending.current) return;
@@ -93,7 +105,7 @@ function Loaded({ read }: { read: ExerciseView }) {
     if (turn.ok) {
       const { hint_level, checks_left } = turn.data;
       if (!again?.ok) setView({ ...view, hint_level, checks_left: checks_left ?? view.checks_left });
-      if (action === "hints" && hint_level > 0) {
+      if (action === "hints" && hint_level > 0 && again?.ok) {
         setSaid(null);
         setGoToHint(true);
       } else {
@@ -101,12 +113,13 @@ function Loaded({ read }: { read: ExerciseView }) {
         setTurns((n) => n + 1);
         if (turn.data.answer_check === "correct") {
           setSolved(text);
-          writeDraft(userId, id, "");
+          // The student may have left, come back and written something else meanwhile.
+          if (readDraft(userId, id) === text) writeDraft(userId, id, "");
         }
       }
     } else if (turn.error !== "unauthenticated") setError(turnError(turn.error, action));
     setWaiting(null);
-    sending.current = false;
+    setResting(true);
   };
 
   const noChecks = view.checks_left === 0;
@@ -154,6 +167,7 @@ function Loaded({ read }: { read: ExerciseView }) {
                   }}
                   help={turns === 0 ? TEXTS.firstAttempt : TEXTS.nextAttempt}
                   waiting={waiting !== null}
+                  resting={resting}
                   closed={noChecks}
                   onSubmit={() => void send("attempts")}
                 />
@@ -174,7 +188,7 @@ function Loaded({ read }: { read: ExerciseView }) {
         </div>
         <HintLadder
           view={view}
-          waiting={waiting !== null}
+          waiting={waiting !== null || resting}
           closed={solved !== null || noChecks}
           onAsk={() => void send("hints")}
           lastHint={lastHint}
@@ -193,7 +207,11 @@ function whatWasSaid(reply: TutorReply, before: ExerciseView, after: ExerciseVie
   return {
     refusal: reply.refusal,
     tone: answer_check ? TONES[answer_check] : "neutral",
-    title: answer_check ? TEXTS.verdict[answer_check] : TEXTS.tooEarly,
+    title: answer_check
+      ? TEXTS.verdict[answer_check]
+      : hint_level > 0
+        ? TEXTS.hint(hint_level)
+        : TEXTS.tooEarly,
     text: withHint ? reply.reply.slice(0, -body.length).trimEnd() : reply.reply,
     hint: withHint
       ? hint_level > before.hint_level

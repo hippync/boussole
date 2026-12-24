@@ -32,7 +32,7 @@
   font-weight: 500;
 }
 .hint-ladder li.unlocked {
-  flex-direction: column;
+  flex-flow: column nowrap;
   align-items: stretch;
   border: 2px solid var(--accent);
   background: var(--accent-bg);
