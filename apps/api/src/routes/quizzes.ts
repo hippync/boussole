@@ -6,6 +6,9 @@ import type { AppEnv } from "../auth/session.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
+/** Postgres refuses a null character in a text, so no notion has one in its ID. */
+const impossible = (notionId: string) => notionId.includes("\0");
+
 export function quizRoutes(quiz: Quiz) {
   const limit = bodyLimit({
     maxSize: MAX_BODY_BYTES,
@@ -18,15 +21,18 @@ export function quizRoutes(quiz: Quiz) {
     })
     .get("/:notionId", async (c) => {
       const notionId = c.req.param("notionId");
+      if (impossible(notionId)) return c.json({ error: "unknown_notion" }, 404);
       const questions = await quiz.questions(c.get("session").courseId, notionId);
       if (questions.length === 0) return c.json({ error: "unknown_notion" }, 404);
       return c.json({ notion_id: notionId, questions });
     })
     .post("/:notionId/submissions", limit, async (c) => {
+      const notionId = c.req.param("notionId");
+      if (impossible(notionId)) return c.json({ error: "unknown_notion" }, 404);
       const answers = readAnswers(await c.req.json().catch(() => null));
       if (!answers) return c.json({ error: "bad_request" }, 400);
       const { userId, courseId } = c.get("session");
-      const result = await quiz.submit({ userId, courseId, notionId: c.req.param("notionId"), answers });
+      const result = await quiz.submit({ userId, courseId, notionId, answers });
       if (result.ok) return c.json(result.correction);
       return c.json({ error: result.error }, result.error === "unknown_notion" ? 404 : 400);
     });

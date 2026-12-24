@@ -1,12 +1,14 @@
 // The mastery quiz routes (#81): what is shown, what is refused, how it is graded, saved and turned into a status.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createCourse, dropCourse } from "../../../test/fixtures.ts";
 import { createQuiz } from "../../../packages/harness/src/checks/quiz.ts";
 import { createApp } from "../src/app.ts";
 import { noTutor, post } from "./helpers.ts";
 import { appSql, endAll, harness, owner, student } from "./tutoring-fixture.ts";
 
-const app = createApp(appSql, noTutor, createQuiz({ app: appSql, harness }));
+const quiz = createQuiz({ app: appSql, harness });
+const app = createApp(appSql, noTutor, quiz);
 const SALT = "cuisine.sel";
 const COOKING = "cuisine.cuisson";
 /** Unique, so finding it in a reply means the correction got out. */
@@ -33,6 +35,7 @@ beforeAll(async () => {
   await addNotion(course, SALT, "s");
   await addNotion(course, COOKING, "c");
   await addNotion(other, "autre.notion", "o");
+  await addNotion(other, SALT, "x");
 });
 afterAll(async () => {
   await Promise.all([dropCourse(owner, course), dropCourse(owner, other)]);
@@ -87,10 +90,10 @@ describe("reading", () => {
     expect(JSON.stringify(await get("/quizzes", cookie))).not.toContain(WHY);
   });
 
-  it("answers the same 404 for an unknown notion and for another course's", async () => {
+  it("answers the same 404 for an unknown notion, another course's and a null character", async () => {
     const { cookie, id } = await student(app, course);
     const missing = { status: 404, body: { error: "unknown_notion" } };
-    for (const notion of ["cuisine.inconnue", "autre.notion"]) {
+    for (const notion of ["cuisine.inconnue", "autre.notion", "%00", `${SALT}%00`]) {
       expect(await get(`/quizzes/${notion}`, cookie)).toEqual(missing);
       expect(await submit(cookie, RIGHT, notion)).toEqual(missing);
     }
@@ -203,6 +206,24 @@ describe("submitting", () => {
     expect(await saved(victim.id)).toHaveLength(0);
   });
 
+  it("gives no correction and saves nothing when the result cannot be saved", async () => {
+    const { cookie, id } = await student(app, course);
+    // A user who does not exist: the insert itself fails, on the real table.
+    const nobody = randomUUID();
+    const failing = createApp(appSql, noTutor, {
+      ...quiz,
+      submit: (submission) => quiz.submit({ ...submission, userId: nobody }),
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await post(failing, `/quizzes/${SALT}/submissions`, RIGHT, cookie);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ table_name: "quiz_submissions" }));
+    log.mockRestore();
+    expect(res.status).toBe(500);
+    expect(await res.text()).toBe("Internal Server Error");
+    expect(await saved(id)).toHaveLength(0);
+    expect(await saved(nobody)).toHaveLength(0);
+  });
+
   it("saves both of two submissions sent at once", async () => {
     const { cookie, id } = await student(app, course);
     const both = await Promise.all([submit(cookie, RIGHT), submit(cookie, RIGHT)]);
@@ -249,5 +270,19 @@ describe("status per notion", () => {
       ],
     });
     expect(await saltStatus(two.cookie)).toBe("not_taken");
+  });
+
+  it("is each course's own, for a student in two courses that share a notion ID", async () => {
+    const { cookie, id } = await student(app, course);
+    await owner`INSERT INTO enrollments (user_id, course_id, role) VALUES (${id}, ${other}, 'student')`;
+    const inOther = async () =>
+      (await quiz.statuses({ userId: id, courseId: other })).find((s) => s.notion_id === SALT)?.status;
+    await submit(cookie, RIGHT);
+    expect(await inOther()).toBe("not_taken");
+    const answers = ["x1", "x2", "x3"].map((questionId) => ({ questionId, choice: null }));
+    const result = await quiz.submit({ userId: id, courseId: other, notionId: SALT, answers });
+    expect(result).toMatchObject({ ok: true });
+    expect(await inOther()).toBe("not_mastered");
+    expect(await saltStatus(cookie)).toBe("mastered");
   });
 });
