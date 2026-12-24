@@ -10,6 +10,8 @@ export default defineConfig({
       // Replaces Vite's own list, so it is repeated here.
       deny: [
         "**/solutions/**",
+        // The links of node_modules lead to every package of the repo.
+        "**/node_modules/@boussole/{api,db,evals,harness}/**",
         ".env",
         ".env.*",
         "*.{crt,pem,key,p12,pfx,cer,der}",

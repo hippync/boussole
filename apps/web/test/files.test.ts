@@ -60,6 +60,27 @@ it.each(["packages/course-pack/src/index.ts", "apps/web/src/main.tsx"])("serves 
   expect((await get(join(repo, path))).status).toBe(200);
 });
 
+it.each(["node_modules", "node_modules/.pnpm/node_modules"])(
+  "refuses the server packages linked in %s, and serves the two shared ones",
+  async (modules) => {
+    const statuses: Record<string, number> = {};
+    for (const name of ["api", "db", "evals", "harness", "course-pack", "api-types"]) {
+      const folder = join(temp, modules, "@boussole", name, "src");
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "invente.json"), "{}");
+      statuses[name] = (await get(join(folder, "invente.json"))).status;
+    }
+    expect(statuses).toEqual({
+      api: 403,
+      db: 403,
+      evals: 403,
+      harness: 403,
+      "course-pack": 200,
+      "api-types": 200,
+    });
+  },
+);
+
 it("keeps Vite's own refusals", () => {
   expect(vite.config.server.fs.deny).toEqual(expect.arrayContaining([".env", ".env.*", "**/.git/**"]));
 });
