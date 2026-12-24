@@ -1,0 +1,79 @@
+.step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.step-head h2 {
+  margin: 0;
+  color: var(--muted);
+  font: 600 13px/1.6 var(--font-text);
+  letter-spacing: 0.04em;
+}
+.step-head .pill {
+  padding: 4px 10px;
+}
+.step-frames {
+  display: grid;
+}
+.step-frames > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.step-frames > .hidden-step {
+  visibility: hidden;
+}
+.step-frames ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step-frames li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.step-frames li.accent {
+  /* 1px more border, 1px less padding: same size as a neutral one. */
+  padding: 11px 13px;
+  border: 2px solid var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-ink);
+}
+.step-frames .tag {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.step-frames .accent .tag {
+  color: var(--accent-hover);
+}
+.step-frames .text {
+  font: 14px/1.5 var(--font-code);
+}
+.step-frames.caption {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.step-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.step-buttons button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
