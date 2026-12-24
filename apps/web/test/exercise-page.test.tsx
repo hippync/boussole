@@ -743,9 +743,7 @@ it.each([
   await attempt(json(200, { ...WRONG_3, visual }), [AT_2, AT_3]);
   const panel = await screen.findByRole("region", { name: "À revoir" });
   const card = example() as HTMLElement;
-  within(card).getByText(
-    "Un autre cas que ton exercice, résolu pas à pas. Sers-t'en comme modèle pour reprendre le tien.",
-  );
+  within(card).getByText("Un cas semblable au tien. Sers-t'en comme modèle pour reprendre ton exercice.");
   expect(within(card).getByRole("group", { name: "Code" }).textContent).toContain(CODE);
   expect(document.body.textContent?.split(CODE)).toHaveLength(2);
   expect(comparison() !== null).toBe(visual !== undefined);
