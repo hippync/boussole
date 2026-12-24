@@ -85,12 +85,14 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
   const lostStates = await sql.begin(async (tx) => {
     await tx`INSERT INTO courses (id, title) VALUES (${courseId}, ${map.course.title})
              ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title`;
-    for (const n of map.notions) {
-      await tx`INSERT INTO notions (course_id, id, title, source, prerequisites, misconceptions, visual)
-               VALUES (${courseId}, ${n.id}, ${n.title}, ${n.source}, ${n.prerequisites}, ${n.misconceptions}, ${n.visual})
+    for (const [i, n] of map.notions.entries()) {
+      await tx`INSERT INTO notions (course_id, id, title, source, prerequisites, misconceptions, visual, position)
+               VALUES (${courseId}, ${n.id}, ${n.title}, ${n.source}, ${n.prerequisites}, ${n.misconceptions}, ${n.visual},
+                       ${i + 1})
                ON CONFLICT (course_id, id) DO UPDATE
                SET title = EXCLUDED.title, source = EXCLUDED.source, prerequisites = EXCLUDED.prerequisites,
-                   misconceptions = EXCLUDED.misconceptions, visual = EXCLUDED.visual`;
+                   misconceptions = EXCLUDED.misconceptions, visual = EXCLUDED.visual,
+                   position = EXCLUDED.position`;
     }
     for (const e of exercises) {
       await tx`INSERT INTO exercises (course_id, id, notion_id, check_type, misconceptions, max_checks, source)
@@ -127,10 +129,12 @@ export async function loadPack(sql: Sql, packDir: string, embedder: Embedder): P
     for (const [id, label] of Object.entries(map.misconceptions)) {
       await tx`INSERT INTO misconceptions (course_id, id, label) VALUES (${courseId}, ${id}, ${label})`;
     }
-    for (const { chunk: c, embedding } of rows) {
-      await tx`INSERT INTO chunks (course_id, id, notion_id, type, source, section, misconception_id, text, embedding)
+    // chunks.json is in reading order.
+    for (const [i, { chunk: c, embedding }] of rows.entries()) {
+      await tx`INSERT INTO chunks (course_id, id, notion_id, type, source, section, misconception_id, text, embedding,
+                                   position)
                VALUES (${courseId}, ${c.id}, ${c.notion}, ${c.type}, ${c.source}, ${c.section},
-                       ${c.misconception ?? null}, ${c.text}, ${embedding}::vector)`;
+                       ${c.misconception ?? null}, ${c.text}, ${embedding}::vector, ${i + 1})`;
     }
     // A question's position is its order among its notion's questions in quiz.json.
     const positions = new Map<string, number>();

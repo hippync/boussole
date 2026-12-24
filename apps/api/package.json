@@ -7,6 +7,7 @@
     "invite": "tsx scripts/create-invite.ts"
   },
   "dependencies": {
+    "@boussole/api-types": "workspace:*",
     "@boussole/db": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "hono": "^5.0.2"

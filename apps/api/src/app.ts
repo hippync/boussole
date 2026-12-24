@@ -5,6 +5,7 @@ import { authRoutes } from "./auth/routes.ts";
 import type { Quiz } from "../../../packages/harness/src/checks/quiz.ts";
 import type { Tutor } from "../../../packages/harness/src/turn/index.ts";
 import { type AppEnv, requireSession } from "./auth/session.ts";
+import { courseRoutes } from "./routes/course.ts";
 import { quizRoutes } from "./routes/quizzes.ts";
 import { tutoringRoutes } from "./routes/tutoring.ts";
 
@@ -22,8 +23,11 @@ export function createApp(sql: Sql, tutor: Tutor, quiz: Quiz) {
     const { userId, courseId, role } = c.get("session");
     return c.json({ user_id: userId, course_id: courseId, role });
   });
+  app.use("/course", requireSession(sql));
+  app.use("/notions/*", requireSession(sql));
   app.use("/exercises/*", requireSession(sql));
   app.use("/messages", requireSession(sql));
+  app.route("/", courseRoutes(sql, tutor));
   app.route("/", tutoringRoutes(tutor));
   app.use("/quizzes/*", requireSession(sql));
   app.route("/quizzes", quizRoutes(quiz));
