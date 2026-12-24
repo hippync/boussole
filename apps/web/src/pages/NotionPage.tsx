@@ -1,6 +1,7 @@
 import type { CourseView, NotionView, Passage } from "@boussole/api-types";
 import { NotionVisual } from "@boussole/course-pack";
 import { AppHeader } from "../components/AppHeader.tsx";
+import { Gauge } from "../components/Gauge.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { ProgressSegments } from "../components/ProgressSegments.tsx";
@@ -111,12 +112,14 @@ function PassageText({ passage, notion }: { passage: Passage; notion: NotionView
   );
 }
 
-/** A visual this version cannot show, or whose data is not valid, leaves no trace. The gauge comes with #84. */
+/** A visual this version cannot show, or whose data is not valid, leaves no trace. */
 function showVisual(data: unknown, i: number) {
   const visual = NotionVisual.safeParse(data).data;
-  return visual?.template === "step_stack" ? (
-    <StepStack key={i} title={visual.title} steps={visual.steps} />
-  ) : null;
+  if (!visual) return null;
+  if (visual.template === "step_stack")
+    return <StepStack key={i} title={visual.title} steps={visual.steps} />;
+  const { title, limit, unit, segments } = visual;
+  return <Gauge key={i} title={title} limit={limit} unit={unit} segments={segments} />;
 }
 
 function Neighbour({
