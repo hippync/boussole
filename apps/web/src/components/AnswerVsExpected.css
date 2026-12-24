@@ -1,0 +1,87 @@
+.comparison {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+.comparison h3 {
+  margin: 0;
+  color: var(--muted);
+  font: 600 13px/1.6 var(--font-text);
+  letter-spacing: 0.04em;
+}
+.comparison ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.comparison li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+.comparison li.wrong {
+  /* 2px more border, 2px less padding: same size as a right one. */
+  padding: 10px 12px;
+  border: 3px solid var(--warn-ink);
+}
+.comparison .field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.comparison strong {
+  min-width: 0;
+  font: 500 14px/1.5 var(--font-code);
+}
+.comparison .status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.comparison .wrong .status {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.comparison dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+}
+.comparison dl > div {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.comparison dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.comparison dd {
+  margin: 0;
+  font: 14px/1.5 var(--font-code);
+  white-space: pre-wrap;
+}
+.comparison p {
+  font-size: 14px;
+}

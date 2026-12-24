@@ -7,7 +7,10 @@ import { Markdown } from "./Markdown.tsx";
 
 const LEVELS = [1, 2, 3];
 
-/** The three places. The server decides what is unlocked; a locked place says nothing but its number. */
+/**
+ * The three places. The server decides what is unlocked; a locked place says nothing but its number. A hint is "used"
+ * once a later one is unlocked: the gate climbs only after another real attempt that was wrong.
+ */
 export function HintLadder(props: {
   view: ExerciseView;
   waiting: boolean;
@@ -39,11 +42,14 @@ export function HintLadder(props: {
           return (
             <li
               key={level}
-              className="unlocked"
+              className={level === hint_level ? "unlocked" : "used"}
               tabIndex={-1}
               ref={level === hint_level ? props.lastHint : undefined}
             >
-              <strong>{TEXTS.hint(level)}</strong>
+              <div>
+                <strong>{TEXTS.hint(level)}</strong>
+                <span>{level === hint_level ? TEXTS.unlocked : TEXTS.used}</span>
+              </div>
               {/* Missing when the ladder could not be read again: the reply then shows the hint. */}
               {body !== undefined && <Markdown text={body} />}
             </li>

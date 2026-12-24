@@ -75,7 +75,11 @@ it("shows the statement, three locked places and the checks left, and nothing mo
 
 it("shows the ladder as the server gives it after a reload", async () => {
   await open({ [GET]: [json(200, { ...AT_1, hint_level: 2, checks_left: 1, hints: [HINT_1, HINT_2] })] });
-  expect(places()).toEqual([`Indice 1${HINT_1.body}`, `Indice 2${HINT_2.body}`, LOCKED(3)]);
+  expect(places()).toEqual([
+    `Indice 1déjà utilisé${HINT_1.body}`,
+    `Indice 2débloqué${HINT_2.body}`,
+    LOCKED(3),
+  ]);
   screen.getByText("Vérifications restantes : 1 sur 5");
   expect(screen.queryByRole("button", { name: "Demander un indice" })).toBeNull();
 });
@@ -86,7 +90,7 @@ it("wrong: the feedback, the new hint in the ladder only, the text still in the 
   await waitFor(() => expect(document.activeElement).toBe(title));
   screen.getByText("Tu décris le drapeau du voisin.");
   expect(screen.getAllByText(HINT_1.body)).toHaveLength(1);
-  expect(places()).toEqual([`Indice 1${HINT_1.body}`, LOCKED(2), LOCKED(3)]);
+  expect(places()).toEqual([`Indice 1débloqué${HINT_1.body}`, LOCKED(2), LOCKED(3)]);
   screen.getByText("Vérifications restantes : 4 sur 5");
   expect(box().value).toBe(TEXT);
   expect(document.body.textContent).not.toContain("idee_fausse_inventee");
@@ -608,4 +612,88 @@ it("moves the focus to each new reply, even the same one again", async () => {
   fireEvent.click(submit());
   await waitFor(() => expect(document.activeElement?.textContent).toBe("À revoir"));
   expect(document.activeElement).not.toBe(first);
+});
+
+const AT_2: ExerciseView = { ...VIEW, hint_level: 2, checks_left: 3, hints: [HINT_1, HINT_2] };
+const VISUAL = {
+  template: "answer_vs_expected" as const,
+  title: "TA RÉPONSE VS L'ATTENDU",
+  rows: [{ field: "fanion", answer: "rouge", expected: "texte", ok: false }],
+};
+const WRONG_2: TutorReply = {
+  ...WRONG,
+  reply: `Presque.\n\n${HINT_2.body}`,
+  hint_level: 2,
+  checks_left: 3,
+  visual: VISUAL,
+};
+const comparison = () => screen.queryByRole("list", { name: VISUAL.title });
+
+it("hint 2 with a visual: the comparison in the feedback, the hint in the ladder", async () => {
+  await attempt(json(200, WRONG_2), [AT_1, AT_2]);
+  const panel = await screen.findByRole("region", { name: "À revoir" });
+  expect(within(panel).getByRole("list", { name: VISUAL.title }).textContent).toContain("rouge");
+  within(panel).getByText("Presque.");
+  within(panel).getByText(/^La forme attendue dit quel type de réponse/);
+  within(panel).getByText(/^Cette comparaison disparaît/);
+  expect(screen.getAllByText(HINT_2.body)).toHaveLength(1);
+  expect(places()).toEqual([
+    `Indice 1déjà utilisé${HINT_1.body}`,
+    `Indice 2débloqué${HINT_2.body}`,
+    LOCKED(3),
+  ]);
+});
+
+const STEPS = {
+  template: "step_stack",
+  notion: "notion.inventee",
+  title: "PILE",
+  min_hint_level: 0,
+  chunk_ids: ["notion.inventee/definition-1"],
+  steps: [{ stack: [{ tag: "A", text: "Un", tone: "neutral" }], caption: "Un." }],
+};
+const GAUGE = {
+  ...{ template: "gauge", notion: "notion.inventee", title: "JAUGE", min_hint_level: 0 },
+  ...{ chunk_ids: ["notion.inventee/definition-1"], limit: 10, unit: "sacs" },
+  segments: [{ id: "a", label: "Sac", value: 3, removable: true }],
+};
+it.each([
+  ["no visual", undefined],
+  ["a comparison with no row", { ...VISUAL, rows: [] }],
+  ["a comparison with an unknown field", { ...VISUAL, inconnu: "bleu" }],
+  ["a step stack", STEPS],
+  ["a gauge", GAUGE],
+])("hint 2 with %s: the written hint alone", async (_, visual) => {
+  await attempt(json(200, { ...WRONG_2, visual }), [AT_1, AT_2]);
+  const panel = await screen.findByRole("region", { name: "À revoir" });
+  within(panel).getByText("Presque.");
+  screen.getByText(HINT_2.body);
+  expect(panel.textContent).toBe("À revoirPresque.Indice 2 débloqué : le lire");
+});
+
+it("the comparison goes away with the next reply, not before", async () => {
+  const { answer, arrive } = late();
+  await open({ [GET]: [json(200, AT_1), json(200, AT_2)], [ATTEMPT]: [json(200, WRONG_2), "down", answer] });
+  fireEvent.click(submit());
+  await waitFor(() => expect(comparison()).not.toBeNull());
+  await ready();
+  fireEvent.click(submit());
+  await screen.findByRole("alert");
+  expect(comparison()).not.toBeNull();
+  await ready();
+  fireEvent.click(submit());
+  await settle();
+  expect(comparison()).not.toBeNull();
+  arrive(json(200, { ...REPLY, reply: "Écris.", hint_level: 2, answer_check: "not_checked" }));
+  await screen.findByText("Écris.");
+  expect(comparison()).toBeNull();
+}, 10_000);
+
+it("after a visit to the notion page, the comparison is gone and hint 2 is still there", async () => {
+  await attempt(json(200, WRONG_2), [AT_1, AT_2]);
+  await waitFor(() => expect(comparison()).not.toBeNull());
+  act(() => navigate("/notions/notion.inventee"));
+  act(() => navigate("/exercices/X1"));
+  await screen.findByText(HINT_2.body);
+  expect(comparison()).toBeNull();
 });

@@ -1,4 +1,5 @@
 import type { ExerciseView, NotionView, TutorReply } from "@boussole/api-types";
+import { AnswerVsExpected } from "@boussole/course-pack";
 import { useContext, useEffect, useRef, useState } from "react";
 import { UNREACHABLE } from "../api.ts";
 import { AppHeader } from "../components/AppHeader.tsx";
@@ -30,6 +31,7 @@ interface Said {
   refusal: boolean;
   /** The label of the link to the hint, when the reply came with one the ladder shows. */
   hint: string | null;
+  visual: AnswerVsExpected | null;
 }
 
 /** GET /exercises/:id, or a turn's route below it. */
@@ -146,6 +148,7 @@ function Loaded({ read }: { read: ExerciseView }) {
               tone={said.tone}
               title={said.title}
               text={said.text}
+              visual={said.visual}
               note={solved === null ? null : TEXTS.rightAnswer}
               hint={said.hint === null ? null : { label: said.hint, onOpen: () => setGoToHint(true) }}
             />
@@ -218,5 +221,7 @@ function whatWasSaid(reply: TutorReply, before: ExerciseView, after: ExerciseVie
         ? TEXTS.newHint(hint_level)
         : TEXTS.sameHint(hint_level)
       : null,
+    // Any other template, or data that is not valid, leaves no trace: the reply stands alone.
+    visual: AnswerVsExpected.safeParse(reply.visual).data ?? null,
   };
 }
