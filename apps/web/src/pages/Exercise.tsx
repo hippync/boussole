@@ -9,13 +9,14 @@ import { FeedbackPanel, type Tone } from "../components/FeedbackPanel.tsx";
 import { HintLadder } from "../components/HintLadder.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { ProgressSegments } from "../components/ProgressSegments.tsx";
+import { type Asked, QuestionBox } from "../components/QuestionBox.tsx";
 import { WorkedExample } from "../components/WorkedExample.tsx";
 import { readDraft, writeDraft } from "../drafts.ts";
 import { useLoad, Waiting } from "../load.tsx";
 import { Link } from "../router.tsx";
 import { ApiContext, UserContext } from "../session.ts";
 import "./Exercise.css";
-import { TEXTS, turnError } from "./exercise-texts.ts";
+import { type Action, TEXTS, turnError } from "./exercise-texts.ts";
 import { NotFound } from "./NotFound.tsx";
 
 /** The ladder is read again after each turn; the reply is not held back longer than this. */
@@ -67,11 +68,16 @@ function Loaded({ read }: { read: ExerciseView }) {
   const [text, setText] = useState(() => readDraft(userId, id));
   /** The right answer, once given: the box is closed until the page is opened again. */
   const [solved, setSolved] = useState<string | null>(null);
-  const [waiting, setWaiting] = useState<"attempts" | "hints" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<Action | null>(null);
+  const [error, setError] = useState<{ action: Action; text: string } | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   /** Counts the replies: each one gets a panel of its own. */
   const [turns, setTurns] = useState(0);
+  /** Not saved in the tab, unlike the attempt. */
+  const [question, setQuestion] = useState("");
+  /** The last question that got a reply. */
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const questionField = useRef<HTMLTextAreaElement>(null);
   const [resting, setResting] = useState(false);
   /** Set at once, before the button is drawn again, and until the rest is over. */
   const sending = useRef(false);
@@ -94,19 +100,28 @@ function Loaded({ read }: { read: ExerciseView }) {
     return () => clearTimeout(timer);
   }, [resting]);
 
-  const send = async (action: "attempts" | "hints") => {
+  const send = async (action: Action) => {
     if (sending.current) return;
+    if (action === "messages" && question.trim() === "") {
+      setError({ action, text: TEXTS.noQuestion });
+      questionField.current?.focus();
+      return;
+    }
     sending.current = true;
     setWaiting(action);
     setError(null);
-    const turn = await api<TutorReply>(`${path}/${action}`, action === "attempts" ? { text } : {});
-    // An attempt whose answer was lost may still have used a check.
+    const body = { attempts: { text }, hints: {}, messages: { text: question } }[action];
+    const turn = await api<TutorReply>(`${path}/${action}`, body);
+    // An attempt whose answer was lost may still have used a check. A question changes neither checks nor hints.
     const again =
-      turn.ok || turn.error === UNREACHABLE
+      action !== "messages" && (turn.ok || turn.error === UNREACHABLE)
         ? await api<ExerciseView>(path, undefined, LADDER_LIMIT_MS)
         : null;
     if (again?.ok) setView(again.data);
-    if (turn.ok) {
+    if (turn.ok && action === "messages") {
+      setAsked({ turn: (asked?.turn ?? 0) + 1, question, ...whatWasAnswered(turn.data, view) });
+      setQuestion("");
+    } else if (turn.ok) {
       const { hint_level, checks_left } = turn.data;
       if (!again?.ok) setView({ ...view, hint_level, checks_left: checks_left ?? view.checks_left });
       if (action === "hints" && hint_level > 0 && again?.ok) {
@@ -121,7 +136,7 @@ function Loaded({ read }: { read: ExerciseView }) {
           if (readDraft(userId, id) === text) writeDraft(userId, id, "");
         }
       }
-    } else if (turn.error !== "unauthenticated") setError(turnError(turn.error, action));
+    } else if (turn.error !== "unauthenticated") setError({ action, text: turnError(turn.error, action) });
     setWaiting(null);
     setResting(true);
   };
@@ -180,12 +195,25 @@ function Loaded({ read }: { read: ExerciseView }) {
               )}
             </>
           )}
-          <p role="status">{waiting && TEXTS.waiting[waiting]}</p>
-          {error && (
+          <p role="status">{waiting && waiting !== "messages" && TEXTS.waiting[waiting]}</p>
+          {error && error.action !== "messages" && (
             <p role="alert" className="warn">
-              {error}
+              {error.text}
             </p>
           )}
+          <QuestionBox
+            text={question}
+            field={questionField}
+            onChange={setQuestion}
+            canAttempt={solved === null && !noChecks}
+            asking={waiting === "messages"}
+            waiting={waiting !== null}
+            resting={resting}
+            error={error?.action === "messages" ? error.text : null}
+            asked={asked}
+            onSubmit={() => void send("messages")}
+            onOpenHint={() => setGoToHint(true)}
+          />
           {example !== undefined && <WorkedExample body={example} title={exampleTitle} />}
           <nav>
             <Link to={`/notions/${encodeURIComponent(view.notion.id)}`}>{TEXTS.notion}</Link>
@@ -209,12 +237,29 @@ function Loaded({ read }: { read: ExerciseView }) {
   );
 }
 
+/** The reply without the hint it ends with; null when it does not end with that hint. */
+function withoutHint(reply: string, hint: string | undefined): string | null {
+  return hint !== undefined && reply.endsWith(hint) ? reply.slice(0, -hint.length).trimEnd() : null;
+}
+
+/** The server may match a question to another exercise: its level, its checks and its hint are then that one's. */
+function whatWasAnswered(reply: TutorReply, view: ExerciseView): Omit<Asked, "turn" | "question"> {
+  const other = reply.exercise_id !== view.id ? reply.exercise_id : null;
+  const hint = other === null ? view.hints.at(-1) : undefined;
+  const cut = withoutHint(reply.reply, hint?.body);
+  return {
+    title: reply.refusal ? TEXTS.refused : TEXTS.answer,
+    text: cut === null ? reply.reply : cut || TEXTS.onlyHint,
+    note: other === null ? null : TEXTS.otherExercise(other),
+    hint: cut === null || !hint ? null : TEXTS.sameHint(hint.level),
+  };
+}
+
 /** `after` is the ladder read since, null when that failed: the reply then keeps a hint that `before` does not show. */
 function whatWasSaid(reply: TutorReply, before: ExerciseView, after: ExerciseView | null): Said {
   const { answer_check, hint_level } = reply;
   // The server ends its reply with the current hint, which the ladder already shows.
-  const body = (after ?? before).hints.at(-1)?.body;
-  const withHint = body !== undefined && reply.reply.endsWith(body);
+  const cut = withoutHint(reply.reply, (after ?? before).hints.at(-1)?.body);
   return {
     refusal: reply.refusal,
     tone: answer_check ? TONES[answer_check] : "neutral",
@@ -223,12 +268,13 @@ function whatWasSaid(reply: TutorReply, before: ExerciseView, after: ExerciseVie
       : hint_level > 0
         ? TEXTS.hint(hint_level)
         : TEXTS.tooEarly,
-    text: withHint ? reply.reply.slice(0, -body.length).trimEnd() : reply.reply,
-    hint: withHint
-      ? hint_level > before.hint_level
-        ? TEXTS.newHint(hint_level)
-        : TEXTS.sameHint(hint_level)
-      : null,
+    text: cut ?? reply.reply,
+    hint:
+      cut !== null
+        ? hint_level > before.hint_level
+          ? TEXTS.newHint(hint_level)
+          : TEXTS.sameHint(hint_level)
+        : null,
     // Any other template, or data that is not valid, leaves no trace: the reply stands alone.
     visual: AnswerVsExpected.safeParse(reply.visual).data ?? null,
   };

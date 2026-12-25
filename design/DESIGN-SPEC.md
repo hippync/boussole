@@ -58,6 +58,7 @@ Parcours de la cabane : notion → exercices → indices → quiz de maîtrise �
 | `AttemptBox` | Zone de tentative, pré-remplie après un essai | 2, 3, 4 |
 | `FeedbackPanel` | Rétroaction diagnostique | 3, 4 |
 | `HintLadder` | Indices verrouillés / débloqués / utilisés, vérifications restantes | 2, 3, 4 |
+| `QuestionBox` | Question sur l'exercice, à part de la tentative : s'ouvre avec un bouton, n'utilise aucune vérification, ne débloque aucun indice. Seules la dernière question et sa réponse s'affichent | aucune maquette (#88) |
 | `MasteryQuiz` | Questions, « Je ne sais pas », correction, résultat | 7 |
 
 ## Gabarits visuels : contrat de données

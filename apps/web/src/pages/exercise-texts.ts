@@ -17,6 +17,7 @@ export const TEXTS = {
   waiting: {
     attempts: "Boussole lit ta tentative… Ça peut prendre quelques secondes.",
     hints: "Boussole cherche un indice…",
+    messages: "Boussole lit ta question… Ça peut prendre quelques secondes.",
   },
 
   verdict: { correct: "Réponse juste", wrong: "À revoir", not_checked: "Tentative non vérifiée" },
@@ -50,6 +51,18 @@ export const TEXTS = {
   readExample: "Lire l'exemple guidé",
   checks: (left: number, max: number) => `Vérifications restantes : ${left} sur ${max}`,
 
+  ask: "Poser une question",
+  question: "Ta question",
+  questionHelp:
+    "Dis ce que tu ne comprends pas. Une question n'utilise aucune vérification et ne débloque aucun indice.",
+  toCheck: "Pour faire vérifier une réponse, utilise « Ta tentative ».",
+  sendQuestion: "Envoyer ma question",
+  noQuestion: "Écris d'abord ta question.",
+  answer: "Réponse à ta question",
+  refused: "Pas de réponse cette fois",
+  onlyHint: "Je n'ai pas de réponse plus précise à te donner. Repars de l'indice que tu as déjà.",
+  otherExercise: (id: string) => `Cette réponse porte sur l'exercice ${id}.`,
+
   notion: "Revoir la notion",
   previous: "Exercice précédent",
   next: "Exercice suivant",
@@ -63,8 +76,13 @@ const ERRORS: Partial<Record<TutorError, string>> = {
 };
 const ATTEMPT_LOST =
   "Boussole n'a pas répondu. Ton texte est toujours là. Ta tentative a peut-être été reçue : regarde tes vérifications restantes avant de réessayer.";
+const QUESTION_LOST = "Boussole n'a pas répondu. Ta question est toujours là : tu peux la renvoyer.";
 
-export function turnError(error: string, action: "attempts" | "hints"): string {
+/** A turn of the exercise, named as its route. */
+export type Action = "attempts" | "hints" | "messages";
+
+export function turnError(error: string, action: Action): string {
   if (error === UNREACHABLE && action === "attempts") return ATTEMPT_LOST;
+  if (error === UNREACHABLE && action === "messages") return QUESTION_LOST;
   return ERRORS[error as TutorError] ?? errorMessage(error);
 }

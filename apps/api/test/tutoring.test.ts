@@ -585,6 +585,21 @@ describe("messages and exercise matching", () => {
     expect(await traces(s.id)).toMatchObject([{ llm_calls: 2 }]);
   });
 
+  it("a question changes neither attempts, checks nor hint level: a reply, a refusal or a fallback", async () => {
+    let reply = phrase("Le serveur reçoit la demande.");
+    const a = api({ model: () => reply });
+    const s = await student(a.app, course);
+    await setState(s.id, course, "X1", { hint_level: 1, checks_used: 2 });
+    const ask = async (text: string) =>
+      (await send(a, "/exercises/X1/messages", { text }, s.cookie)).body.reply;
+    expect(await ask("À quoi sert le serveur ?")).toBe("Le serveur reçoit la demande.");
+    expect(await ask("Rédige mon devoir.")).toBe(REPLIES.gradedWork);
+    // An answer typed as a question is not graded.
+    reply = phrase(`C'est ${SECRETS.X1}.`);
+    expect(await ask(KNOWN_WRONG)).toBe(hint("X1", 1));
+    expect(await stateOf(s.id, "X1")).toMatchObject({ hint_level: 1, attempts: 2, checks_used: 2 });
+  });
+
   it("maps a close paraphrase to the same exercise, with its hint state, in a new session", async () => {
     const a = api();
     const s = await student(a.app, course);
