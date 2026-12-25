@@ -29,8 +29,16 @@ type Session =
   /** `expired`: the page stays, under a sign-in dialog, so nothing typed is lost. */
   | { state: "signed_in"; userId: string; expired: boolean };
 
+/**
+ * The invitation of the link, in memory only. `atSignIn`: the student went to sign-in and can come back. Once it has
+ * served or was refused, the token is gone.
+ */
+type Invited = { token: string | null; atSignIn: boolean; refused?: string } | null;
+
 export function App({ invitation, routes = ROUTES }: { invitation: string | null; routes?: typeof ROUTES }) {
-  const [token, setToken] = useState(invitation);
+  const [invited, setInvited] = useState<Invited>(
+    invitation === null ? null : { token: invitation, atSignIn: false },
+  );
   const [session, setSession] = useState<Session>({ state: "loading" });
   const path = usePath();
 
@@ -60,6 +68,8 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
         owner.current = me.data.user_id;
         keepDraftsOf(me.data.user_id);
         setSession({ state: "signed_in", userId: me.data.user_id, expired: false });
+        // An account is open: only an invitation on screen is still offered, not one left behind a sign-in form.
+        setInvited((i) => (i?.atSignIn ? null : i));
         return null;
       }
       const { error } = me;
@@ -120,7 +130,10 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
 
   useEffect(() => {
     // An invitation link opened in a tab where the app already runs only changes the fragment.
-    const onHash = () => setToken((current) => takeInvitation() ?? current);
+    const onHash = () => {
+      const token = takeInvitation();
+      if (token !== null) setInvited({ token, atSignIn: false });
+    };
     // Another tab may have changed the account meanwhile.
     const onReturn = () => {
       if (document.visibilityState === "visible") void refresh();
@@ -144,18 +157,23 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
   }, [expired]);
 
   if (session.state === "loading") return <p className="notice">Chargement…</p>;
-  if (token !== null) {
-    const leave = () => setToken(null);
+  const token = invited?.token ?? null;
+  /** Never another invitation, opened since. */
+  const replaceInvitation = (next: Invited) => setInvited((i) => (i?.token === token ? next : i));
+  if (token !== null && !invited?.atSignIn) {
     if (session.state === "signed_in" && !session.expired)
-      return <AccountOpen onSignOut={signOut} onKeep={leave} />;
+      return <AccountOpen onSignOut={signOut} onKeep={() => setInvited(null)} />;
     return (
       <Invitation
+        // Another link starts afresh.
+        key={token}
         token={token}
         onAccepted={async () => {
           await refresh();
-          leave();
+          replaceInvitation(null);
         }}
-        onSignIn={leave}
+        onRefused={(refused) => replaceInvitation({ token: null, atSignIn: true, refused })}
+        onSignIn={() => setInvited({ token, atSignIn: true })}
       />
     );
   }
@@ -168,14 +186,25 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
         </button>
       </main>
     );
+  const signIn = {
+    refused: invited?.refused,
+    onBack: token === null ? undefined : () => setInvited({ token, atSignIn: false }),
+    onSignedIn: () => {
+      replaceInvitation(null);
+      return refresh();
+    },
+  };
   if (session.state === "signed_out")
     return (
       <main className="narrow">
-        <SignIn title="Connexion" onSignedIn={refresh} />
+        <SignIn title="Connexion" {...signIn} />
       </main>
     );
 
-  const page = routes.map((match) => match(path)).find((found) => found !== null) ?? <NotFound />;
+  const found = routes.map((match) => match(path)).find((match) => match !== null);
+  const page = found?.page ?? <NotFound />;
+  // Behind an invitation, the page was closed: what it held may be gone.
+  const kept = invited === null ? found?.kept : undefined;
   return (
     <>
       {/* Another page or another account starts afresh. */}
@@ -191,11 +220,7 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
       {session.expired && (
         <div className="overlay">
           <div className="narrow" role="dialog" aria-modal="true" aria-labelledby="sign-in-title">
-            <SignIn
-              title="Ta session a expiré"
-              note="Reconnecte-toi : ton texte est toujours là."
-              onSignedIn={refresh}
-            />
+            <SignIn title="Ta session a expiré" note={kept ?? "Reconnecte-toi pour continuer."} {...signIn} />
           </div>
         </div>
       )}

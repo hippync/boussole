@@ -1,15 +1,29 @@
-import { request } from "../api.ts";
+import { errorMessage, request } from "../api.ts";
+import { AuthCard } from "../components/AuthCard.tsx";
 import { AuthForm, PasswordField } from "../components/AuthForm.tsx";
-import { Logo } from "../components/Logo.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 
 /** Shown in place of the page asked for, or over it when the session expired: the address never changes. */
-export function SignIn(props: { title: string; note?: string; onSignedIn: () => Promise<string | null> }) {
+export function SignIn(props: {
+  title: string;
+  note?: string;
+  /** Why the invitation the student came from cannot be used: an error code. */
+  refused?: string | undefined;
+  /** Back to the invitation the student came from. */
+  onBack?: (() => void) | undefined;
+  onSignedIn: () => Promise<string | null>;
+}) {
+  // After an invitation, the title takes the focus: a screen reader then says that the form changed.
+  const direct = !props.refused && !props.onBack;
   return (
-    <div className="card">
-      <Logo />
+    <AuthCard>
       <PageTitle id="sign-in-title">{props.title}</PageTitle>
       {props.note && <p>{props.note}</p>}
+      {props.refused && (
+        <p role="alert" className="warn">
+          {errorMessage(props.refused)}
+        </p>
+      )}
       <AuthForm
         submitLabel="Se connecter"
         onSubmit={async ({ email, password }) => {
@@ -20,10 +34,15 @@ export function SignIn(props: { title: string; note?: string; onSignedIn: () => 
       >
         <label>
           <span>Courriel</span>
-          <input name="email" type="email" autoComplete="username" autoFocus />
+          <input name="email" type="email" autoComplete="username" autoFocus={direct} />
         </label>
         <PasswordField autoComplete="current-password" />
       </AuthForm>
-    </div>
+      {props.onBack && (
+        <button className="plain" onClick={props.onBack}>
+          Revenir à mon invitation
+        </button>
+      )}
+    </AuthCard>
   );
 }

@@ -1,23 +1,32 @@
 import { useState } from "react";
 import { errorMessage, request } from "../api.ts";
+import { AuthCard } from "../components/AuthCard.tsx";
 import { AuthForm, PasswordField } from "../components/AuthForm.tsx";
 import { Logo } from "../components/Logo.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import type { SignOut } from "../session.ts";
 
-export function Invitation(props: { token: string; onAccepted: () => Promise<void>; onSignIn: () => void }) {
+/** The server's answers after which this invitation can no longer be used. */
+const REFUSED = ["invalid_invitation", "account_exists"];
+
+export function Invitation(props: {
+  token: string;
+  onAccepted: () => Promise<void>;
+  onRefused: (error: string) => void;
+  onSignIn: () => void;
+}) {
   return (
     <main className="narrow">
-      <div className="card">
-        <Logo />
+      <AuthCard>
         <PageTitle>Choisis ton mot de passe</PageTitle>
         <p>Pour te connecter ensuite, utilise l'adresse courriel qui a reçu l'invitation.</p>
         <AuthForm
           submitLabel="Créer mon compte"
           onSubmit={async ({ password }) => {
             const result = await request("/auth/invitations/accept", { token: props.token, password });
-            if (!result.ok) return result.error;
-            await props.onAccepted();
+            if (result.ok) await props.onAccepted();
+            else if (REFUSED.includes(result.error)) props.onRefused(result.error);
+            else return result.error;
             return null;
           }}
         >
@@ -26,7 +35,7 @@ export function Invitation(props: { token: string; onAccepted: () => Promise<voi
         <button className="plain" onClick={props.onSignIn}>
           J'ai déjà un compte
         </button>
-      </div>
+      </AuthCard>
     </main>
   );
 }

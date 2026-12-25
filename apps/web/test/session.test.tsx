@@ -1,5 +1,5 @@
 // A session that ends or changes while a page is open: nothing typed is lost, nothing crosses from one account to another.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { route } from "../src/router.tsx";
@@ -20,9 +20,9 @@ const noDialog = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNu
 const comeBack = () => fireEvent.focus(window);
 
 /** The page of u1, with a text typed in it. */
-async function typing(answers: Parameters<typeof fakeApi>[0]) {
+async function typing(answers: Parameters<typeof fakeApi>[0], pages = routes) {
   const sent = fakeApi(answers);
-  render(<App invitation={null} routes={routes} />);
+  render(<App invitation={null} routes={pages} />);
   await screen.findByRole("heading", { name: "Exercice X1" });
   answerField().focus();
   fireEvent.change(answerField(), { target: { value: TEXT } });
@@ -246,4 +246,55 @@ it.each([
   await settle();
   expect(sentTo(sent, "/api/first")).toBe(1);
   expect(sentTo(sent, "/api/second")).toBe(0);
+});
+
+it("a 401 that arrives after a newer check found the session expired says so to the page", async () => {
+  const { answer, arrive } = late();
+  await typing({ "GET /api/me": [ME, NO_SESSION], [ATTEMPTS]: [answer] });
+  click("Envoyer");
+  await settle();
+  comeBack();
+  await screen.findByRole("dialog");
+  arrive(NO_SESSION);
+  // Not the message of a request that can be sent again.
+  await screen.findByText("Ta session a expiré. Reconnecte-toi.");
+  expect(screen.queryByText(DOWN)).toBeNull();
+});
+
+const PLAIN = "Reconnecte-toi pour continuer.";
+const TEXT_KEPT = "Reconnecte-toi : ton texte est toujours là.";
+it.each([
+  ["/", PLAIN],
+  ["/notions/demo.b", PLAIN],
+  ["/nulle-part", PLAIN],
+  ["/exercices/X1", TEXT_KEPT],
+  ["/notions/demo.b/quiz", "Reconnecte-toi : tes choix sont toujours là."],
+])("the expired-session dialog promises only what the page keeps: %s", async (path, note) => {
+  history.replaceState(null, "", path);
+  fakeApi({ "GET /api/me": [ME, NO_SESSION] });
+  render(<App invitation={null} />);
+  await settle();
+  comeBack();
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText(/^Reconnecte-toi/).textContent).toBe(note);
+});
+
+it("after a detour by an invitation, the dialog has the way back and promises nothing", async () => {
+  await typing({ "GET /api/me": [ME], [ATTEMPTS]: [NO_SESSION], [LOGIN]: [OK] }, [
+    route("/", () => <Exercise id="X1" />, TEXT_KEPT),
+  ]);
+  click("Envoyer");
+  await screen.findByText(TEXT_KEPT);
+  expect(screen.queryByRole("button", { name: "Revenir à mon invitation" })).toBeNull();
+  location.hash = "invitation=jeton-invente";
+  fireEvent.click(await screen.findByRole("button", { name: "J'ai déjà un compte" }));
+  within(await screen.findByRole("dialog", { name: "Ta session a expiré" })).getByText(PLAIN);
+  click("Revenir à mon invitation");
+  await screen.findByRole("heading", { name: "Choisis ton mot de passe" });
+  click("J'ai déjà un compte");
+  await screen.findByRole("dialog");
+  signIn();
+  await noDialog();
+  // Not "Un compte est déjà ouvert": the invitation is forgotten.
+  await screen.findByRole("heading", { name: "Exercice X1" });
 });
