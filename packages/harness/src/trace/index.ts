@@ -17,6 +17,7 @@ export type TurnStep =
   | "unreadable"
   | "gate"
   | "diagnosis"
+  | "comparison_failed"
   | "retrieval"
   | "generate"
   | "validate"
