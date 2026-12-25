@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { errorMessage } from "../api.ts";
 import "./AuthForm.css";
+import { ignoreHeldKey } from "./held-key.ts";
 
 /** Shared by sign-in and the invitation: one request at a time, and the error in French above the button. */
 export function AuthForm(props: {
@@ -14,6 +15,8 @@ export function AuthForm(props: {
   return (
     <form
       noValidate
+      // Enter held on the button that opened this form.
+      onKeyDown={ignoreHeldKey}
       onSubmit={async (e) => {
         e.preventDefault();
         if (sending) return;

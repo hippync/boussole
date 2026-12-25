@@ -1,9 +1,9 @@
 // Sign-in, invitation, sign-out: what the student sees for each answer of the /auth routes.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { takeInvitation } from "../src/invitation.ts";
-import { fakeApi, json, late, ME, NO_SESSION } from "./helpers.ts";
+import { fakeApi, json, late, ME, me, NO_SESSION } from "./helpers.ts";
 
 const LOGIN = "POST /api/auth/login";
 const ACCEPT = "POST /api/auth/invitations/accept";
@@ -11,6 +11,41 @@ const DOWN = "Boussole ne répond pas. Réessaie dans un moment.";
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+const LOGOUT = "POST /api/auth/logout";
+const OK = json(200, { ok: true });
+const BACK = "Revenir à mon invitation";
+const HAVE_ACCOUNT = "J'ai déjà un compte";
+const NOT_VALID =
+  "Ce lien n'est plus valide : il a expiré ou a déjà servi. Si tu as déjà un compte, connecte-toi. Sinon, demande un nouveau lien.";
+const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+const passwordForm = () => screen.findByRole("heading", { name: "Choisis ton mot de passe" });
+const signInForm = () => screen.findByRole("heading", { name: "Connexion" });
+const home = () => screen.findByRole("heading", { name: "Bienvenue dans Boussole" });
+const noWayBack = () => expect(screen.queryByRole("button", { name: BACK })).toBeNull();
+const accept = () => {
+  type("Mot de passe", "un-mot-de-passe");
+  click("Créer mon compte");
+};
+/** From the invitation to the sign-in page. */
+const toSignIn = async () => {
+  await passwordForm();
+  click(HAVE_ACCOUNT);
+  await signInForm();
+};
+const signOut = async () => {
+  click("Menu");
+  click("Se déconnecter");
+  await signInForm();
+};
+/** An invitation link opened in the tab where the app already runs. */
+const openLink = async (token: string) => {
+  location.hash = `invitation=${token}`;
+  await waitFor(() => expect(location.href).not.toContain("jeton"));
+  await settle();
+};
+const tokens = (sent: { path: string; body: string }[]) =>
+  sent.filter((s) => s.path.endsWith("/accept")).map((s) => (JSON.parse(s.body) as { token: string }).token);
 
 async function signIn() {
   await screen.findByRole("heading", { name: "Connexion" });
@@ -153,23 +188,218 @@ it("reads an invitation opened in a tab where the app already runs", async () =>
   expect(location.href).not.toContain("jeton");
 });
 
-it.each([
-  ["weak_password", 400, "Choisis un mot de passe d'au moins 10 caractères."],
-  [
-    "invalid_invitation",
-    400,
-    "Ce lien n'est plus valide : il a expiré ou a déjà servi. Si tu as déjà un compte, connecte-toi. Sinon, demande un nouveau lien.",
-  ],
-  ["account_exists", 409, "Un compte existe déjà pour cette invitation. Connecte-toi."],
-])("invitation: %s", async (error, status, message) => {
-  fakeApi({ "GET /api/me": [NO_SESSION], [ACCEPT]: [json(status, { error })] });
+it("invitation: a password that is too short, then the way to sign-in", async () => {
+  fakeApi({ "GET /api/me": [NO_SESSION], [ACCEPT]: [json(400, { error: "weak_password" })] });
   render(<App invitation="jeton-invente" />);
-  await screen.findByRole("heading", { name: "Choisis ton mot de passe" });
+  await passwordForm();
   type("Mot de passe", "court");
   click("Créer mon compte");
-  expect((await screen.findByRole("alert")).textContent).toBe(message);
-  click("J'ai déjà un compte");
-  await screen.findByRole("heading", { name: "Connexion" });
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Choisis un mot de passe d'au moins 10 caractères.",
+  );
+  click(HAVE_ACCOUNT);
+  await signInForm();
+  expect(screen.queryByRole("alert")).toBeNull();
+  screen.getByRole("button", { name: BACK });
+});
+
+it.each([
+  ["invalid_invitation", 400, NOT_VALID],
+  ["account_exists", 409, "Un compte existe déjà pour cette invitation. Connecte-toi."],
+])("invitation refused (%s): the sign-in page says so, with no way back", async (error, status, message) => {
+  fakeApi({
+    "GET /api/me": [NO_SESSION, ME],
+    [ACCEPT]: [json(status, { error })],
+    [LOGIN]: [OK],
+    [LOGOUT]: [OK],
+  });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  accept();
+  const title = await signInForm();
+  expect(screen.getByRole("alert").textContent).toBe(message);
+  expect(document.activeElement).toBe(title);
+  noWayBack();
+  await signIn();
+  await home();
+  await signOut();
+  // The message was for the student before.
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("goes from the invitation to sign-in and back, then creates the account", async () => {
+  const sent = fakeApi({ "GET /api/me": [NO_SESSION, ME], [ACCEPT]: [OK], [LOGOUT]: [OK] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  const before = history.length;
+  click(HAVE_ACCOUNT);
+  // The focus on the title: a screen reader reads it, and no phone keyboard hides the way back.
+  expect(document.activeElement).toBe(await signInForm());
+  expect(document.title).toBe("Connexion · Boussole");
+  click(BACK);
+  expect(document.activeElement).toBe(await passwordForm());
+  expect(document.title).toBe("Choisis ton mot de passe · Boussole");
+  expect(history.length).toBe(before);
+  expect(location.href).not.toContain("jeton");
+  expect(localStorage.length + sessionStorage.length).toBe(0);
+  accept();
+  await home();
+  expect(tokens(sent)).toEqual(["jeton-invente"]);
+  await signOut();
+  noWayBack();
+});
+
+it("a plain sign-in page offers no invitation, and puts the focus in the first field", async () => {
+  fakeApi({ "GET /api/me": [NO_SESSION] });
+  render(<App invitation={null} />);
+  await signInForm();
+  noWayBack();
+  expect(document.activeElement).toBe(screen.getByLabelText("Courriel"));
+});
+
+it("keeps the way back when sign-in fails, and forgets the invitation once it works", async () => {
+  fakeApi({
+    "GET /api/me": [NO_SESSION, ME],
+    [LOGIN]: [json(401, { error: "invalid_credentials" }), "down", OK],
+    [LOGOUT]: [OK],
+  });
+  render(<App invitation="jeton-invente" />);
+  await toSignIn();
+  for (const message of ["Courriel ou mot de passe incorrect.", DOWN]) {
+    await signIn();
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
+    screen.getByRole("button", { name: BACK });
+  }
+  await signIn();
+  await home();
+  await signOut();
+  noWayBack();
+});
+
+it("forgets the invitation when another tab signed in meanwhile", async () => {
+  fakeApi({ "GET /api/me": [NO_SESSION, me("u2")], [LOGOUT]: [OK] });
+  render(<App invitation="jeton-invente" />);
+  await toSignIn();
+  fireEvent.focus(window);
+  await home();
+  await signOut();
+  noWayBack();
+});
+
+it("forgets the invitation when the student went back to it while the sign-in was on its way", async () => {
+  const login = late();
+  const check = late();
+  fakeApi({ "GET /api/me": [NO_SESSION, check.answer], [LOGIN]: [login.answer], [LOGOUT]: [OK] });
+  render(<App invitation="jeton-invente" />);
+  await toSignIn();
+  await signIn();
+  click(BACK);
+  await passwordForm();
+  login.arrive(OK);
+  await signInForm();
+  check.arrive(ME);
+  await home();
+  await signOut();
+  noWayBack();
+});
+
+it("forgets the invitation when the student keeps the open account", async () => {
+  fakeApi({ "GET /api/me": [ME], [LOGOUT]: [OK] });
+  render(<App invitation="jeton-invente" />);
+  await screen.findByRole("heading", { name: "Un compte est déjà ouvert" });
+  click("Garder ce compte");
+  await home();
+  await signOut();
+  noWayBack();
+});
+
+it("a second link replaces the first: an empty form, without the old error", async () => {
+  const sent = fakeApi({
+    "GET /api/me": [NO_SESSION, ME],
+    [ACCEPT]: [json(400, { error: "weak_password" }), OK],
+  });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  accept();
+  await screen.findByRole("alert");
+  await openLink("jeton-suivant");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect((screen.getByLabelText("Mot de passe") as HTMLInputElement).value).toBe("");
+  accept();
+  await home();
+  expect(tokens(sent)).toEqual(["jeton-invente", "jeton-suivant"]);
+});
+
+it("a second link opened on the sign-in page shows its own form", async () => {
+  const sent = fakeApi({ "GET /api/me": [NO_SESSION, ME], [ACCEPT]: [OK] });
+  render(<App invitation="jeton-invente" />);
+  await toSignIn();
+  await openLink("jeton-suivant");
+  await passwordForm();
+  accept();
+  await home();
+  expect(tokens(sent)).toEqual(["jeton-suivant"]);
+});
+
+it.each([
+  ["refused", json(400, { error: "invalid_invitation" }), "Choisis ton mot de passe"],
+  ["accepted", OK, "Un compte est déjà ouvert"],
+])("a late answer about the first link (%s) leaves the second one alone", async (_, answered, title) => {
+  const { answer, arrive } = late();
+  fakeApi({ "GET /api/me": [NO_SESSION, ME], [ACCEPT]: [answer] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  accept();
+  await openLink("jeton-suivant");
+  arrive(answered);
+  await settle();
+  screen.getByRole("heading", { name: title });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("the second click of a double click does nothing on the form that just opened", async () => {
+  const now = vi.spyOn(performance, "now");
+  try {
+    now.mockReturnValue(5000);
+    fakeApi({ "GET /api/me": [NO_SESSION] });
+    render(<App invitation="jeton-invente" />);
+    await passwordForm();
+    now.mockReturnValue(9000);
+    click(HAVE_ACCOUNT);
+    await signInForm();
+    const pointer = (name: string) => fireEvent.click(screen.getByRole("button", { name }), { detail: 1 });
+    now.mockReturnValue(9900);
+    pointer(BACK);
+    pointer("Se connecter");
+    await settle();
+    await signInForm();
+    expect(screen.queryByRole("alert")).toBeNull();
+    now.mockReturnValue(10100);
+    pointer(BACK);
+    await passwordForm();
+    now.mockReturnValue(11000);
+    pointer(HAVE_ACCOUNT);
+    await passwordForm();
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it.each([HAVE_ACCOUNT, BACK])("a held Enter on « %s » does not submit the next form", async (name) => {
+  fakeApi({ "GET /api/me": [NO_SESSION] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  if (name === BACK) click(HAVE_ACCOUNT);
+  click(name);
+  const field = await screen.findByLabelText("Mot de passe");
+  // Without the default action, the browser does not submit the form.
+  const press = (repeat: boolean) => {
+    const event = createEvent.keyDown(field, { key: "Enter", repeat });
+    fireEvent(field, event);
+    return event.defaultPrevented;
+  };
+  expect(press(true)).toBe(true);
+  expect(press(false)).toBe(false);
 });
 
 it("can show the password", async () => {
@@ -179,4 +409,13 @@ it("can show the password", async () => {
   expect(field.getAttribute("type")).toBe("password");
   fireEvent.click(screen.getByLabelText("Afficher le mot de passe"));
   await waitFor(() => expect(field.getAttribute("type")).toBe("text"));
+});
+
+it("another fragment in the address leaves the invitation alone", async () => {
+  fakeApi({ "GET /api/me": [NO_SESSION] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  location.hash = "autre-chose";
+  await settle();
+  await passwordForm();
 });
