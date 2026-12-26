@@ -11,13 +11,14 @@ const REFUSED = ["invalid_invitation", "account_exists"];
 
 export function Invitation(props: {
   token: string;
+  moved?: number | undefined;
   onAccepted: () => Promise<void>;
   onRefused: (error: string) => void;
   onSignIn: () => void;
 }) {
   return (
     <main className="narrow">
-      <AuthCard>
+      <AuthCard moved={props.moved}>
         <PageTitle>Choisis ton mot de passe</PageTitle>
         <p>Pour te connecter ensuite, utilise l'adresse courriel qui a reçu l'invitation.</p>
         <AuthForm

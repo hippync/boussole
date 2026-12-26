@@ -229,7 +229,9 @@ it.each([
 
 it("goes from the invitation to sign-in and back, then creates the account", async () => {
   const sent = fakeApi({ "GET /api/me": [NO_SESSION, ME], [ACCEPT]: [OK], [LOGOUT]: [OK] });
-  render(<App invitation="jeton-invente" />);
+  const logged = (["log", "info", "warn", "error", "debug"] as const).map((name) => vi.spyOn(console, name));
+  history.replaceState(null, "", "/#invitation=jeton-invente");
+  render(<App invitation={takeInvitation()} />);
   await passwordForm();
   const before = history.length;
   click(HAVE_ACCOUNT);
@@ -241,9 +243,12 @@ it("goes from the invitation to sign-in and back, then creates the account", asy
   expect(document.title).toBe("Choisis ton mot de passe · Boussole");
   expect(history.length).toBe(before);
   expect(location.href).not.toContain("jeton");
+  expect(JSON.stringify(history.state)).not.toContain("jeton");
   expect(localStorage.length + sessionStorage.length).toBe(0);
   accept();
   await home();
+  expect(JSON.stringify(logged.map((spy) => spy.mock.calls.map(String)))).not.toContain("jeton");
+  logged.forEach((spy) => spy.mockRestore());
   expect(tokens(sent)).toEqual(["jeton-invente"]);
   await signOut();
   noWayBack();
@@ -367,7 +372,6 @@ it("the second click of a double click does nothing on the form that just opened
     now.mockReturnValue(9000);
     click(HAVE_ACCOUNT);
     await signInForm();
-    const pointer = (name: string) => fireEvent.click(screen.getByRole("button", { name }), { detail: 1 });
     now.mockReturnValue(9900);
     pointer(BACK);
     pointer("Se connecter");
@@ -418,4 +422,149 @@ it("another fragment in the address leaves the invitation alone", async () => {
   location.hash = "autre-chose";
   await settle();
   await passwordForm();
+});
+
+const REFUSED = json(400, { error: "invalid_invitation" });
+const pointer = (name: string) => fireEvent.click(screen.getByRole("button", { name }), { detail: 1 });
+
+it("says that the invitation is refused even when the first check failed, and sign-in then works", async () => {
+  fakeApi({ "GET /api/me": ["down", "down", ME], [ACCEPT]: [REFUSED], [LOGIN]: [OK] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  accept();
+  await signInForm();
+  expect(screen.getByRole("alert").textContent).toBe(NOT_VALID);
+  await signIn();
+  await screen.findByText(DOWN);
+  await signIn();
+  await home();
+});
+
+it.each(["signed out", "expired"])(
+  "a refusal that arrives once another account is open says nothing to whoever comes next: %s",
+  async (end) => {
+    const { answer, arrive } = late();
+    fakeApi({ "GET /api/me": [NO_SESSION, me("u2"), NO_SESSION], [ACCEPT]: [answer], [LOGOUT]: [OK] });
+    render(<App invitation="jeton-invente" />);
+    await passwordForm();
+    accept();
+    fireEvent.focus(window);
+    await screen.findByRole("heading", { name: "Un compte est déjà ouvert" });
+    arrive(REFUSED);
+    await home();
+    if (end === "signed out") await signOut();
+    else {
+      fireEvent.focus(window);
+      await screen.findByRole("dialog");
+    }
+    expect(screen.queryByText(NOT_VALID)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    noWayBack();
+  },
+);
+
+it("a refusal message goes away when another tab signs in", async () => {
+  fakeApi({ "GET /api/me": [NO_SESSION, me("u2")], [ACCEPT]: [REFUSED], [LOGOUT]: [OK] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  accept();
+  await screen.findByText(NOT_VALID);
+  fireEvent.focus(window);
+  await home();
+  await signOut();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each([
+  ["no network", "down" as const],
+  ["a server error", json(500, { error: "internal" })],
+  ["an error that is not JSON", json(502, undefined)],
+  ["a success that is not JSON", json(200, undefined)],
+])("%s keeps the invitation: trying again works, even after a visit to sign-in", async (_, failure) => {
+  const sent = fakeApi({ "GET /api/me": [NO_SESSION, ME], [ACCEPT]: [failure, failure, OK] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  accept();
+  expect((await screen.findByRole("alert")).textContent).toBe(DOWN);
+  await passwordForm();
+  accept();
+  await waitFor(() => expect(tokens(sent)).toHaveLength(2));
+  await screen.findByRole("alert");
+  await toSignIn();
+  click(BACK);
+  await passwordForm();
+  accept();
+  await home();
+  expect(tokens(sent)).toEqual(["jeton-invente", "jeton-invente", "jeton-invente"]);
+});
+
+it("a click on a sign-in page or an invitation opened directly works at once", async () => {
+  fakeApi({
+    "GET /api/me": [NO_SESSION],
+    [LOGIN]: [json(400, { error: "bad_request" })],
+    [ACCEPT]: [json(400, { error: "bad_request" })],
+  });
+  const { unmount } = render(<App invitation={null} />);
+  await signInForm();
+  pointer("Se connecter");
+  await screen.findByText("Remplis tous les champs.");
+  unmount();
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  pointer("Créer mon compte");
+  await screen.findByText("Remplis tous les champs.");
+});
+
+it("the second click of a double click does nothing on the sign-in page a refusal opens", async () => {
+  const sent = fakeApi({ "GET /api/me": [NO_SESSION], [ACCEPT]: [REFUSED] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  accept();
+  await signInForm();
+  pointer("Se connecter");
+  await settle();
+  expect(sent.some((s) => s.path === "/api/auth/login")).toBe(false);
+});
+
+it("a refusal that arrives on a sign-in form already on screen does not stop its button", async () => {
+  const now = vi.spyOn(performance, "now");
+  try {
+    now.mockReturnValue(5000);
+    const { answer, arrive } = late();
+    fakeApi({
+      "GET /api/me": [NO_SESSION],
+      [ACCEPT]: [answer],
+      [LOGIN]: [json(400, { error: "bad_request" })],
+    });
+    render(<App invitation="jeton-invente" />);
+    await passwordForm();
+    accept();
+    await toSignIn();
+    now.mockReturnValue(9000);
+    arrive(REFUSED);
+    await screen.findByText(NOT_VALID);
+    pointer("Se connecter");
+    await screen.findByText("Remplis tous les champs.");
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it("a click works at once on the sign-in page that « Réessayer » opens", async () => {
+  const now = vi.spyOn(performance, "now");
+  try {
+    now.mockReturnValue(5000);
+    fakeApi({ "GET /api/me": ["down", NO_SESSION], [LOGIN]: [json(400, { error: "bad_request" })] });
+    render(<App invitation="jeton-invente" />);
+    await passwordForm();
+    click(HAVE_ACCOUNT);
+    await screen.findByText(DOWN);
+    now.mockReturnValue(9000);
+    click("Réessayer");
+    await signInForm();
+    pointer("Se connecter");
+    await screen.findByText("Remplis tous les champs.");
+  } finally {
+    now.mockRestore();
+  }
 });

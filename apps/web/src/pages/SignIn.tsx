@@ -9,6 +9,7 @@ export function SignIn(props: {
   note?: string;
   /** Why the invitation the student came from cannot be used: an error code. */
   refused?: string | undefined;
+  moved?: number | undefined;
   /** Back to the invitation the student came from. */
   onBack?: (() => void) | undefined;
   onSignedIn: () => Promise<string | null>;
@@ -16,7 +17,7 @@ export function SignIn(props: {
   // After an invitation, the title takes the focus: a screen reader then says that the form changed.
   const direct = !props.refused && !props.onBack;
   return (
-    <AuthCard>
+    <AuthCard moved={props.moved}>
       <PageTitle id="sign-in-title">{props.title}</PageTitle>
       {props.note && <p>{props.note}</p>}
       {props.refused && (

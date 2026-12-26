@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
-import { route } from "../src/router.tsx";
+import { navigate, route } from "../src/router.tsx";
 import { answerField, Exercise } from "./Exercise.tsx";
 import { fakeApi, json, late, ME, me, NEVER, NO_SESSION } from "./helpers.ts";
 
@@ -271,7 +271,11 @@ it.each([
   ["/notions/demo.b/quiz", "Reconnecte-toi : tes choix sont toujours là."],
 ])("the expired-session dialog promises only what the page keeps: %s", async (path, note) => {
   history.replaceState(null, "", path);
-  fakeApi({ "GET /api/me": [ME, NO_SESSION] });
+  const course = {
+    title: "Cours inventé",
+    notions: [{ id: "demo.b", title: "Notion B", prerequisites: [] }],
+  };
+  fakeApi({ "GET /api/me": [ME, NO_SESSION], "GET /api/course": [json(200, course)] });
   render(<App invitation={null} />);
   await settle();
   comeBack();
@@ -297,4 +301,55 @@ it("after a detour by an invitation, the dialog has the way back and promises no
   await noDialog();
   // Not "Un compte est déjà ouvert": the invitation is forgotten.
   await screen.findByRole("heading", { name: "Exercice X1" });
+});
+
+it("a click in the expired-session dialog works at once", async () => {
+  await typing({ "GET /api/me": [ME], [ATTEMPTS]: [NO_SESSION], [LOGIN]: [OK] });
+  click("Envoyer");
+  await screen.findByRole("dialog");
+  fireEvent.click(screen.getByRole("button", { name: "Se connecter" }), { detail: 1 });
+  await noDialog();
+});
+
+it.each([
+  [
+    "an unknown exercise",
+    "/exercices/X9",
+    { "GET /api/exercises/X9": [json(404, { error: "unknown_exercise" })] },
+  ],
+  [
+    "the quiz of an unknown notion",
+    "/notions/demo.z/quiz",
+    { "GET /api/quizzes/demo.z": [json(404, { error: "unknown_notion" })] },
+  ],
+])(
+  "the dialog promises nothing over %s, then does again on a page that keeps something",
+  async (_, path, answers) => {
+    history.replaceState(null, "", path);
+    fakeApi({ "GET /api/me": [ME, NO_SESSION, ME, NO_SESSION], ...answers });
+    render(<App invitation={null} />);
+    await screen.findByRole("heading", { name: /introuvable$/ });
+    comeBack();
+    within(await screen.findByRole("dialog")).getByText(PLAIN);
+    comeBack();
+    await noDialog();
+    act(() => navigate("/exercices/X1"));
+    await settle();
+    comeBack();
+    within(await screen.findByRole("dialog")).getByText(TEXT_KEPT);
+  },
+);
+
+it("a refusal under an expired session is said in the dialog", async () => {
+  await typing({
+    "GET /api/me": [ME],
+    [ATTEMPTS]: [NO_SESSION],
+    "POST /api/auth/invitations/accept": [json(400, { error: "invalid_invitation" })],
+  });
+  click("Envoyer");
+  await screen.findByRole("dialog");
+  location.hash = "invitation=jeton-invente";
+  fireEvent.click(await screen.findByRole("button", { name: "Créer mon compte" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("alert").textContent).toMatch(/^Ce lien n'est plus valide/);
 });

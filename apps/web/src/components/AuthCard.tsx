@@ -4,9 +4,13 @@ import { Logo } from "./Logo.tsx";
 /** The second click of a double click must not use the form that just opened. */
 const REST_MS = 1000;
 
-/** Around sign-in and the invitation, which replace each other. For a moment, a pointer does nothing; the keyboard works. */
-export function AuthCard({ children }: { children: ReactNode }) {
-  const [opened] = useState(() => performance.now());
+/**
+ * Around sign-in and the invitation, which replace each other. `moved`: when the student went from the other form to
+ * this one. For a moment after that, a pointer does nothing; the keyboard works. A form opened directly works at once.
+ */
+export function AuthCard({ moved, children }: { moved?: number | undefined; children: ReactNode }) {
+  // Kept from the opening: a refusal that arrives on a sign-in form already on screen does not stop it.
+  const [opened] = useState(moved ?? -Infinity);
   return (
     <div
       className="card"

@@ -11,6 +11,7 @@ import {
   type Api,
   ApiContext,
   ExpiredContext,
+  NothingKeptContext,
   type SignOut,
   SignOutContext,
   UserContext,
@@ -31,15 +32,17 @@ type Session =
 
 /**
  * The invitation of the link, in memory only. `atSignIn`: the student went to sign-in and can come back. Once it has
- * served or was refused, the token is gone.
+ * served or was refused, the token is gone. `moved`: when the student last went from one form to the other.
  */
-type Invited = { token: string | null; atSignIn: boolean; refused?: string } | null;
+type Invited = { token: string | null; atSignIn: boolean; moved?: number; refused?: string } | null;
 
 export function App({ invitation, routes = ROUTES }: { invitation: string | null; routes?: typeof ROUTES }) {
   const [invited, setInvited] = useState<Invited>(
     invitation === null ? null : { token: invitation, atSignIn: false },
   );
   const [session, setSession] = useState<Session>({ state: "loading" });
+  /** The page on screen says that there is nothing at this address. */
+  const [nothingKept, setNothingKept] = useState(false);
   const path = usePath();
 
   /** The latest /me check: the only one that counts, so a late answer changes nothing. Gives its error code. */
@@ -68,8 +71,6 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
         owner.current = me.data.user_id;
         keepDraftsOf(me.data.user_id);
         setSession({ state: "signed_in", userId: me.data.user_id, expired: false });
-        // An account is open: only an invitation on screen is still offered, not one left behind a sign-in form.
-        setInvited((i) => (i?.atSignIn ? null : i));
         return null;
       }
       const { error } = me;
@@ -149,6 +150,13 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
     };
   }, []);
 
+  const open = session.state === "signed_in" && !session.expired;
+  useEffect(() => {
+    // An account is open: only an invitation on screen is still offered, not one left behind a sign-in form. A refusal,
+    // even one that arrives now, is not for the next student.
+    if (open && invited?.atSignIn) setInvited(null);
+  }, [open, invited]);
+
   const expired = session.state === "signed_in" && session.expired;
   useEffect(() => {
     if (expired) return;
@@ -168,12 +176,17 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
         // Another link starts afresh.
         key={token}
         token={token}
+        moved={invited?.moved}
         onAccepted={async () => {
           await refresh();
           replaceInvitation(null);
         }}
-        onRefused={(refused) => replaceInvitation({ token: null, atSignIn: true, refused })}
-        onSignIn={() => setInvited({ token, atSignIn: true })}
+        onRefused={(refused) => {
+          replaceInvitation({ token: null, atSignIn: true, moved: performance.now(), refused });
+          // The server answers again: the check that failed no longer hides the sign-in page.
+          setSession((s) => (s.state === "failed" ? { state: "signed_out" } : s));
+        }}
+        onSignIn={() => setInvited({ token, atSignIn: true, moved: performance.now() })}
       />
     );
   }
@@ -188,7 +201,9 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
     );
   const signIn = {
     refused: invited?.refused,
-    onBack: token === null ? undefined : () => setInvited({ token, atSignIn: false }),
+    moved: invited?.moved,
+    onBack:
+      token === null ? undefined : () => setInvited({ token, atSignIn: false, moved: performance.now() }),
     onSignedIn: () => {
       replaceInvitation(null);
       return refresh();
@@ -204,7 +219,7 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
   const found = routes.map((match) => match(path)).find((match) => match !== null);
   const page = found?.page ?? <NotFound />;
   // Behind an invitation, the page was closed: what it held may be gone.
-  const kept = invited === null ? found?.kept : undefined;
+  const kept = invited === null && !nothingKept ? found?.kept : undefined;
   return (
     <>
       {/* Another page or another account starts afresh. */}
@@ -212,7 +227,9 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
         <SignOutContext value={signOut}>
           <UserContext value={session.userId}>
             <PageApi connect={(onScreen) => callApi(session.userId, onScreen)}>
-              <ExpiredContext value={session.expired}>{page}</ExpiredContext>
+              <ExpiredContext value={session.expired}>
+                <NothingKeptContext value={setNothingKept}>{page}</NothingKeptContext>
+              </ExpiredContext>
             </PageApi>
           </UserContext>
         </SignOutContext>
