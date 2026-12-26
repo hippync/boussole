@@ -1008,6 +1008,9 @@ describe("safeguards", () => {
     const { body } = await send(a, "/exercises/X1/messages", { text: "Une question ?" }, s.cookie);
     expect(body).toMatchObject({ refusal: true });
     expect(body.reply).toContain(REPLIES.limit);
+    // The page tells this refusal, which can hold another exercise's hint, from the others by its second paragraph.
+    expect(body.reply.split("\n\n")).toHaveLength(2);
+    for (const other of [REPLIES.gradedWork, REPLIES.injection]) expect(other).not.toContain("\n\n");
     // A borderline attempt is not sent to the judge either.
     const attempt = await send(a, "/exercises/X1/attempts", { text: "serveur" }, s.cookie);
     expect(attempt.body).toMatchObject({ reply: REPLIES.notReal, answer_check: "not_checked" });

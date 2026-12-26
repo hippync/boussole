@@ -1,8 +1,11 @@
-import { type Ref, useState } from "react";
+import { type Ref, useRef, useState } from "react";
 import { TEXTS } from "../pages/exercise-texts.ts";
 import { FeedbackPanel } from "./FeedbackPanel.tsx";
 import { ignoreHeldKey } from "./held-key.ts";
 import "./QuestionBox.css";
+
+/** The second press of a double click, or a second tap, lands on the card that has just opened. */
+const OPENING_MS = 1000;
 
 /** A question and its reply. */
 export interface Asked {
@@ -35,14 +38,28 @@ export function QuestionBox(props: {
 }) {
   const { asked } = props;
   const [open, setOpen] = useState(false);
+  const openedAt = useRef(0);
   if (!open)
     return (
-      <button className="ask-question" onClick={() => setOpen(true)}>
+      <button
+        className="ask-question"
+        onClick={() => {
+          openedAt.current = Date.now();
+          setOpen(true);
+        }}
+      >
         {TEXTS.ask}
       </button>
     );
   return (
-    <section className="card question-box" aria-labelledby="question-title">
+    <section
+      className="card question-box"
+      aria-labelledby="question-title"
+      // Keeps the focus in the box; a click still works.
+      onMouseDown={(e) => {
+        if (Date.now() - openedAt.current < OPENING_MS) e.preventDefault();
+      }}
+    >
       <h2 id="question-title">{TEXTS.ask}</h2>
       <label htmlFor="question">{TEXTS.question}</label>
       <textarea

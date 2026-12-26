@@ -69,7 +69,9 @@ function Loaded({ read }: { read: ExerciseView }) {
   /** The right answer, once given: the box is closed until the page is opened again. */
   const [solved, setSolved] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<Action | null>(null);
-  const [error, setError] = useState<{ action: Action; text: string } | null>(null);
+  /** Of an attempt or a hint request: it may say to look at the checks left, so a question leaves it there. */
+  const [error, setError] = useState<string | null>(null);
+  const [questionError, setQuestionError] = useState<string | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   /** Counts the replies: each one gets a panel of its own. */
   const [turns, setTurns] = useState(0);
@@ -103,13 +105,14 @@ function Loaded({ read }: { read: ExerciseView }) {
   const send = async (action: Action) => {
     if (sending.current) return;
     if (action === "messages" && question.trim() === "") {
-      setError({ action, text: TEXTS.noQuestion });
+      setQuestionError(TEXTS.noQuestion);
       questionField.current?.focus();
       return;
     }
     sending.current = true;
     setWaiting(action);
-    setError(null);
+    setQuestionError(null);
+    if (action !== "messages") setError(null);
     const body = { attempts: { text }, hints: {}, messages: { text: question } }[action];
     const turn = await api<TutorReply>(`${path}/${action}`, body);
     // An attempt whose answer was lost may still have used a check. A question changes neither checks nor hints.
@@ -136,7 +139,8 @@ function Loaded({ read }: { read: ExerciseView }) {
           if (readDraft(userId, id) === text) writeDraft(userId, id, "");
         }
       }
-    } else if (turn.error !== "unauthenticated") setError({ action, text: turnError(turn.error, action) });
+    } else if (turn.error !== "unauthenticated")
+      (action === "messages" ? setQuestionError : setError)(turnError(turn.error, action));
     setWaiting(null);
     setResting(true);
   };
@@ -196,9 +200,9 @@ function Loaded({ read }: { read: ExerciseView }) {
             </>
           )}
           <p role="status">{waiting && waiting !== "messages" && TEXTS.waiting[waiting]}</p>
-          {error && error.action !== "messages" && (
+          {error && (
             <p role="alert" className="warn">
-              {error.text}
+              {error}
             </p>
           )}
           <QuestionBox
@@ -209,7 +213,7 @@ function Loaded({ read }: { read: ExerciseView }) {
             asking={waiting === "messages"}
             waiting={waiting !== null}
             resting={resting}
-            error={error?.action === "messages" ? error.text : null}
+            error={questionError}
             asked={asked}
             onSubmit={() => void send("messages")}
             onOpenHint={() => setGoToHint(true)}
@@ -246,11 +250,13 @@ function withoutHint(reply: string, hint: string | undefined): string | null {
 function whatWasAnswered(reply: TutorReply, view: ExerciseView): Omit<Asked, "turn" | "question"> {
   const other = reply.exercise_id !== view.id ? reply.exercise_id : null;
   const hint = other === null ? view.hints.at(-1) : undefined;
+  // A refusal is one paragraph about no exercise, except the hourly limit: a hint or a guiding question follows it.
+  const general = reply.refusal && !reply.reply.includes("\n\n");
   const cut = withoutHint(reply.reply, hint?.body);
   return {
     title: reply.refusal ? TEXTS.refused : TEXTS.answer,
     text: cut === null ? reply.reply : cut || TEXTS.onlyHint,
-    note: other === null ? null : TEXTS.otherExercise(other),
+    note: other === null || general ? null : TEXTS.otherExercise(other),
     hint: cut === null || !hint ? null : TEXTS.sameHint(hint.level),
   };
 }

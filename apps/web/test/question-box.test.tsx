@@ -96,6 +96,25 @@ it("opens with a button, so only the attempt box shows at first, and goes to its
   expect(screen.queryByRole("button", { name: "Poser une question" })).toBeNull();
 });
 
+it("a second press just after opening does not take the focus out of the box; later ones do as usual", async () => {
+  await openPage({});
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    fireEvent.click(button("Poser une question"));
+    const pressed = () => [screen.getByRole("heading", { name: "Poser une question" }), box(), ask()];
+    vi.advanceTimersByTime(450);
+    // False: the browser is told not to move the focus.
+    expect(pressed().map((target) => fireEvent.mouseDown(target))).toEqual([false, false, false]);
+    // Only the focus: the button itself works at once.
+    fireEvent.click(ask());
+    card().getByRole("alert");
+    vi.advanceTimersByTime(600);
+    expect(pressed().map((target) => fireEvent.mouseDown(target))).toEqual([true, true, true]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("no check left: a question can still be asked, and nothing points to the attempt box", async () => {
   await open({ [GET]: [json(200, { ...VIEW, checks_left: 0 })], [ASK]: [json(200, REPLY)] });
   expect(card().queryByText(/Ta tentative/)).toBeNull();
@@ -105,7 +124,7 @@ it("no check left: a question can still be asked, and nothing points to the atte
 });
 
 it("a right answer: the card stays, with the last reply and the question being written", async () => {
-  await open({
+  const sent = await open({
     [ASK]: [json(200, REPLY)],
     [ATTEMPT]: [json(200, { ...REPLY, reply: "C'est juste.", answer_check: "correct" })],
   });
@@ -113,9 +132,11 @@ it("a right answer: the card stays, with the last reply and the question being w
   fireEvent.click(ask());
   await screen.findByText(ANSWER);
   await ready();
+  type(attemptBox(), TEXT);
   type(box(), "Et le mât ?");
   fireEvent.click(submit());
   await screen.findByRole("heading", { name: "Réponse juste" });
+  expect(sent.find((s) => s.path.endsWith("/attempts"))?.body).toBe(JSON.stringify({ text: TEXT }));
   card().getByText(ANSWER);
   expect(box().value).toBe("Et le mât ?");
   expect(card().queryByText(/Ta tentative/)).toBeNull();
@@ -175,6 +196,15 @@ it("a reply that is only the hint already unlocked: leads to it instead of showi
   await waitFor(() => expect(document.activeElement?.textContent).toContain(HINT_1.body));
 });
 
+it("a reply that is only the worked example: leads to it by its name", async () => {
+  const example = { level: 3, body: "Un autre fanion, pas à pas." };
+  const view: ExerciseView = { ...AT_1, hint_level: 3, hints: [HINT_1, example] };
+  await asked(json(200, { ...REPLY, reply: example.body, hint_level: 3 }), view);
+  await screen.findByRole("heading", { name: "Réponse à ta question" });
+  fireEvent.click(card().getByRole("button", { name: "Relire l'exemple guidé" }));
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("Exemple guidé"));
+});
+
 it("the hourly limit: the server's text without the hint it ends with", async () => {
   const reply = `Beaucoup de messages.\n\n${HINT_1.body}`;
   await asked(json(200, { ...REPLY, reply, hint_level: 1, refusal: true }), AT_1);
@@ -186,10 +216,37 @@ it("the hourly limit: the server's text without the hint it ends with", async ()
 
 it("a question about another exercise: says which, and shows that exercise's hint whole", async () => {
   // The same words as this exercise's hint: they still belong to the other one.
-  await asked(json(200, { ...REPLY, reply: HINT_1.body, hint_level: 1, exercise_id: "X2" }), AT_1);
+  await open({
+    [GET]: [json(200, AT_1)],
+    [ASK]: [json(200, { ...REPLY, reply: HINT_1.body, hint_level: 2, checks_left: 1, exercise_id: "X2" })],
+  });
+  const before = ladder();
+  type(box(), QUESTION);
+  fireEvent.click(ask());
   await screen.findByText("Cette réponse porte sur l'exercice X2.");
   card().getByText(HINT_1.body);
   expect(screen.queryByRole("button", { name: "Relire l'indice 1" })).toBeNull();
+  expect(ladder()).toBe(before);
+  screen.getByText("Vérifications restantes : 4 sur 5");
+});
+
+it("a refusal names the other exercise only when it comes with that one's hint or guiding question", async () => {
+  const refusal = { ...REPLY, refusal: true, exercise_id: "X2" };
+  await open({
+    [ASK]: [
+      json(200, { ...refusal, reply: "Je ne peux pas faire ce travail." }),
+      json(200, { ...refusal, reply: "Beaucoup de messages.\n\nRegarde la bouée." }),
+    ],
+  });
+  type(box(), QUESTION);
+  fireEvent.click(ask());
+  await card().findByText("Je ne peux pas faire ce travail.");
+  expect(screen.queryByText(/Cette réponse porte sur/)).toBeNull();
+  await ready();
+  type(box(), QUESTION);
+  fireEvent.click(ask());
+  await card().findByText("Regarde la bouée.");
+  card().getByText("Cette réponse porte sur l'exercice X2.");
 });
 
 it.each([
@@ -236,6 +293,32 @@ it("an attempt's error stays out of the card", async () => {
   await screen.findByRole("alert");
   expect(card().queryByRole("alert")).toBeNull();
 });
+
+it.each([
+  ["an attempt", ATTEMPT, submit],
+  ["a hint request", HINT, askHint],
+])(
+  "a question, blank or not, leaves the error of %s alone and replaces only its own",
+  async (_, route, first) => {
+    await open({ [route]: ["down"], [ASK]: ["down", json(200, REPLY)] });
+    fireEvent.click(first());
+    const { textContent } = await screen.findByRole("alert");
+    await ready();
+    const alerts = () => screen.getAllByRole("alert").map((a) => a.textContent);
+    fireEvent.click(ask());
+    expect(alerts()).toEqual([textContent, "Écris d'abord ta question."]);
+    type(box(), QUESTION);
+    fireEvent.click(ask());
+    expect(alerts()).toEqual([textContent]);
+    await waitFor(() =>
+      expect(alerts()).toEqual([textContent, expect.stringContaining("tu peux la renvoyer")]),
+    );
+    await ready();
+    fireEvent.click(ask());
+    await screen.findByText(ANSWER);
+    expect(alerts()).toEqual([textContent]);
+  },
+);
 
 it("session expired: the sign-in dialog, the question kept under it", async () => {
   await asked(NO_SESSION);
