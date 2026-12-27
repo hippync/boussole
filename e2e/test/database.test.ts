@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { e2eDbName, refuseRemote, refuseWrongName, withDatabase } from "../src/database.ts";
+import type { Sql } from "@boussole/db";
+import { describe, expect, it, vi } from "vitest";
+import { createDatabase, e2eDbName, refuseRemote, refuseWrongName, withDatabase } from "../src/database.ts";
 
 describe("the database of the browser test", () => {
   it("has a name of its own for each worktree", () => {
@@ -17,6 +18,49 @@ describe("the database of the browser test", () => {
     expect(
       withDatabase("postgres://me:p%40ss@localhost:5433/boussole?sslmode=disable", "boussole_e2e_1"),
     ).toBe("postgres://me:p%40ss@localhost:5433/boussole_e2e_1?sslmode=disable");
+  });
+
+  it("works with a password the client reads and `new URL` does not", () => {
+    expect(withDatabase("postgres://me:se#cret@localhost:5433/boussole", "boussole_e2e_1")).toBe(
+      "postgres://me:se#cret@localhost:5433/boussole_e2e_1",
+    );
+  });
+
+  // The client would use this database, whatever the path says.
+  it.each(["?dbname=boussole", "/x?sslmode=disable&dbname=boussole", "/x?dbname=boussole_e2e_2"])(
+    "refuses an address that names its database in %s, without quoting it",
+    (end) => {
+      const change = () => withDatabase(`postgres://me:se#cret@localhost:5433${end}`, "boussole_e2e_1");
+      expect(change).toThrow(/dbname/);
+      expect(change).not.toThrow(/cret/);
+    },
+  );
+
+  it.each(["DROP", "CREATE"])("gives its connection back and says why when %s fails", async (failing) => {
+    const release = vi.fn();
+    const connection = Object.assign(async () => [{ free: true }], {
+      release,
+      unsafe: async (query: string) => {
+        if (query.startsWith(failing)) throw new Error("being accessed by other users");
+      },
+    });
+    const admin = { reserve: async () => connection } as unknown as Sql;
+    await expect(createDatabase(admin, "boussole_e2e_1234abcd")).rejects.toThrow(/other users/);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("gives its connection back when the last DROP fails", async () => {
+    const release = vi.fn();
+    const connection = Object.assign(async () => [{ free: true }], {
+      release,
+      unsafe: async (query: string) => {
+        if (query.includes("FORCE")) throw new Error("server closed");
+      },
+    });
+    const admin = { reserve: async () => connection } as unknown as Sql;
+    const { drop } = await createDatabase(admin, "boussole_e2e_1234abcd");
+    await expect(drop()).rejects.toThrow(/server closed/);
+    expect(release).toHaveBeenCalledOnce();
   });
 
   it.each([

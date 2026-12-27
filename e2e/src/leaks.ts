@@ -87,7 +87,16 @@ const ROUTES: [method: string, path: RegExp, fields: string[]][] = [
   ],
 ];
 
-/** Everything wrong with a response: a locked text anywhere in it, or an API reply with an unknown field. */
+/** The headers the site and the API are known to send. */
+const HEADERS = [
+  ...["cache-control", "connection", "content-length", "content-type", "date", "etag", "keep-alive"],
+  ...["last-modified", "set-cookie", "transfer-encoding", "vary"],
+  // On the files of the built site only, by `vite preview`.
+  ...["access-control-allow-origin", "content-encoding"],
+];
+const COOKIE = "boussole_session";
+
+/** Everything wrong with a response: a locked text anywhere in it, an unknown header or cookie, or an unknown field. */
 export function problemsOf(answer: Answer, locked: Locked): string[] {
   const { pathname } = new URL(answer.url);
   const name = `${answer.method} ${pathname}`;
@@ -95,6 +104,14 @@ export function problemsOf(answer: Answer, locked: Locked): string[] {
     ...leaksIn(`${name} (address)`, answer.url, locked),
     ...leaksIn(`${name} (headers)`, JSON.stringify(answer.headers), locked),
     ...leaksIn(`${name} (body)`, answer.body.toString("utf8"), locked),
+    ...Object.keys(answer.headers)
+      .filter((header) => !HEADERS.includes(header.toLowerCase()))
+      .map((header) => `${name} has an unknown header: ${header}`),
+    // Playwright gives several cookies one per line.
+    ...(answer.headers["set-cookie"]?.split("\n") ?? [])
+      .map((cookie) => cookie.split("=")[0] ?? "")
+      .filter((cookie) => cookie !== COOKIE)
+      .map((cookie) => `${name} sets an unknown cookie: ${cookie}`),
   ];
   return pathname.startsWith("/api/")
     ? [...problems, ...unknownFields(answer.method, pathname.slice("/api".length), answer.body)]

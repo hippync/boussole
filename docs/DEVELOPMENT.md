@@ -84,18 +84,22 @@ pnpm --filter @boussole/e2e exec playwright install --only-shell chromium   # on
 pnpm e2e
 ```
 
+On Linux, add `--with-deps` to the install line if the browser misses system libraries.
+
 It plays the student path in Chromium (#87), three times: by touch at 390 px, by mouse at 1280 px and by keyboard alone at 1280 px. It has its own CI job, `pnpm e2e`, and is not part of `pnpm check`, so that nobody needs a browser for `pnpm check`.
 
 - **What runs:** the built site, and the API of `pnpm dev:fake`, on free ports. Never a real model.
-- **Data:** an invented course (`e2e/src/course.ts`) in a database named `boussole_e2e_<hash>`, on the server of `.env`. It is made at the start and dropped at the end. After a killed run it stays, and the next run in the same worktree replaces it. One run at a time per worktree.
-- **Leaks:** the test reads every response before the page gets it, and at each step the page, its storage, cookies and console. The hidden texts of the course hold marks; the test itself unlocks each one when the course allows it. An API reply may hold only the fields listed in `e2e/src/leaks.ts`: a new route or field must be added there.
-- **What fails it:** a leak, a finding of axe that is serious or critical, a target under 44 px, a key or focus that does not work, a sideways scroll, a console error. Other findings of axe are only printed.
+- **Data:** an invented course (`e2e/src/course.ts`) in a database named `boussole_e2e_<hash>`, on the server of `.env`. It is made at the start and dropped at the end. After a killed run, it and a temporary folder stay, and the next run in the same worktree removes them. One run at a time per worktree.
+- **Leaks:** the test reads every response before the page gets it, and at each step the page, its storage, cookies and console. Every sentence of the hidden texts of the course holds a mark; the test itself unlocks each one when the course allows it. An API reply may hold only the fields listed in `e2e/src/leaks.ts`: a new route or field must be added there, and so must a new response header or cookie.
+- **What fails it:** a leak, a finding of axe that is serious or critical, a target under 44 px or under something else, a key that does not work, a focus that cannot be seen, a sideways scroll, a console error. Other findings of axe are only printed.
 - **No fixed wait, no second try.** Presses in the three places named in `e2e/src/hand.ts` are repeated for 3 s at most, because the site ignores them for 1 s on purpose.
 - **Options** go to Playwright: `pnpm e2e --project keyboard`.
 
-**When it fails**, `e2e/test-results/` holds a screenshot, a text report and a trace: `pnpm --filter @boussole/e2e exec playwright show-trace <trace.zip>`. In CI, they are the `e2e-failure` file of the run, kept 7 days. Anyone can download it, so the test must only ever hold invented data.
+**When it fails**, `e2e/test-results/` holds a screenshot, a text report and a trace: `pnpm --filter @boussole/e2e exec playwright show-trace <trace.zip>`. This viewer needs a full browser: Chrome, Edge, or Chromium installed without `--only-shell`. In CI, they are the `e2e-failure` file of the run, kept 7 days. Anyone can download it, so the test must only ever hold invented data.
 
 **Not covered:** Safari and a real iPhone. 390 px is Chromium with touch.
+
+**Several worktrees at once:** runs started at the same moment can fail with "tuple concurrently updated". Run it again.
 
 The job is not a required check. If it is ever made one, remove it from the "Protect main" ruleset before a revert of this test: otherwise every PR waits for a job that no longer exists.
 

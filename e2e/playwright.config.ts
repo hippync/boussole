@@ -29,6 +29,6 @@ export default defineConfig({
     { name: "touch", use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
     { name: "mouse", use: desktop },
     { name: "keyboard", use: desktop },
-    { name: "leak-check", testMatch: "leak-check.e2e.ts", use: desktop },
-  ].map((project) => ({ testIgnore: project.testMatch ? [] : "leak-check.e2e.ts", ...project })),
+    { name: "checks", testMatch: "*-check.e2e.ts", use: desktop },
+  ].map((project) => ({ testIgnore: project.testMatch ? [] : "*-check.e2e.ts", ...project })),
 });

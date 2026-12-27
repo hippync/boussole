@@ -105,15 +105,45 @@ export function keyboard(page: Page): Hand {
   };
 }
 
-/** Runs in the page. The element that has the focus without showing it, or outside the screen; null when all is well. */
-function focusNotShown(): string | null {
+/**
+ * Runs in the page. The element that has the focus without a student seeing it; null when all is well. Seen: on screen,
+ * with an outline of 2 px or more and 3:1 against what is behind it (WCAG 1.4.11). Plain backgrounds only, not images.
+ */
+export function focusNotShown(): string | null {
   const element = document.activeElement;
   // After the last stop, the focus leaves the page before it comes back to the first.
   if (!element || element === document.body) return null;
-  const { outlineStyle, outlineWidth } = getComputedStyle(element);
+
+  const rgba = (color: string) => {
+    const [r = 0, g = 0, b = 0, a = 1] = (color.match(/[\d.]+/g) ?? []).map(Number);
+    return { rgb: [r, g, b], a };
+  };
+  const luminance = (rgb: number[]) => {
+    const [r = 0, g = 0, b = 0] = rgb.map((v) =>
+      v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+    );
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  // The outline is drawn outside the element: over the first box around it that has a colour.
+  let around = element.parentElement;
+  while (around && rgba(getComputedStyle(around).backgroundColor).a === 0) around = around.parentElement;
+  const behind = around ? rgba(getComputedStyle(around).backgroundColor).rgb : [255, 255, 255];
+
+  const { outlineStyle, outlineWidth, outlineColor, clipPath } = getComputedStyle(element);
+  const { rgb, a } = rgba(outlineColor);
+  const drawn = luminance(rgb.map((v, i) => v * a + (behind[i] ?? 0) * (1 - a)));
+  const [light = 0, dark = 0] = [drawn, luminance(behind)].sort((x, y) => y - x);
   const box = element.getBoundingClientRect();
-  const onScreen = box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
-  return outlineStyle !== "none" && parseFloat(outlineWidth) >= 2 && onScreen
-    ? null
-    : element.outerHTML.slice(0, 200);
+  const seen =
+    outlineStyle !== "none" &&
+    parseFloat(outlineWidth) >= 2 &&
+    (light + 0.05) / (dark + 0.05) >= 3 &&
+    element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+    clipPath === "none" &&
+    Math.min(box.width, box.height) > 1 &&
+    box.bottom > 0 &&
+    box.top < innerHeight &&
+    box.right > 0 &&
+    box.left < innerWidth;
+  return seen ? null : element.outerHTML.slice(0, 200);
 }

@@ -23,10 +23,16 @@ export function refuseRemote(url: string): void {
     throw new Error("The browser test needs a database on this machine: check .env.");
 }
 
+/**
+ * The same address with another database. Cut by hand, as the client does: `new URL` refuses a password with a "#", and
+ * its error quotes the whole address.
+ */
 export function withDatabase(url: string, name: string): string {
-  const address = new URL(url);
-  address.pathname = `/${name}`;
-  return address.href;
+  const address = url.replace(/^([^:]*:\/\/[^/?]*)(?:\/[^?]*)?/, `$1/${name}`);
+  // What the client would really use: a `?dbname=` wins over the path. Opens no connection.
+  if (connect(address).options.database !== name)
+    throw new Error("A database address of .env names its database in an option: remove dbname from it.");
+  return address;
 }
 
 /** Makes `name` afresh. `drop` removes it. `admin` writes nothing to its own database; it only holds the lock. */
@@ -42,12 +48,21 @@ export async function createDatabase(admin: Sql, name: string): Promise<{ drop: 
     throw new Error("Another pnpm e2e is running in this worktree: wait for it to end.");
   }
   // CREATE and DROP DATABASE take no bind parameter; the name was checked above.
-  await connection.unsafe(`DROP DATABASE IF EXISTS "${name}"`);
-  await connection.unsafe(`CREATE DATABASE "${name}"`);
+  try {
+    await connection.unsafe(`DROP DATABASE IF EXISTS "${name}"`);
+    await connection.unsafe(`CREATE DATABASE "${name}"`);
+  } catch (e) {
+    // A connection that is kept would hold up the clean-up for ever, and the error with it.
+    connection.release();
+    throw e;
+  }
   return {
     drop: async () => {
-      await connection.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-      connection.release();
+      try {
+        await connection.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      } finally {
+        connection.release();
+      }
     },
   };
 }

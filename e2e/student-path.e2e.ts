@@ -2,13 +2,14 @@
 // touch at 390 px, by mouse at 1280 px, and by keyboard alone at 1280 px. Never on a real model.
 import { expect, type Locator, test } from "@playwright/test";
 import {
-  FEEDBACK,
-  hint,
+  COMPARISON,
   HONEY,
   KNOWN_WRONG,
+  markOf,
   MAX_CHECKS,
   QUIZ,
   SECRETS,
+  textOf,
   TOOLS,
   UNKNOWN_WRONG,
   VISIT,
@@ -124,9 +125,11 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
   await test.step("a wrong attempt: feedback and hint 1", async () => {
     seen.unlock("feedback 1", "hint R1 1");
     await submit(KNOWN_WRONG, "À revoir");
-    await expect(page.getByText(FEEDBACK)).toBeVisible();
-    await expect(place(1)).toContainText(hint("R1", 1));
+    await expect(page.getByText(textOf("feedback 1"))).toBeVisible();
+    await expect(place(1)).toContainText(markOf("hint R1 1"));
     await ladderIs(1, 1);
+    // From hint level 2 only: in the replies, the title of the comparison is still locked.
+    await expect(page.getByText("Forme attendue", { exact: true })).toHaveCount(0);
     await hand.press(button("Indice 1 débloqué : le lire"));
     await focusOn(place(1));
     await rested(send);
@@ -155,9 +158,10 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
 
   await test.step("a wrong attempt later: hint 2 and the comparison", async () => {
     await student.letTimePass("R1");
-    seen.unlock("hint R1 2");
+    seen.unlock("hint R1 2", "the comparison");
     await submit(UNKNOWN_WRONG, "À revoir");
-    await expect(place(2)).toContainText(hint("R1", 2));
+    await expect(place(2)).toContainText(markOf("hint R1 2"));
+    await expect(says(COMPARISON)).toBeVisible();
     await expect(page.getByText("Forme attendue", { exact: true })).toHaveCount(3);
     await expect(page.getByText("3 éléments", { exact: true })).toHaveCount(3);
     await ladderIs(2, 3);
@@ -168,8 +172,8 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
   await test.step("a reload in the middle of the ladder keeps the student's state", async () => {
     await page.reload();
     await expect(title("Exercice R1")).toBeVisible();
-    await expect(place(1)).toContainText(hint("R1", 1));
-    await expect(place(2)).toContainText(hint("R1", 2));
+    await expect(place(1)).toContainText(markOf("hint R1 1"));
+    await expect(place(2)).toContainText(markOf("hint R1 2"));
     await ladderIs(2, 3);
     await expect(attempt).toHaveValue(UNKNOWN_WRONG);
     // Said on the page beforehand: the comparison does not survive.
@@ -183,7 +187,7 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
     await submit(UNKNOWN_WRONG, "À revoir");
     await expect(page.getByText(FAKE_ANSWER)).toBeVisible();
     const example = page.getByRole("region", { name: "Exemple guidé" });
-    await expect(example).toContainText(hint("R1", 3));
+    await expect(example).toContainText(markOf("hint R1 3"));
     await ladderIs(3, 4);
     await hand.press(button("Exemple guidé débloqué : le lire"));
     await focusOn(says("Exemple guidé"));
@@ -209,18 +213,28 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
   const option = (q: (typeof QUIZ)[number], name: string) =>
     page.getByRole("group", { name: q.text }).getByRole("radio", { name, exact: true });
   const validate = button("Valider mes réponses");
+  /** The correction of a question names the right option and the one the student chose, and no other. */
+  const corrected = async (q: (typeof QUIZ)[number], chosen: string) => {
+    const card = page.getByRole("region", { name: `Question ${questions.indexOf(q) + 1} sur 3` });
+    await expect(card.getByRole("listitem")).toHaveText(
+      q.options.map((o) => o + (o === chosen ? "Ta réponse" : "") + (o === right(q) ? "Bonne réponse" : "")),
+    );
+    await expect(card).toContainText(textOf(`why ${q.id}`));
+  };
   const score = (text: string) => page.getByRole("heading", { level: 2, name: text });
+
+  const [first, second, third] = questions;
+  if (!first || !second || !third) throw new Error("The quiz has 3 questions");
+  const mistaken = second.options.find((o) => o !== right(second)) ?? "";
 
   await test.step("the quiz: nothing is sent while a question has no answer", async () => {
     await focusOn(title(`Quiz : ${VISIT.title}`));
     await check("quiz");
-    const [first, second, third] = questions;
-    if (!first || !second || !third) throw new Error("The quiz has 3 questions");
     await hand.choose(option(first, right(first)));
     await hand.press(validate);
     await expect(page.getByRole("alert")).toHaveText("Il manque des réponses : questions 2 et 3.");
     await check("quiz, refused");
-    await hand.choose(option(second, second.options.find((o) => o !== right(second)) ?? ""));
+    await hand.choose(option(second, mistaken));
     await hand.choose(option(third, DONT_KNOW));
     await seen.look();
   });
@@ -229,7 +243,9 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
     seen.unlock(...questions.map((q) => `why ${q.id}`));
     await hand.press(validate);
     await focusOn(score("1 bonne réponse sur 3"));
-    for (const q of questions) await expect(page.getByText(`Zqexplication ${q.id}`)).toBeVisible();
+    await corrected(first, right(first));
+    await corrected(second, mistaken);
+    await corrected(third, DONT_KNOW);
     await expect(page.getByRole("heading", { name: /Question 2 sur 3 : À revoir/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: /Question 3 sur 3 : Tu as répondu/ })).toBeVisible();
     const after = page.getByRole("region", { name: "Et maintenant ?" }).getByRole("link");
@@ -247,6 +263,7 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
     for (const q of questions) await hand.choose(option(q, right(q)));
     await hand.press(validate);
     await focusOn(score("3 bonnes réponses sur 3"));
+    for (const q of questions) await corrected(q, right(q));
     await check("quiz, mastered");
     await pressAgain(hand, "the links after a correction", link(`Notion 2 : ${HONEY.title}`), () =>
       expect(title(HONEY.title)).toBeVisible({ timeout: 100 }),

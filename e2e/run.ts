@@ -2,7 +2,7 @@
 // It makes its own database and two servers on free ports, and removes all of it at the end, also after a failure.
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,7 +82,11 @@ async function main(): Promise<number> {
   const database = await createDatabase(admin, name);
   cleanups.push(database.drop);
 
-  const folder = mkdtempSync(join(tmpdir(), "boussole-e2e-"));
+  // What a killed run of this worktree left: the lock of createDatabase says that none is running.
+  const folders = `${name}-`;
+  for (const left of readdirSync(tmpdir()).filter((entry) => entry.startsWith(folders)))
+    rmSync(join(tmpdir(), left), { recursive: true, force: true });
+  const folder = mkdtempSync(join(tmpdir(), folders));
   cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
   const pack = join(folder, "pack");
   const site = join(folder, "site");

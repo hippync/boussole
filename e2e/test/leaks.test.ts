@@ -35,8 +35,25 @@ describe("a locked text", () => {
   it("is found in the body, the headers and the address of a response", () => {
     const text = "Marque-Été du rucher";
     expect(problemsOf(answer({ body: Buffer.from(text) }), locked)).toHaveLength(1);
-    expect(problemsOf(answer({ headers: { "x-note": encodeURIComponent(text) } }), locked)).toHaveLength(1);
+    expect(problemsOf(answer({ headers: { etag: encodeURIComponent(text) } }), locked)).toHaveLength(1);
     expect(problemsOf(answer({ url: `${page}/?q=${encodeURIComponent(text)}` }), locked)).toHaveLength(1);
+  });
+});
+
+describe("the headers of a response", () => {
+  it("are those the test lists", () => {
+    const headers = { "content-type": "application/json", "set-cookie": "boussole_session=abc; Path=/" };
+    expect(problemsOf(answer({ headers }), locked)).toEqual([]);
+  });
+
+  it("another one is a problem, and so is another cookie", () => {
+    expect(problemsOf(answer({ headers: { "x-correct": "1" } }), locked)).toEqual([
+      "GET / has an unknown header: x-correct",
+    ]);
+    for (const cookie of ["correct=1", "boussole_session=abc; Path=/\ncorrect=1"])
+      expect(problemsOf(answer({ headers: { "set-cookie": cookie } }), locked)).toEqual([
+        "GET / sets an unknown cookie: correct",
+      ]);
   });
 });
 

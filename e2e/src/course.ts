@@ -14,22 +14,41 @@ const EXERCISES = [
 ];
 export const MAX_CHECKS = 6;
 
+const LEVELS = [1, 2, 3] as const;
+
+/** A text the student must not see at first. Each of its sentences holds the mark, so that none can leak alone. */
+interface Hidden {
+  name: string;
+  mark: string;
+  text: string;
+}
+const key = (name: string, word: string): Hidden => ({ name: `key ${name}`, mark: word, text: word });
+const hint = (exercise: string, level: number): Hidden => {
+  const mark = `zqindice-${exercise.toLowerCase()}-${level}`;
+  const text =
+    level === 3
+      ? `Un autre cas, celui d'un verger ${mark}.\n\n\`\`\`\nsécateur, échelle, panier, gants, ficelle, étiquettes, caisse, ${mark}\n\`\`\`\n\nReprends la même démarche ${mark}.`
+      : `Regarde ce qui protège ${mark}. Puis regarde ce qui calme ${mark}.`;
+  return { name: `hint ${exercise} ${level}`, mark, text };
+};
+const feedback = (n: number, first: string, second: string): Hidden => {
+  const mark = `zqretour-${n}`;
+  return { name: `feedback ${n}`, mark, text: `${first} ${mark}. ${second} ${mark}.` };
+};
+const why = (question: string): Hidden => {
+  const mark = `zqexplication-${question.toLowerCase()}`;
+  return { name: `why ${question}`, mark, text: `C'est écrit dans la notion ${mark}. Relis-la ${mark}.` };
+};
+
 /** The answer to R1, typed by the test at the end. */
-export const TOOLS = ["enfumoir zqcle1", "brosse zqcle2", "voile zqcle3"];
+export const TOOLS = ["zqenfumoir", "zqbrosse", "zqvoile"];
 const KEYS = {
   R1: { check_type: "set", expected: TOOLS },
-  R2: { check_type: "exact", expected: "propolis zqcle4" },
-  R3: { check_type: "exact", expected: "operculée zqcle5" },
+  R2: { check_type: "exact", expected: "zqpropolis" },
+  R3: { check_type: "exact", expected: "zqoperculée" },
 };
-const LEVELS = [1, 2, 3] as const;
-export const hint = (exercise: string, level: number) => `Zqindice ${exercise} niveau ${level}.`;
-const hintText = (exercise: string, level: number) =>
-  level === 3
-    ? `${hint(exercise, level)} Voici un autre cas, pour un verger :\n\n\`\`\`\nsécateur, échelle, panier, gants, ficelle, étiquettes, caisse, brouette\n\`\`\`\n\nReprends la même démarche.`
-    : `${hint(exercise, level)} Regarde ce qui protège, puis ce qui calme.`;
 
-/** Recognised in `KNOWN_WRONG`. */
-export const FEEDBACK = "Zqretour un : la fumée n'endort pas les abeilles, elle les occupe.";
+/** Feedback 1 is written for this one. */
 export const KNOWN_WRONG = "Je pense que la fumée endort toutes les abeilles de la ruche.";
 /** No feedback is written for this one: the fake model answers. */
 export const UNKNOWN_WRONG = "gants cirés, seau bleu, corde longue";
@@ -40,7 +59,6 @@ const question = (id: string, notion: string, text: string, options: string[], c
   text,
   options,
   correct,
-  why: `Zqexplication ${id} : c'est écrit dans la notion.`,
 });
 export const QUIZ = [
   question(
@@ -63,16 +81,32 @@ export const QUIZ = [
   question("M3", HONEY.id, "Quand récolte-t-on ?", ["En été", "En hiver"], 0),
 ];
 
-/** Every hidden text of the course, by name. The path unlocks each one when the rules of the course allow it. */
+export const HIDDEN: Hidden[] = [
+  ...TOOLS.map((tool, i) => key(`R1 ${i + 1}`, tool)),
+  key("R2", KEYS.R2.expected),
+  key("R3", KEYS.R3.expected),
+  ...EXERCISES.flatMap(({ id }) => LEVELS.map((level) => hint(id, level))),
+  feedback(1, "La fumée n'endort pas les abeilles", "Elle les occupe"),
+  feedback(2, "On ne prend pas tout le miel", "Il en reste pour l'hiver"),
+  ...QUIZ.map(({ id }) => why(id)),
+];
+
+/** The title the server gives to "answer vs expected", for hint level 2 only (docs/SECURITY.md). */
+export const COMPARISON = "TA RÉPONSE VS L'ATTENDU";
+
+/** What must not reach the browser, by name. The path unlocks each one when the rules of the course allow it. */
 export const SECRETS = new Map<string, string>([
-  ...TOOLS.map((tool, i): [string, string] => [`key R1 ${i + 1}`, tool]),
-  ["key R2", KEYS.R2.expected],
-  ["key R3", KEYS.R3.expected],
-  ...EXERCISES.flatMap(({ id }) => LEVELS.map((l): [string, string] => [`hint ${id} ${l}`, hint(id, l)])),
-  ["feedback 1", "Zqretour un"],
-  ["feedback 2", "Zqretour deux"],
-  ...QUIZ.map(({ id }): [string, string] => [`why ${id}`, `Zqexplication ${id}`]),
+  ...HIDDEN.map(({ name, mark }): [string, string] => [name, mark]),
+  ["the comparison", COMPARISON],
 ]);
+
+const hidden = (name: string): Hidden => {
+  const found = HIDDEN.find((h) => h.name === name);
+  if (!found) throw new Error(`No hidden text "${name}"`);
+  return found;
+};
+export const textOf = (name: string) => hidden(name).text;
+export const markOf = (name: string) => hidden(name).mark;
 
 const passage = (notion: string, type: string, text: string) => ({
   id: `${notion}/${type}-1`,
@@ -172,17 +206,17 @@ const FILES = {
   "solutions/answers.json": KEYS,
   "solutions/hints.json": {
     hints: Object.fromEntries(
-      EXERCISES.map(({ id }) => [id, Object.fromEntries(LEVELS.map((l) => [l, hintText(id, l)]))]),
+      EXERCISES.map(({ id }) => [id, Object.fromEntries(LEVELS.map((l) => [l, textOf(`hint ${id} ${l}`)]))]),
     ),
   },
   "solutions/feedback.json": {
     feedback: {
-      smoke_puts_to_sleep: { notion: VISIT.id, patterns: ["fumée endort"], text: FEEDBACK },
-      take_everything: { notion: HONEY.id, patterns: ["prendre tout"], text: "Zqretour deux : il en reste." },
+      smoke_puts_to_sleep: { notion: VISIT.id, patterns: ["fumée endort"], text: textOf("feedback 1") },
+      take_everything: { notion: HONEY.id, patterns: ["prendre tout"], text: textOf("feedback 2") },
     },
   },
   "solutions/quiz-answers.json": {
-    answers: QUIZ.map(({ id, correct, why }) => ({ question: id, correct, why })),
+    answers: QUIZ.map(({ id, correct }) => ({ question: id, correct, why: textOf(`why ${id}`) })),
   },
 };
 
