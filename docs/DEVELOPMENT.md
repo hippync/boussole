@@ -33,6 +33,7 @@ A rule that code enforces doesn't need to be repeated in CLAUDE.md, and can't be
 | Hint state survives sessions and modes | Invariant test | `packages/harness/test/invariants` |
 | Course content is valid | Zod schemas in the loader | `packages/course-pack` |
 | No regression | `pnpm check` in CI | `.github/workflows` |
+| The browser never receives a locked hint, an answer key or a quiz answer before submission; no serious accessibility finding | `pnpm e2e` in CI | `e2e` |
 
 The hook lets Claude Code write *code* that loads the solutions folder at run time. It blocks Claude Code from opening the content itself, and commands that could show it: a search or diff that covers the folder, or SQL on the `solutions` schema. The block message names a form that works; the known limits are in the header of the hook. This keeps answers from ending up in prompts, tests or examples by accident.
 
@@ -72,7 +73,31 @@ pnpm dev:fake                                                   # http://localho
 
 The browser only talks to Vite, which forwards `/api/*` to the API without the prefix. Set `PORT` in the shell, not in `.env`, to move the API (default 3000): Vite does not read `.env`. Cookies ignore ports: two worktrees open in the same browser share one session cookie.
 
+On a new database, run `pnpm db:migrate` and `pnpm pack:load agents-ia` first. The link creates one account and works once; choose any password of 10 characters or more, then sign in again with the email of the invitation.
+
 To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`; on a page that holds what the student typed or chose, the optional third argument of `route()` is the sentence of the expired-session dialog that says so. Its styles go in a `.css` file next to it, not in `styles.css`. A page starts with `AppHeader`, then `PageTitle`, calls the API only with `useLoad()` or the function in `ApiContext`, and links with `Link`. Signing in, an expired session and another account opened in another tab are handled around it.
+
+## Browser test
+
+```bash
+pnpm --filter @boussole/e2e exec playwright install --only-shell chromium   # once, and after an update of Playwright
+pnpm e2e
+```
+
+It plays the student path in Chromium (#87), three times: by touch at 390 px, by mouse at 1280 px and by keyboard alone at 1280 px. It has its own CI job, `pnpm e2e`, and is not part of `pnpm check`, so that nobody needs a browser for `pnpm check`.
+
+- **What runs:** the built site, and the API of `pnpm dev:fake`, on free ports. Never a real model.
+- **Data:** an invented course (`e2e/src/course.ts`) in a database named `boussole_e2e_<hash>`, on the server of `.env`. It is made at the start and dropped at the end. After a killed run it stays, and the next run in the same worktree replaces it. One run at a time per worktree.
+- **Leaks:** the test reads every response before the page gets it, and at each step the page, its storage, cookies and console. The hidden texts of the course hold marks; the test itself unlocks each one when the course allows it. An API reply may hold only the fields listed in `e2e/src/leaks.ts`: a new route or field must be added there.
+- **What fails it:** a leak, a finding of axe that is serious or critical, a target under 44 px, a key or focus that does not work, a sideways scroll, a console error. Other findings of axe are only printed.
+- **No fixed wait, no second try.** Presses in the three places named in `e2e/src/hand.ts` are repeated for 3 s at most, because the site ignores them for 1 s on purpose.
+- **Options** go to Playwright: `pnpm e2e --project keyboard`.
+
+**When it fails**, `e2e/test-results/` holds a screenshot, a text report and a trace: `pnpm --filter @boussole/e2e exec playwright show-trace <trace.zip>`. In CI, they are the `e2e-failure` file of the run, kept 7 days. Anyone can download it, so the test must only ever hold invented data.
+
+**Not covered:** Safari and a real iPhone. 390 px is Chromium with touch.
+
+The job is not a required check. If it is ever made one, remove it from the "Protect main" ruleset before a revert of this test: otherwise every PR waits for a job that no longer exists.
 
 ## Eval run on a real model
 

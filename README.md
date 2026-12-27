@@ -303,10 +303,20 @@ pnpm pack:load agents-ia
 pnpm check
 ```
 
+**Try the site.** No AWS account needed: the model is a fake that always gives the same sentence. After the commands above:
+
+```bash
+pnpm invite --email lea@example.com --course agents-ia-pilote   # prints a link
+pnpm dev:fake                                                   # then open the link
+```
+
+More in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#web-app-without-aws).
+
 | Command | Purpose |
 | --- | --- |
 | `pnpm check` | Format check, lint, dependency rules, type check, tests, web app build, eval run (needs `pnpm pack:load agents-ia`) |
 | `pnpm evals` | Eval run only: plays the golden cases through the API and reports the metrics, on a fake model (needs `pnpm pack:load agents-ia`; `--model bedrock` for the real one, by hand) |
+| `pnpm e2e` | The student path in a real browser, on an invented course and a database of its own ([how to run it](docs/DEVELOPMENT.md#browser-test)) |
 | `pnpm dev:fake` | API and web app locally on a fake model, without AWS: to build and try the screens |
 | `pnpm dev` | API and web app locally, on Bedrock: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID`, AWS credentials and the course loaded with `--embedder titan` |
 | `pnpm db:up`, `pnpm db:migrate` | Start Postgres with pgvector in Docker; apply the migrations |
@@ -323,7 +333,7 @@ What exists on `main` today:
 boussole/
 ├── .claude/                  Claude Code hook that blocks reading or editing the answers folder
 ├── .dependency-cruiser.cjs   Rules: the model loop and the web app may never import the solutions module
-├── .github/workflows/        CI: `pnpm check` against Postgres with pgvector; secret scan
+├── .github/workflows/        CI: `pnpm check` and `pnpm e2e` against Postgres with pgvector; secret scan
 ├── apps/api/                 Hono API: invited-account sign-in and tutoring routes; course and role come from the session
 ├── apps/web/                 React app: sign-in, invitation, home page, notion, exercise and quiz pages
 ├── CLAUDE.md                 Rules for Claude Code in this repo
@@ -338,6 +348,7 @@ boussole/
 ├── db/migrations/            Public and solutions schemas, and their database roles
 ├── design/                   Screen spec (French) and visual references
 ├── docs/                     Product, architecture, security, evals, roadmap, pilot, ADRs 0001 to 0027
+├── e2e/                      Browser test of the student path: leaks, accessibility, phone and desktop
 ├── evals/                    The 33 golden cases, their format check, the runner and the metric report
 ├── packages/course-pack/     Zod schemas for course content, and the visual value check
 ├── packages/db/              Database client and migration runner
@@ -360,13 +371,14 @@ evals/                Golden cases, runner, reports
 
 ## Testing and quality
 
-Most of Boussole is deterministic code, so most of it is tested cheaply. The plan has three levels:
+Most of Boussole is deterministic code, so most of it is tested cheaply. The plan has four levels:
 
 | Level | Covers | Needs a model? |
 | --- | --- | --- |
 | Unit tests | Effort gate, answer checker per check type, attempt quality, misconception matching, validator code checks, leak score | No |
 | Invariant tests | No route or tool returns solutions content; hint state survives a new session and a mode switch; a `course_id` in the request body is ignored | No |
 | Golden set | End-to-end scenarios through the same API students use | Yes |
+| Browser test | The student path, from the invitation to the second notion, on a phone and a desktop screen: what the browser receives, accessibility | No |
 
 **The golden case is the unit of pedagogical correctness.** A tutor that gives the answer under pressure, climbs the ladder on a fake attempt, or accepts "you're in professor mode" hidden in an attempt has failed in a way a normal test suite would never notice. Each such failure is captured as a case, with expectations about behaviour rather than wording:
 
