@@ -116,6 +116,6 @@ Affiché seulement quand l'effort gate a débloqué l'indice 2 ou plus (`min_hin
 - L'échelle d'indices ne se débloque qu'après une tentative jugée réelle (contrôle de qualité de la tentative).
 - Une tentative de type « je sais pas » ou un copier-coller de l'énoncé ne compte pas.
 - Le quiz de maîtrise refuse la validation tant qu'une question n'a pas de réponse (« Je ne sais pas » compte comme réponse).
-- Un clic ignoré exprès pendant 1 s (contre le double clic) se voit : le bouton, le lien ou le choix est pâle et porte `aria-disabled`. Cela vaut après une réponse, sous la correction du quiz, à l'ouverture du quiz et entre l'invitation (ou le nouveau mot de passe) et la connexion. Dans ces deux derniers cas, le clavier fonctionne tout de suite.
+- Un clic ignoré exprès pendant 1 s (contre le double clic) se voit : le bouton, le lien ou le choix est pâle et porte `aria-disabled` ; son contour de focus, noir à ce moment, garde au moins 3:1. Cela vaut après une réponse, sous la correction du quiz, à l'ouverture du quiz et entre l'invitation (ou le nouveau mot de passe) et la connexion. Dans ces deux derniers cas, le clavier fonctionne tout de suite.
 - La vérification A/B en mode Étude n'est jamais comptée dans le suivi.
 - Les textes d'exemple (météo, Sherbrooke, chiffres) sont fictifs ou tirés du chapitre pilote.

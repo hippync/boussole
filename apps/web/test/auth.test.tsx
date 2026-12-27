@@ -369,32 +369,35 @@ const resting = () =>
   );
 
 it("the second click of a double click does nothing on the form that just opened, which says so", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+  fakeApi({ "GET /api/me": [NO_SESSION] });
+  render(<App invitation="jeton-invente" />);
+  await passwordForm();
+  // From here, time passes only when the test says so.
+  vi.useFakeTimers();
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   try {
-    fakeApi({ "GET /api/me": [NO_SESSION] });
-    render(<App invitation="jeton-invente" />);
-    await passwordForm();
     expect(resting()).toEqual([false, false, false]);
     await wait(4000);
     click(HAVE_ACCOUNT);
-    await signInForm();
+    expect(title()).toBe("Connexion");
     expect(resting()).toEqual([true, true, true]);
-    await wait(800);
+    await wait(900);
     pointer(BACK);
     pointer("Se connecter");
-    await signInForm();
+    await wait(0);
+    expect(title()).toBe("Connexion");
     expect(screen.queryByRole("alert")).toBeNull();
-    await wait(300);
+    await wait(100);
     expect(resting()).toEqual([false, false, false]);
     pointer(BACK);
-    await passwordForm();
+    expect(title()).toBe("Choisis ton mot de passe");
     expect(resting()).toEqual([true, true, true]);
     pointer(HAVE_ACCOUNT);
-    await passwordForm();
+    expect(title()).toBe("Choisis ton mot de passe");
     // The keyboard is not stopped.
     click(HAVE_ACCOUNT);
-    await signInForm();
+    expect(title()).toBe("Connexion");
   } finally {
     vi.useRealTimers();
   }

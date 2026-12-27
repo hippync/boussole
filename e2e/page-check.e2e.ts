@@ -21,6 +21,14 @@ const FOCUS: [name: string, css: string, shown: boolean, body?: string][] = [
     false,
     `<div style="background: #2457d6">${BUTTON}</div>`,
   ],
+  ["a blue outline on a pale element", "outline: 3px solid #2457d6; opacity: 0.6", false],
+  ["a black outline on a pale element", "outline: 3px solid #14171f; opacity: 0.6", true],
+  [
+    "a blue outline in a pale box",
+    "outline: 3px solid #2457d6",
+    false,
+    `<div style="opacity: 0.6">${BUTTON}</div>`,
+  ],
   ["an element with opacity 0", "outline: 3px solid #2457d6; opacity: 0", false],
   [
     "an element in a box with opacity 0",

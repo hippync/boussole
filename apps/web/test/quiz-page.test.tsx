@@ -513,6 +513,23 @@ it("the correction: its links and its button say that they rest, keep their plac
   expect(location.pathname).toBe("/notions/demo.b");
 });
 
+it("the correction of the last notion: the way to all notions rests too", async () => {
+  history.replaceState(null, "", "/notions/demo.c/quiz");
+  const last = { notion_id: "demo.c" };
+  start({
+    "GET /api/quizzes/demo.c": [json(200, { ...QUIZ, ...last })],
+    "POST /api/quizzes/demo.c/submissions": [json(200, { ...MASTERED, ...last })],
+  });
+  await screen.findByRole("heading", { level: 1, name: "Quiz : Notion C" });
+  choose();
+  fireEvent.click(button());
+  await score("3 bonnes réponses sur 3");
+  const all = screen.getByRole("link", { name: "Voir toutes les notions" });
+  expect(disabled([all])).toEqual([true]);
+  await settle(1100);
+  expect(disabled([all])).toEqual([false]);
+});
+
 it.each(["opened", "taken again", "changed"])("the options say that they rest: quiz %s", async (how) => {
   if (how === "opened") await open();
   else if (how === "taken again") {

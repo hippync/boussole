@@ -35,7 +35,7 @@ export function pointer(tap: boolean): Hand {
 }
 
 /** Never clicks and never moves the focus by code. Each stop of the Tab key must show where the focus is. */
-export function keyboard(page: Page): Hand {
+export function keyboard(page: Page): Hand & { reach(target: Locator): Promise<void> } {
   const focused = (target: Locator) => target.evaluate((element) => element === document.activeElement);
   const reach = async (target: Locator, there = () => focused(target)) => {
     await expect(target).toBeVisible();
@@ -47,6 +47,8 @@ export function keyboard(page: Page): Hand {
     }
   };
   return {
+    /** Without a press: a control at rest too. */
+    reach: (target) => reach(target),
     kind: "keyboard",
     press: async (target) => {
       await reach(target);
@@ -96,7 +98,10 @@ export function focusNotShown(): string | null {
 
   const { outlineStyle, outlineWidth, outlineColor, clipPath } = getComputedStyle(element);
   const { rgb, a } = rgba(outlineColor);
-  const drawn = luminance(rgb.map((v, i) => v * a + (behind[i] ?? 0) * (1 - a)));
+  // The opacity of the element, and of each box it is in, fades its outline too.
+  let shown = a;
+  for (let e: Element | null = element; e; e = e.parentElement) shown *= Number(getComputedStyle(e).opacity);
+  const drawn = luminance(rgb.map((v, i) => v * shown + (behind[i] ?? 0) * (1 - shown)));
   const [light = 0, dark = 0] = [drawn, luminance(behind)].sort((x, y) => y - x);
   const box = element.getBoundingClientRect();
   const seen =

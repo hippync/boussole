@@ -85,6 +85,10 @@ button.primary:hover {
   opacity: 0.6;
   cursor: default;
 }
+/* The pale look fades the outline too: from this colour, it stays over 3:1. */
+[aria-disabled="true"]:focus-visible {
+  outline-color: var(--ink);
+}
 button.plain {
   border-color: transparent;
   text-decoration: underline;

@@ -144,6 +144,10 @@ it("shows the summary, and only it, as a card", async () => {
   await title();
   expect([...main().querySelectorAll(".card")].map((c) => c.textContent)).toEqual(["À retenirPassage deux."]);
   screen.getByRole("heading", { level: 2, name: "À retenir" });
+  // The compass of the logo, not a sign that looks like a warning.
+  const logo = screen.getByRole("link", { name: "Boussole" }).querySelector("svg");
+  expect(logo?.innerHTML).toBeTruthy();
+  expect(main().querySelector(".card svg")?.innerHTML).toBe(logo?.innerHTML);
 });
 
 const summary = (text: string) => ({ ...passage("deux", "summary"), text });

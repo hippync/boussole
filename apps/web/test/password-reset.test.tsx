@@ -223,22 +223,24 @@ it("sends once, however many times it is submitted, and ignores a held Enter", a
 });
 
 it("the second click of a double click does nothing on the form that just opened", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
   const resting = () => button(BACK).getAttribute("aria-disabled") === "true";
+  const shown = () => screen.getByRole("heading", { level: 1 }).textContent;
+  fakeApi({ "GET /api/me": [NO_SESSION] });
+  openPage();
+  await form();
+  // From here, time passes only when the test says so.
+  vi.useFakeTimers();
   try {
-    fakeApi({ "GET /api/me": [NO_SESSION] });
-    openPage();
-    await form();
     click(REMEMBER);
-    await title("Connexion");
-    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(shown()).toBe("Connexion");
+    await act(() => vi.advanceTimersByTimeAsync(900));
     expect(resting()).toBe(true);
     fireEvent.click(button(BACK), { detail: 1 });
-    await title("Connexion");
-    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(shown()).toBe("Connexion");
+    await act(() => vi.advanceTimersByTimeAsync(100));
     expect(resting()).toBe(false);
     fireEvent.click(button(BACK), { detail: 1 });
-    await form();
+    expect(shown()).toBe(TITLE);
   } finally {
     vi.useRealTimers();
   }
