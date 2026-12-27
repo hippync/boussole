@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { errorMessage, request } from "../api.ts";
-import { AuthCard } from "../components/AuthCard.tsx";
+import { AuthCard, OtherForm } from "../components/AuthCard.tsx";
 import { AuthForm, PasswordField } from "../components/AuthForm.tsx";
 import { Logo } from "../components/Logo.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
@@ -36,9 +36,7 @@ export function Invitation(props: LinkFormProps) {
         >
           <PasswordField autoComplete="new-password" hint="Au moins 10 caractères." />
         </AuthForm>
-        <button className="plain" onClick={props.onSignIn}>
-          J'ai déjà un compte
-        </button>
+        <OtherForm onClick={props.onSignIn}>J'ai déjà un compte</OtherForm>
       </AuthCard>
     </main>
   );

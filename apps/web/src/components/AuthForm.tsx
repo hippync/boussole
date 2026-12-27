@@ -1,5 +1,6 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { errorMessage } from "../api.ts";
+import { RestingContext } from "./AuthCard.tsx";
 import "./AuthForm.css";
 import { ignoreHeldKey } from "./held-key.ts";
 
@@ -12,6 +13,7 @@ export function AuthForm(props: {
 }) {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const resting = useContext(RestingContext);
   return (
     <form
       noValidate
@@ -38,7 +40,7 @@ export function AuthForm(props: {
           {errorMessage(error)}
         </p>
       )}
-      <button className="primary" aria-disabled={sending}>
+      <button className="primary" aria-disabled={sending || resting}>
         {props.submitLabel}
       </button>
     </form>
@@ -47,6 +49,7 @@ export function AuthForm(props: {
 
 export function PasswordField({ autoComplete, hint }: { autoComplete: string; hint?: string }) {
   const [shown, setShown] = useState(false);
+  const resting = useContext(RestingContext);
   return (
     <>
       <label>
@@ -64,7 +67,12 @@ export function PasswordField({ autoComplete, hint }: { autoComplete: string; hi
         </p>
       )}
       <label className="check">
-        <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={shown}
+          aria-disabled={resting}
+          onChange={(e) => setShown(e.target.checked)}
+        />
         <span>Afficher le mot de passe</span>
       </label>
     </>

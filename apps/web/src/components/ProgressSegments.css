@@ -19,7 +19,3 @@
 .progress > .not_mastered {
   background: linear-gradient(90deg, #d98a1f 50%, var(--border) 50%);
 }
-.app-header > .counts {
-  color: var(--muted);
-  font-size: 13px;
-}

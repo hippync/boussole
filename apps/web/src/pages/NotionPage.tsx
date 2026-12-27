@@ -2,6 +2,7 @@ import type { CourseView, NotionView, Passage } from "@boussole/api-types";
 import { NotionVisual } from "@boussole/course-pack";
 import { AppHeader } from "../components/AppHeader.tsx";
 import { Gauge } from "../components/Gauge.tsx";
+import { Needle } from "../components/Logo.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { ProgressSegments } from "../components/ProgressSegments.tsx";
@@ -93,20 +94,22 @@ function Loaded({ course, notion }: { course: CourseView; notion: NotionView }) 
   );
 }
 
+/** A summary may open with the title of its card: "**À retenir :** …". Only there, bold or not, with its colon. */
+const TITLE_AGAIN = /^\s*(?:\*\*À retenir\s*:\s*\*\*|\*\*À retenir\*\*\s*:|À retenir\s*:)\s*/;
+
 function PassageText({ passage, notion }: { passage: Passage; notion: NotionView }) {
+  const summary = passage.type === "summary";
   const text = (
     <div>
+      {summary && <h2>À retenir</h2>}
       {passage.source !== notion.source && <p className="source">{SOURCES[passage.source]}</p>}
-      <Markdown text={passage.text} />
+      <Markdown text={summary ? passage.text.replace(TITLE_AGAIN, "") : passage.text} />
     </div>
   );
-  if (passage.type !== "summary") return text;
+  if (!summary) return text;
   return (
     <div className="card summary">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
-        <path d="M12 8v5M12 16.5v.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
+      <Needle size={24} />
       {text}
     </div>
   );

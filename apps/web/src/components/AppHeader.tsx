@@ -35,7 +35,7 @@ export function AppHeader({
   return (
     <header className="app-header">
       <div>
-        <Link to="/" className="home-link">
+        <Link to="/" className="home-link" aria-label="Boussole">
           <Logo />
         </Link>
         {course && <span className="course">{course}</span>}
@@ -49,7 +49,13 @@ export function AppHeader({
             button.current?.focus();
           }}
         >
-          <button ref={button} aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
+          <button
+            ref={button}
+            aria-label="Menu"
+            aria-expanded={open}
+            aria-controls="menu"
+            onClick={() => setOpen(!open)}
+          >
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
               <path
                 d="M3 5h12M3 9h12M3 13h12"
@@ -58,7 +64,7 @@ export function AppHeader({
                 strokeLinecap="round"
               />
             </svg>
-            Menu
+            <span>Menu</span>
           </button>
           <div id="menu" hidden={!open}>
             <button

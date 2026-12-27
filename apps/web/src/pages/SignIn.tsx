@@ -1,5 +1,5 @@
 import { errorMessage, request } from "../api.ts";
-import { AuthCard } from "../components/AuthCard.tsx";
+import { AuthCard, OtherForm } from "../components/AuthCard.tsx";
 import { AuthForm, PasswordField } from "../components/AuthForm.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 
@@ -41,11 +41,7 @@ export function SignIn(props: {
         <PasswordField autoComplete="current-password" />
       </AuthForm>
       <p className="hint">Mot de passe oublié ? Écris à la personne qui t'a invité.</p>
-      {props.onBack && (
-        <button className="plain" onClick={props.onBack}>
-          {props.backLabel}
-        </button>
-      )}
+      {props.onBack && <OtherForm onClick={props.onBack}>{props.backLabel}</OtherForm>}
     </AuthCard>
   );
 }

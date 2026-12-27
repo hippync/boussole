@@ -1,7 +1,7 @@
 import type { CourseView } from "@boussole/api-types";
 import { AppHeader } from "../components/AppHeader.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
-import { useQuizStatuses } from "../quiz-status.ts";
+import { allKnown, useQuizStatuses } from "../quiz-status.ts";
 import { useLoad, Waiting } from "../load.tsx";
 import { QuizStatus } from "../components/QuizStatus.tsx";
 import { Link } from "../router.tsx";
@@ -23,10 +23,12 @@ export function Home() {
 
 function Notions({ title, notions }: CourseView) {
   const { load, of } = useQuizStatuses();
+  const known = allKnown(notions.map((n) => of(n.id)));
   return (
     <>
       <h2 className="course-title">{title}</h2>
       {notions.length === 0 && <p>Ce cours n'a pas encore de notion.</p>}
+      {known && known.length > 0 && <p className="counts">{TEXTS.counts(known)}</p>}
       {load.error && (
         <p className="statuses-missing">
           {TEXTS.statusesNotLoaded} <button onClick={load.retry}>Réessayer</button>
