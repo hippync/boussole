@@ -57,6 +57,8 @@ const MESSAGES: Record<string, string> = {
   weak_password: "Choisis un mot de passe d'au moins 10 caractères.",
   invalid_invitation:
     "Ce lien n'est plus valide : il a expiré ou a déjà servi. Si tu as déjà un compte, connecte-toi. Sinon, demande un nouveau lien.",
+  invalid_reset:
+    "Ce lien n'est plus valide : il a expiré, a déjà servi ou a été remplacé. Si tu viens de changer ton mot de passe, connecte-toi avec le nouveau. Sinon, demande un autre lien à la personne qui t'a invité.",
   account_exists: "Un compte existe déjà pour cette invitation. Connecte-toi.",
   unauthenticated: "Ta session a expiré. Reconnecte-toi.",
 };

@@ -3,7 +3,7 @@ import { errorMessage } from "../api.ts";
 import "./AuthForm.css";
 import { ignoreHeldKey } from "./held-key.ts";
 
-/** Shared by sign-in and the invitation: one request at a time, and the error in French above the button. */
+/** Shared by sign-in, the invitation and the password reset: one request at a time, and the error in French above the button. */
 export function AuthForm(props: {
   submitLabel: string;
   /** Sends the form; gives an error code, or null when it worked. */

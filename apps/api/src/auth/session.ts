@@ -1,4 +1,4 @@
-import type { Sql } from "@boussole/db";
+import type { Sql, TransactionSql } from "@boussole/db";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
@@ -20,11 +20,24 @@ const COOKIE = "boussole_session";
 const PAGE_USER = "x-boussole-user";
 const TTL_DAYS = 30;
 
-export async function startSession(c: Context, sql: Sql, userId: string, courseId: string): Promise<void> {
+/**
+ * Saves a new session and gives its token for `sendSession`, or null when the account's password is no longer the one
+ * of `passwordHash`: a reset that ends meanwhile closes every session, so none may open behind it.
+ */
+export async function openSession(
+  sql: Sql | TransactionSql,
+  { userId, courseId, passwordHash }: { userId: string; courseId: string; passwordHash: string },
+): Promise<string | null> {
   const token = newToken();
-  await sql`
+  const opened = await sql`
     INSERT INTO sessions (token_hash, user_id, course_id, expires_at)
-    VALUES (${hashToken(token)}, ${userId}, ${courseId}, now() + make_interval(days => ${TTL_DAYS}))`;
+    SELECT ${hashToken(token)}, id, ${courseId}, now() + make_interval(days => ${TTL_DAYS})
+    FROM users WHERE id = ${userId} AND password_hash = ${passwordHash}
+    FOR SHARE`;
+  return opened.count === 1 ? token : null;
+}
+
+export function sendSession(c: Context, token: string): void {
   setCookie(c, COOKIE, token, {
     httpOnly: true,
     sameSite: "Lax",

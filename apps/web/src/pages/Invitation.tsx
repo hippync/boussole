@@ -9,13 +9,16 @@ import type { SignOut } from "../session.ts";
 /** The server's answers after which this invitation can no longer be used. */
 const REFUSED = ["invalid_invitation", "account_exists"];
 
-export function Invitation(props: {
+/** The form that a one-time link opens: an invitation or a password reset. */
+export interface LinkFormProps {
   token: string;
   moved?: number | undefined;
   onAccepted: () => Promise<void>;
   onRefused: (error: string) => void;
   onSignIn: () => void;
-}) {
+}
+
+export function Invitation(props: LinkFormProps) {
   return (
     <main className="narrow">
       <AuthCard moved={props.moved}>
@@ -41,24 +44,28 @@ export function Invitation(props: {
   );
 }
 
-/** An invitation opened while an account is open: accepting it would silently replace that session. */
-export function AccountOpen({ onSignOut, onKeep }: { onSignOut: SignOut; onKeep: () => void }) {
+/** A one-time link opened while an account is open: using it would silently replace that session. */
+export function AccountOpen(props: { reset: boolean; onSignOut: SignOut; onKeep: () => void }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <main className="narrow">
       <div className="card">
         <Logo />
         <PageTitle>Un compte est déjà ouvert</PageTitle>
-        <p>Déconnecte-toi d'abord pour utiliser cette invitation.</p>
+        <p>
+          {props.reset
+            ? "Déconnecte-toi d'abord pour choisir un nouveau mot de passe."
+            : "Déconnecte-toi d'abord pour utiliser cette invitation."}
+        </p>
         {error && (
           <p role="alert" className="warn">
             {errorMessage(error)}
           </p>
         )}
-        <button className="primary" onClick={async () => setError(await onSignOut())}>
+        <button className="primary" onClick={async () => setError(await props.onSignOut())}>
           Se déconnecter
         </button>
-        <button className="plain" onClick={onKeep}>
+        <button className="plain" onClick={props.onKeep}>
           Garder ce compte
         </button>
       </div>

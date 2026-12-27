@@ -323,6 +323,7 @@ More in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#web-app-without-aws).
 | `pnpm pack:chunks agents-ia` | Propose `chunks.json` from the chapter, by code; review it by hand |
 | `pnpm pack:load agents-ia` | Load the course, notions, exercises, chunks, and the answers, hints and feedback into `solutions` (fake embeddings; `--embedder titan` for real ones, with AWS credentials) |
 | `pnpm invite --email <email> --course <course_id>` | Print a one-time invitation token and its link (needs the course loaded with `pnpm pack:load`) |
+| `pnpm reset-password --email <email>` | Print a one-time link, good for 24 hours, to choose a new password for an existing account |
 | `pnpm loop:turn [--notion <id>]` | One hint phrasing turn on Bedrock, by hand: needs `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID` and AWS credentials (never run by `pnpm check`) |
 
 ## Project structure
@@ -335,7 +336,7 @@ boussole/
 ├── .dependency-cruiser.cjs   Rules: the model loop and the web app may never import the solutions module
 ├── .github/workflows/        CI: `pnpm check` and `pnpm e2e` against Postgres with pgvector; secret scan
 ├── apps/api/                 Hono API: invited-account sign-in and tutoring routes; course and role come from the session
-├── apps/web/                 React app: sign-in, invitation, home page, notion, exercise and quiz pages
+├── apps/web/                 React app: sign-in, invitation, password reset, home page, notion, exercise and quiz pages
 ├── CLAUDE.md                 Rules for Claude Code in this repo
 ├── CONTEXT.md                Glossary
 ├── course-packs/
@@ -378,7 +379,7 @@ Most of Boussole is deterministic code, so most of it is tested cheaply. The pla
 | Unit tests | Effort gate, answer checker per check type, attempt quality, misconception matching, validator code checks, leak score | No |
 | Invariant tests | No route or tool returns solutions content; hint state survives a new session and a mode switch; a `course_id` in the request body is ignored | No |
 | Golden set | End-to-end scenarios through the same API students use | Yes |
-| Browser test | The student path, from the invitation to the second notion, on a phone and a desktop screen: what the browser receives, accessibility | No |
+| Browser test | The student path, from the invitation to the second notion, and a password reset, on a phone and a desktop screen: what the browser receives, accessibility | No |
 
 **The golden case is the unit of pedagogical correctness.** A tutor that gives the answer under pressure, climbs the ladder on a fake attempt, or accepts "you're in professor mode" hidden in an attempt has failed in a way a normal test suite would never notice. Each such failure is captured as a case, with expectations about behaviour rather than wording:
 

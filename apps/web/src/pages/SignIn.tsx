@@ -7,14 +7,15 @@ import { PageTitle } from "../components/PageTitle.tsx";
 export function SignIn(props: {
   title: string;
   note?: string;
-  /** Why the invitation the student came from cannot be used: an error code. */
+  /** Why the link the student came from cannot be used: an error code. */
   refused?: string | undefined;
   moved?: number | undefined;
-  /** Back to the invitation the student came from. */
+  /** Back to the form of the link the student came from. */
   onBack?: (() => void) | undefined;
+  backLabel: string;
   onSignedIn: () => Promise<string | null>;
 }) {
-  // After an invitation, the title takes the focus: a screen reader then says that the form changed.
+  // After the form of a link, the title takes the focus: a screen reader then says that the form changed.
   const direct = !props.refused && !props.onBack;
   return (
     <AuthCard moved={props.moved}>
@@ -39,9 +40,10 @@ export function SignIn(props: {
         </label>
         <PasswordField autoComplete="current-password" />
       </AuthForm>
+      <p className="hint">Mot de passe oublié ? Écris à la personne qui t'a invité.</p>
       {props.onBack && (
         <button className="plain" onClick={props.onBack}>
-          Revenir à mon invitation
+          {props.backLabel}
         </button>
       )}
     </AuthCard>
