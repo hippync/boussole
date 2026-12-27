@@ -1,0 +1,16 @@
+{
+  "name": "@boussole/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "tsx run.ts"
+  },
+  "dependencies": {
+    "@boussole/api-types": "workspace:*",
+    "@boussole/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1"
+  }
+}

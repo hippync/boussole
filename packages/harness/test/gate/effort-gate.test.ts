@@ -41,6 +41,10 @@ function play(state: Partial<HintState>, attempts: (Attempt | null)[], gapMs = 5
   });
 }
 
+it("waits 60 s between two hints", () => {
+  expect(DEFAULT_MIN_HINT_DELAY_MS).toBe(60_000);
+});
+
 describe("one level per real wrong attempt", () => {
   it.each([0, 1, 2])("climbs from level %i by exactly one", (hint_level) => {
     const result = gate({ hint_level, attempts: hint_level, checks_used: hint_level }, wrong);

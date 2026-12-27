@@ -1,0 +1,58 @@
+# Runs `pnpm e2e` on every change: the student path in a real browser, on an invented course and a fake model.
+name: e2e
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: pnpm e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: boussole
+          POSTGRES_PASSWORD: boussole
+          POSTGRES_DB: boussole
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U boussole"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    # Dev credentials, same as .env.example: the CI database is thrown away after the job.
+    env:
+      DATABASE_URL: postgres://boussole:boussole@localhost:5433/boussole
+      APP_DB_PASSWORD: app-dev
+      APP_DATABASE_URL: postgres://boussole_app:app-dev@localhost:5433/boussole
+      HARNESS_DB_PASSWORD: harness-dev
+      HARNESS_DATABASE_URL: postgres://boussole_harness:harness-dev@localhost:5433/boussole
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The version is the one of @playwright/test in the lockfile.
+      - run: pnpm --filter @boussole/e2e exec playwright install --with-deps --only-shell chromium
+      - run: pnpm e2e
+      # Anyone can download these: they hold the invented course, invented accounts and a database already gone.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failure
+          path: e2e/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

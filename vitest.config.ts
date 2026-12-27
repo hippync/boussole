@@ -14,6 +14,7 @@ export default defineConfig({
             "evals/test/**/*.test.ts",
             "test/**/*.test.ts",
             "scripts/test/**/*.test.ts",
+            "e2e/test/**/*.test.ts",
           ],
           globalSetup: ["test/global-setup.ts"],
           setupFiles: ["test/setup.ts"],
