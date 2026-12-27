@@ -94,7 +94,7 @@ function Loaded({ course, notion }: { course: CourseView; notion: NotionView }) 
   );
 }
 
-/** Many summaries open with the title of their card: "**À retenir :** …". Only there, bold or not, with its colon. */
+/** A summary may open with the title of its card: "**À retenir :** …". Only there, bold or not, with its colon. */
 const TITLE_AGAIN = /^\s*(?:\*\*À retenir\s*:\s*\*\*|\*\*À retenir\*\*\s*:|À retenir\s*:)\s*/;
 
 function PassageText({ passage, notion }: { passage: Passage; notion: NotionView }) {
