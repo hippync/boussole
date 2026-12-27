@@ -19,3 +19,6 @@ export const UserContext = createContext("");
 
 /** True while the sign-in dialog is open over the page. */
 export const ExpiredContext = createContext(false);
+
+/** Tells the sign-in dialog that the page on screen holds nothing of the student's, whatever its address. */
+export const NothingKeptContext = createContext<(nothing: boolean) => void>(() => {});

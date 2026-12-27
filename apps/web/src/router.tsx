@@ -8,10 +8,17 @@ type Params<P extends string> = P extends `${string}:${infer Name}/${infer Rest}
     : unknown;
 
 /** Gives the page for a path, or null when the path is not this route's. */
-export type Route = (path: string) => ReactNode | null;
+export type Route = (path: string) => { page: ReactNode; kept?: string | undefined } | null;
 
-/** `route("/notions/:id", ({ id }) => ...)`: a `:name` part matches one part of the address, decoded. */
-export function route<P extends `/${string}`>(pattern: P, page: (params: Params<P>) => ReactNode): Route {
+/**
+ * `route("/notions/:id", ({ id }) => ...)`: a `:name` part matches one part of the address, decoded. `kept`: on a page
+ * that holds what the student typed or chose, how the expired-session dialog says that it is still there.
+ */
+export function route<P extends `/${string}`>(
+  pattern: P,
+  page: (params: Params<P>) => ReactNode,
+  kept?: string,
+): Route {
   const parts = pattern.split("/");
   return (path) => {
     const given = path.split("/");
@@ -27,7 +34,7 @@ export function route<P extends `/${string}`>(pattern: P, page: (params: Params<
       if (!decoded) return null;
       params[part.slice(1)] = decoded;
     }
-    return page(params as Params<P>);
+    return { page: page(params as Params<P>), kept };
   };
 }
 

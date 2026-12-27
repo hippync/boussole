@@ -72,7 +72,7 @@ pnpm dev:fake                                                   # http://localho
 
 The browser only talks to Vite, which forwards `/api/*` to the API without the prefix. Set `PORT` in the shell, not in `.env`, to move the API (default 3000): Vite does not read `.env`. Cookies ignore ports: two worktrees open in the same browser share one session cookie.
 
-To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`. Its styles go in a `.css` file next to it, not in `styles.css`. A page starts with `AppHeader`, then `PageTitle`, calls the API with `api()` only, and links with `Link`. Signing in, an expired session and another account opened in another tab are handled around it.
+To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`; on a page that holds what the student typed or chose, the optional third argument of `route()` is the sentence of the expired-session dialog that says so. Its styles go in a `.css` file next to it, not in `styles.css`. A page starts with `AppHeader`, then `PageTitle`, calls the API only with `useLoad()` or the function in `ApiContext`, and links with `Link`. Signing in, an expired session and another account opened in another tab are handled around it.
 
 ## Eval run on a real model
 

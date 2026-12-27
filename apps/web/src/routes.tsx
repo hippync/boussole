@@ -8,7 +8,7 @@ import { type Route, route } from "./router.tsx";
 export const ROUTES: Route[] = [
   // One line per page.
   route("/", () => <Home />),
-  route("/exercices/:id", ({ id }) => <Exercise id={id} />),
+  route("/exercices/:id", ({ id }) => <Exercise id={id} />, "Reconnecte-toi : ton texte est toujours là."),
   route("/notions/:id", ({ id }) => <NotionPage id={id} />),
-  route("/notions/:id/quiz", ({ id }) => <Quiz id={id} />),
+  route("/notions/:id/quiz", ({ id }) => <Quiz id={id} />, "Reconnecte-toi : tes choix sont toujours là."),
 ];
