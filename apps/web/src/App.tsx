@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { errorMessage, request } from "./api.ts";
 import { keepDraftsOf } from "./drafts.ts";
-import { takeInvitation } from "./invitation.ts";
+import { takeInvitation, takeReset } from "./invitation.ts";
 import { AccountOpen, Invitation } from "./pages/Invitation.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
+import { PasswordReset } from "./pages/PasswordReset.tsx";
 import { SignIn } from "./pages/SignIn.tsx";
 import { navigate, usePath } from "./router.tsx";
 import { ROUTES } from "./routes.tsx";
@@ -31,15 +32,33 @@ type Session =
   | { state: "signed_in"; userId: string; expired: boolean };
 
 /**
- * The invitation of the link, in memory only. `atSignIn`: the student went to sign-in and can come back. Once it has
- * served or was refused, the token is gone. `moved`: when the student last went from one form to the other.
+ * The one-time link the student opened, in memory only: an invitation, or a password reset. `atSignIn`: the student went
+ * to sign-in and can come back. Once it has served or was refused, the token is gone. `moved`: when the student last
+ * went from one form to the other.
  */
-type Invited = { token: string | null; atSignIn: boolean; moved?: number; refused?: string } | null;
+type Invited = {
+  token: string | null;
+  reset: boolean;
+  atSignIn: boolean;
+  moved?: number;
+  refused?: string;
+} | null;
 
-export function App({ invitation, routes = ROUTES }: { invitation: string | null; routes?: typeof ROUTES }) {
-  const [invited, setInvited] = useState<Invited>(
-    invitation === null ? null : { token: invitation, atSignIn: false },
-  );
+const opened = (invitation: string | null, reset: string | null): Invited => {
+  const token = reset ?? invitation;
+  return token === null ? null : { token, reset: reset !== null, atSignIn: false };
+};
+
+export function App({
+  invitation,
+  reset: resetToken = null,
+  routes = ROUTES,
+}: {
+  invitation: string | null;
+  reset?: string | null;
+  routes?: typeof ROUTES;
+}) {
+  const [invited, setInvited] = useState<Invited>(() => opened(invitation, resetToken));
   const [session, setSession] = useState<Session>({ state: "loading" });
   /** The page on screen says that there is nothing at this address. */
   const [nothingKept, setNothingKept] = useState(false);
@@ -130,10 +149,10 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
   };
 
   useEffect(() => {
-    // An invitation link opened in a tab where the app already runs only changes the fragment.
+    // A link opened in a tab where the app already runs only changes the fragment.
     const onHash = () => {
-      const token = takeInvitation();
-      if (token !== null) setInvited({ token, atSignIn: false });
+      const next = opened(takeInvitation(), takeReset());
+      if (next) setInvited(next);
     };
     // Another tab may have changed the account meanwhile.
     const onReturn = () => {
@@ -152,7 +171,7 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
 
   const open = session.state === "signed_in" && !session.expired;
   useEffect(() => {
-    // An account is open: only an invitation on screen is still offered, not one left behind a sign-in form. A refusal,
+    // An account is open: only a link's form on screen is still offered, not one left behind a sign-in form. A refusal,
     // even one that arrives now, is not for the next student.
     if (open && invited?.atSignIn) setInvited(null);
   }, [open, invited]);
@@ -166,27 +185,29 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
 
   if (session.state === "loading") return <p className="notice">Chargement…</p>;
   const token = invited?.token ?? null;
-  /** Never another invitation, opened since. */
-  const replaceInvitation = (next: Invited) => setInvited((i) => (i?.token === token ? next : i));
+  const reset = invited?.reset ?? false;
+  /** Never another link, opened since. */
+  const replaceLink = (next: Invited) => setInvited((i) => (i?.token === token ? next : i));
   if (token !== null && !invited?.atSignIn) {
     if (session.state === "signed_in" && !session.expired)
-      return <AccountOpen onSignOut={signOut} onKeep={() => setInvited(null)} />;
+      return <AccountOpen reset={reset} onSignOut={signOut} onKeep={() => setInvited(null)} />;
+    const LinkForm = reset ? PasswordReset : Invitation;
     return (
-      <Invitation
+      <LinkForm
         // Another link starts afresh.
         key={token}
         token={token}
         moved={invited?.moved}
         onAccepted={async () => {
           await refresh();
-          replaceInvitation(null);
+          replaceLink(null);
         }}
         onRefused={(refused) => {
-          replaceInvitation({ token: null, atSignIn: true, moved: performance.now(), refused });
+          replaceLink({ token: null, reset, atSignIn: true, moved: performance.now(), refused });
           // The server answers again: the check that failed no longer hides the sign-in page.
           setSession((s) => (s.state === "failed" ? { state: "signed_out" } : s));
         }}
-        onSignIn={() => setInvited({ token, atSignIn: true, moved: performance.now() })}
+        onSignIn={() => setInvited({ token, reset, atSignIn: true, moved: performance.now() })}
       />
     );
   }
@@ -200,12 +221,15 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
       </main>
     );
   const signIn = {
+    backLabel: reset ? "Revenir au nouveau mot de passe" : "Revenir à mon invitation",
     refused: invited?.refused,
     moved: invited?.moved,
     onBack:
-      token === null ? undefined : () => setInvited({ token, atSignIn: false, moved: performance.now() }),
+      token === null
+        ? undefined
+        : () => setInvited({ token, reset, atSignIn: false, moved: performance.now() }),
     onSignedIn: () => {
-      replaceInvitation(null);
+      replaceLink(null);
       return refresh();
     },
   };
@@ -218,7 +242,7 @@ export function App({ invitation, routes = ROUTES }: { invitation: string | null
 
   const found = routes.map((match) => match(path)).find((match) => match !== null);
   const page = found?.page ?? <NotFound />;
-  // Behind an invitation, the page was closed: what it held may be gone.
+  // Behind the form of a link, the page was closed: what it held may be gone.
   const kept = invited === null && !nothingKept ? found?.kept : undefined;
   return (
     <>

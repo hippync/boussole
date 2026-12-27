@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "dev:fake": "tsx watch scripts/dev-fake.ts",
-    "invite": "tsx scripts/create-invite.ts"
+    "invite": "tsx scripts/create-invite.ts",
+    "reset-password": "tsx scripts/reset-password.ts"
   },
   "dependencies": {
     "@boussole/api-types": "workspace:*",

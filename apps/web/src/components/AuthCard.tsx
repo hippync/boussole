@@ -5,7 +5,7 @@ import { Logo } from "./Logo.tsx";
 const REST_MS = 1000;
 
 /**
- * Around sign-in and the invitation, which replace each other. `moved`: when the student went from the other form to
+ * Around sign-in and the form of a link (invitation, password reset), which replace each other. `moved`: when the student went from the other form to
  * this one. For a moment after that, a pointer does nothing; the keyboard works. A form opened directly works at once.
  */
 export function AuthCard({ moved, children }: { moved?: number | undefined; children: ReactNode }) {

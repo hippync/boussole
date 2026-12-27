@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 
 export type Sql = postgres.Sql;
+export type TransactionSql = postgres.TransactionSql;
 
 /** Opens a client for one database role. Which URL you pass decides what the code can read. */
 export function connect(url: string): Sql {

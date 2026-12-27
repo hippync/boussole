@@ -9,14 +9,15 @@ import "@fontsource/space-grotesk/latin-600.css";
 // Before the components, whose own styles come after.
 import "./styles.css";
 import { App } from "./App.tsx";
-import { takeInvitation } from "./invitation.ts";
+import { takeInvitation, takeReset } from "./invitation.ts";
 
 // Before the first render, so the token leaves the address bar at once.
 const invitation = takeInvitation();
+const reset = takeReset();
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root in index.html");
 createRoot(root).render(
   <StrictMode>
-    <App invitation={invitation} />
+    <App invitation={invitation} reset={reset} />
   </StrictMode>,
 );

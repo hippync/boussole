@@ -75,6 +75,19 @@ The browser only talks to Vite, which forwards `/api/*` to the API without the p
 
 On a new database, run `pnpm db:migrate` and `pnpm pack:load agents-ia` first. The link creates one account and works once; choose any password of 10 characters or more, then sign in again with the email of the invitation.
 
+## A forgotten password
+
+```bash
+pnpm reset-password --email lea@example.com   # prints a link
+```
+
+The link lets the student choose a new password and signs them in to the same account, with the same progress. It works once, for 24 hours, and replaces any earlier link of that account. Every other session of the account is closed.
+
+- Whoever holds the link can take the account: be sure who is asking, and send it through a private channel.
+- The link is shown once and only its hash is stored. Do not run the command in CI, and do not send its output to a file.
+- The address printed is the local one, as for `pnpm invite`. On another site, replace what comes before `/#`.
+- An invitation never accepted has no account: send its link again, or make a new one with `pnpm invite`.
+
 To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`; on a page that holds what the student typed or chose, the optional third argument of `route()` is the sentence of the expired-session dialog that says so. Its styles go in a `.css` file next to it, not in `styles.css`. A page starts with `AppHeader`, then `PageTitle`, calls the API only with `useLoad()` or the function in `ApiContext`, and links with `Link`. Signing in, an expired session and another account opened in another tab are handled around it.
 
 ## Browser test
@@ -86,7 +99,7 @@ pnpm e2e
 
 On Linux, add `--with-deps` to the install line if the browser misses system libraries.
 
-It plays the student path in Chromium (#87), three times: by touch at 390 px, by mouse at 1280 px and by keyboard alone at 1280 px. It has its own CI job, `pnpm e2e`, and is not part of `pnpm check`, so that nobody needs a browser for `pnpm check`.
+It plays the student path (#87) and a password reset (#93) in Chromium, three times each: by touch at 390 px, by mouse at 1280 px and by keyboard alone at 1280 px. It has its own CI job, `pnpm e2e`, and is not part of `pnpm check`, so that nobody needs a browser for `pnpm check`.
 
 - **What runs:** the built site, and the API of `pnpm dev:fake`, on free ports. Never a real model.
 - **Data:** an invented course (`e2e/src/course.ts`) in a database named `boussole_e2e_<hash>`, on the server of `.env`. It is made at the start and dropped at the end. After a killed run, it and a temporary folder stay, and the next run in the same worktree removes them. One run at a time per worktree.

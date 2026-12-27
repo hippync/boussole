@@ -40,7 +40,7 @@ const TURN = [
  * search can find it: an unexpected field is what gives it away.
  */
 const ROUTES: [method: string, path: RegExp, fields: string[]][] = [
-  ["POST", /^\/auth\/(invitations\/accept|login|logout)$/, OK],
+  ["POST", /^\/auth\/(invitations\/accept|password-reset|login|logout)$/, OK],
   ["GET", /^\/me$/, ["user_id", "course_id", "role"]],
   [
     "GET",

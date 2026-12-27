@@ -38,3 +38,13 @@ export const noTutor: Tutor = {
   turn: () => Promise.reject(new Error("This test does not expect a tutoring turn")),
   ladder: () => Promise.reject(new Error("This test does not expect a hint ladder")),
 };
+
+/** A reset link of the account, as `pnpm reset-password` makes it. */
+export async function resetLink(owner: Sql, email: string, life = "1 day"): Promise<string> {
+  const token = newToken();
+  await owner`
+    INSERT INTO password_resets (user_id, token_hash, expires_at)
+    SELECT id, ${hashToken(token)}, now() + ${life}::interval FROM users WHERE email = ${email}
+    ON CONFLICT (user_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at`;
+  return token;
+}
