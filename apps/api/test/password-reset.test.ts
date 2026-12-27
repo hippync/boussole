@@ -1,10 +1,22 @@
 // A forgotten password: the link made by the owner, and what it changes (docs/SECURITY.md).
-import { connect, env } from "@boussole/db";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { connect, env, type Sql } from "@boussole/db";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCourse, dropCourse, testEmail } from "../../../test/fixtures.ts";
 import { hashToken, newToken } from "../src/auth/crypto.ts";
 import { createApp } from "../src/app.ts";
 import { invite, noQuiz, noTutor, post, resetLink, sessionCookie } from "./helpers.ts";
+
+/** What the server does, in order: a password hashed, a transaction opened, a statement sent. */
+const work = vi.hoisted(() => [] as string[]);
+vi.mock("../src/auth/crypto.ts", async (original) => {
+  const real = await original<typeof import("../src/auth/crypto.ts")>();
+  const hashPassword = async (password: string) => {
+    const hash = await real.hashPassword(password);
+    work.push("hash");
+    return hash;
+  };
+  return { ...real, hashPassword };
+});
 
 const owner = connect(env("DATABASE_URL"));
 const appSql = connect(env("APP_DATABASE_URL"));
@@ -27,6 +39,29 @@ const signIn = (password: string, of = email) => post(app, "/auth/login", { emai
 const me = async (cookie: string) => (await app.request("/me", { headers: { cookie } })).status;
 const refusal = async (res: Response) => [res.status, await res.json(), res.headers.get("set-cookie")];
 const REFUSED = [400, { error: "invalid_reset" }, null];
+
+/** The app role's client, which notes its work. `atCommit` runs once every statement of a transaction has passed. */
+function watchedSql(atCommit = () => {}): Sql {
+  const noted = <T extends object>(sql: T): T =>
+    new Proxy(sql, {
+      apply: (target, self, args) => {
+        work.push("statement");
+        return Reflect.apply(target as never, self, args) as unknown;
+      },
+      get: (target, key) => {
+        if (key !== "begin") return Reflect.get(target, key) as unknown;
+        return (run: (tx: object) => Promise<unknown>) => {
+          work.push("begin");
+          return appSql.begin(async (tx) => {
+            const result = await run(noted(tx));
+            atCommit();
+            return result;
+          });
+        };
+      },
+    });
+  return noted(appSql);
+}
 
 beforeAll(async () => void (course = await createCourse(owner)));
 beforeEach(async () => void ({ email, cookie } = await account()));
@@ -96,6 +131,25 @@ describe("a good link", () => {
     expect((await post(app, RESET, { token, password: NEW })).status).toBe(200);
   });
 
+  it("sends no session and changes nothing when the commit fails", async () => {
+    const token = await resetLink(owner, email);
+    const failing = createApp(
+      watchedSql(() => {
+        throw new Error("The commit failed");
+      }),
+      noTutor,
+      noQuiz,
+    );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await post(failing, RESET, { token, password: NEW });
+    logged.mockRestore();
+    expect([res.status, res.headers.get("set-cookie")]).toEqual([500, null]);
+    expect(await me(cookie)).toBe(200);
+    expect((await signIn(OLD)).status).toBe(200);
+    expect((await signIn(NEW)).status).toBe(401);
+    expect((await post(app, RESET, { token, password: NEW })).status).toBe(200);
+  });
+
   it("ignores any account, course or role in the body", async () => {
     const [other, course2] = [await account(), await createCourse(owner)];
     const res = await post(app, RESET, {
@@ -130,20 +184,19 @@ describe("a link that no longer works", () => {
     expect(await res.json()).toEqual({ error: "weak_password" });
   });
 
-  it("takes about as long to refuse, whatever the reason", async () => {
-    const expired = await resetLink(owner, email, "-1 second");
-    const time = async (token: string) => {
-      const runs: number[] = [];
-      for (let i = 0; i < 5; i++) {
-        const start = performance.now();
-        await post(app, RESET, { token, password: NEW });
-        runs.push(performance.now() - start);
-      }
-      return runs.sort((a, b) => a - b)[2] ?? 0; // median
-    };
-    const [a, b] = [await time(expired), await time(newToken())];
-    // Generous margin, as for sign-in.
-    expect(Math.max(a, b)).toBeLessThan(Math.min(a, b) * 2);
+  // The slow part, the hash, comes first whatever the link: no clock needed to see that no refusal is quicker.
+  it("is refused after the same work, whatever the reason", async () => {
+    const used = await resetLink(owner, email);
+    await post(app, RESET, { token: used, password: NEW });
+    const replaced = await resetLink(owner, email);
+    await resetLink(owner, email);
+    const expired = await resetLink(owner, (await account()).email, "-1 second");
+    const watched = createApp(watchedSql(), noTutor, noQuiz);
+    for (const [reason, token] of Object.entries({ used, replaced, expired, unknown: newToken() })) {
+      work.length = 0;
+      expect(await refusal(await post(watched, RESET, { token, password: NEW }))).toEqual(REFUSED);
+      expect([reason, ...work]).toEqual([reason, "hash", "begin", "statement"]);
+    }
   });
 });
 

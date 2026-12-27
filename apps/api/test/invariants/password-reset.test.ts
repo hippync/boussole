@@ -102,4 +102,9 @@ it("the API can use a reset link and never make one; the harness role sees none"
     ["boussole_app", "DELETE"],
     ["boussole_app", "SELECT"],
   ]);
+  // A right on one column is not in the list above.
+  const columns = await owner`
+    SELECT DISTINCT grantee, privilege_type FROM information_schema.column_privileges
+    WHERE table_name = 'password_resets' AND grantee <> current_user ORDER BY 1, 2`;
+  expect(columns.map((r) => Object.values(r))).toEqual([["boussole_app", "SELECT"]]);
 });

@@ -75,20 +75,23 @@ The browser only talks to Vite, which forwards `/api/*` to the API without the p
 
 On a new database, run `pnpm db:migrate` and `pnpm pack:load agents-ia` first. The link creates one account and works once; choose any password of 10 characters or more, then sign in again with the email of the invitation.
 
+To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`; on a page that holds what the student typed or chose, the optional third argument of `route()` is the sentence of the expired-session dialog that says so. Its styles go in a `.css` file next to it, not in `styles.css`. A page starts with `AppHeader`, then `PageTitle`, calls the API only with `useLoad()` or the function in `ApiContext`, and links with `Link`. Signing in, an expired session and another account opened in another tab are handled around it.
+
 ## A forgotten password
 
 ```bash
 pnpm reset-password --email lea@example.com   # prints a link
 ```
 
+Apply migration `0011_password_resets.sql` with `pnpm db:migrate` before the new API starts: without its table, the command and the links fail.
+
 The link lets the student choose a new password and signs them in to the same account, with the same progress. It works once, for 24 hours, and replaces any earlier link of that account. Every other session of the account is closed.
 
 - Whoever holds the link can take the account: be sure who is asking, and send it through a private channel.
+- The output names the account: check it before you send the link.
 - The link is shown once and only its hash is stored. Do not run the command in CI, and do not send its output to a file.
 - The address printed is the local one, as for `pnpm invite`. On another site, replace what comes before `/#`.
 - An invitation never accepted has no account: send its link again, or make a new one with `pnpm invite`.
-
-To add a page, put it in `apps/web/src/pages/` and add one line to `apps/web/src/routes.tsx`; on a page that holds what the student typed or chose, the optional third argument of `route()` is the sentence of the expired-session dialog that says so. Its styles go in a `.css` file next to it, not in `styles.css`. A page starts with `AppHeader`, then `PageTitle`, calls the API only with `useLoad()` or the function in `ApiContext`, and links with `Link`. Signing in, an expired session and another account opened in another tab are handled around it.
 
 ## Browser test
 

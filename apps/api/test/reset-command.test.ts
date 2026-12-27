@@ -52,6 +52,7 @@ it("prints a link once, keeps only its hash for 24 hours, and a second link repl
   const token = tokenIn(first.out);
   expect(token).toHaveLength(43);
   expect(first.out.split(token)).toHaveLength(2);
+  expect(first.out).toContain(`Password reset link for ${email} (`);
   const [row] = await saved();
   expect(row?.token_hash).toBe(hashToken(token));
   expect(row?.minutes).toBeGreaterThanOrEqual(24 * 60 - 1);
@@ -59,6 +60,8 @@ it("prints a link once, keeps only its hash for 24 hours, and a second link repl
 
   const second = await run("--email", ` ${email.toUpperCase()} `);
   expect(tokenIn(second.out)).not.toBe(token);
+  // The account found, not what was typed.
+  expect(second.out).toContain(`Password reset link for ${email} (`);
   expect((await saved()).map((r) => r.token_hash)).toEqual([hashToken(tokenIn(second.out))]);
 }, 30_000);
 
@@ -79,4 +82,18 @@ it("refuses an email without an account, an invitation never accepted, and no em
   }
   expect(none).toEqual({ code: 1, out: "", err: "Usage: pnpm reset-password --email <email>\n" });
   expect((await owner`SELECT count(*) FROM password_resets`)[0]).toEqual(before);
+}, 30_000);
+
+it("refuses a command it does not understand in one line, and makes no link", async () => {
+  const usage = "Usage: pnpm reset-password --email <email>\n";
+  const before = await saved();
+  const [twice, plain, unknown, noValue] = await Promise.all([
+    run("--email", email, "--email", testEmail()),
+    run(email),
+    run("--email", email, "--course", course),
+    run("--email"),
+  ]);
+  expect(twice).toEqual({ code: 1, out: "", err: `Give --email only once. ${usage}` });
+  for (const refused of [plain, unknown, noValue]) expect(refused).toEqual({ code: 1, out: "", err: usage });
+  expect(await saved()).toEqual(before);
 }, 30_000);
