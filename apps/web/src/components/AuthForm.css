@@ -18,11 +18,14 @@ label.check {
   margin: 0;
   accent-color: var(--accent);
 }
+.check:has([aria-disabled="true"]) {
+  opacity: 0.6;
+}
 input:not([type="checkbox"]) {
   width: 100%;
   min-height: 48px;
   padding: 0 14px;
-  border: 1px solid var(--border-control);
+  border: 1px solid var(--border-field);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);

@@ -3,7 +3,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const COURSE = { id: "e2e-rucher", title: "Le rucher de démonstration" };
+export const COURSE = {
+  id: "e2e-rucher",
+  title: "Le rucher de démonstration : observer et récolter",
+};
 export const VISIT = { id: "rucher.visite", title: "Visiter une ruche" };
 export const HONEY = { id: "rucher.miel", title: "Récolter le miel" };
 /** `R1` is worked through to the end; `R2` and `R3` are never tried. */

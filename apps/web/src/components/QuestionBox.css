@@ -18,7 +18,7 @@
 .question-box textarea {
   width: 100%;
   padding: 12px 16px;
-  border: 1px solid var(--border-control);
+  border: 1px solid var(--border-field);
   border-radius: 12px;
   background: var(--surface);
   color: var(--ink);

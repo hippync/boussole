@@ -1,12 +1,15 @@
 // Every French text about the quiz, on its page and on the home and notion pages. Questions, options and explanations come from the server.
 import type { QuizError } from "@boussole/api-types";
 import { errorMessage, UNREACHABLE } from "../api.ts";
+import type { Status } from "../quiz-status.ts";
 
 export const TEXTS = {
   mode: "Quiz de maîtrise",
   status: { not_taken: "Quiz à faire", not_mastered: "À consolider", mastered: "Maîtrisée" },
-  counts: (mastered: number, toRepair: number, toTake: number) =>
-    `Maîtrisées\u00a0: ${mastered} · À consolider\u00a0: ${toRepair} · Quiz à faire\u00a0: ${toTake}`,
+  counts: (statuses: Status[]) => {
+    const count = (status: Status) => statuses.filter((s) => s === status).length;
+    return `Maîtrisées\u00a0: ${count("mastered")} · À consolider\u00a0: ${count("not_mastered")} · Quiz à faire\u00a0: ${count("not_taken")}`;
+  },
   statusesNotLoaded: "L'état de tes quiz n'a pas pu être chargé.",
   open: {
     not_taken: "Faire le quiz",

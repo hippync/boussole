@@ -11,6 +11,8 @@ export function Questions(props: {
   /** Positions of the questions to mark as still without an answer. */
   marked: number[];
   frozen: boolean;
+  /** Just after the questions appear: a pointer cannot choose yet. */
+  resting: boolean;
 }) {
   const id = useId();
   return props.questions.map((q, i) => {
@@ -21,6 +23,7 @@ export function Questions(props: {
           type="radio"
           name={`${id}${q.id}`}
           checked={props.choices.get(q.id) === value}
+          aria-disabled={props.resting}
           onChange={() => props.onChoose(q.id, value)}
         />
         <span>{label}</span>

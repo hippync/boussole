@@ -4,6 +4,7 @@
   --surface: #ffffff;
   --border: #e3e6ec;
   --border-control: #d5d9e1;
+  --border-field: #7d8596;
   --ink: #14171f;
   --ink-2: #3a3f4b;
   --muted: #5b6170;
@@ -80,8 +81,9 @@ button.primary {
 button.primary:hover {
   background: var(--accent-hover);
 }
-button[aria-disabled="true"] {
+:is(a, button)[aria-disabled="true"] {
   opacity: 0.6;
+  cursor: default;
 }
 button.plain {
   border-color: transparent;

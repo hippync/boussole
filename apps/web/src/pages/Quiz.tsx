@@ -221,7 +221,13 @@ function Taking(props: {
       >
         {head}
         <Correction {...done} last={at + 1 === course.notions.length} />
-        <After course={course} at={at} mastered={done.correction.mastered} onAgain={props.onAgain} />
+        <After
+          course={course}
+          at={at}
+          mastered={done.correction.mastered}
+          resting={resting}
+          onAgain={props.onAgain}
+        />
       </main>
     );
   return (
@@ -249,6 +255,7 @@ function Taking(props: {
           onChoose={(id, choice) => setChoices(new Map(choices).set(id, choice))}
           marked={refused ? missing : []}
           frozen={waiting}
+          resting={opening}
         />
       </div>
       {refused && missing.length > 0 && (
@@ -277,20 +284,27 @@ function Taking(props: {
 }
 
 /** Where to go from the correction: the advised way first. Nothing is locked (ADR 0027). */
-function After(props: { course: CourseView; at: number; mastered: boolean; onAgain: () => void }) {
-  const { course, at } = props;
+function After(props: {
+  course: CourseView;
+  at: number;
+  mastered: boolean;
+  /** Just after the correction appears: nothing here can be used yet. */
+  resting: boolean;
+  onAgain: () => void;
+}) {
+  const { course, at, resting } = props;
   const next = course.notions[at + 1];
   const onward = next ? (
-    <Link key="onward" to={notionPage(next.id)}>
+    <Link key="onward" to={notionPage(next.id)} aria-disabled={resting}>
       {TEXTS.next(at + 2, next.title)}
     </Link>
   ) : (
-    <Link key="onward" to="/">
+    <Link key="onward" to="/" aria-disabled={resting}>
       {TEXTS.all}
     </Link>
   );
   const back = (
-    <Link key="back" to={notionPage(course.notions[at]?.id ?? "")}>
+    <Link key="back" to={notionPage(course.notions[at]?.id ?? "")} aria-disabled={resting}>
       {TEXTS.notion}
     </Link>
   );
@@ -299,7 +313,9 @@ function After(props: { course: CourseView; at: number; mastered: boolean; onAga
       <h2 id="after">{TEXTS.after}</h2>
       <div>{props.mastered ? [onward, back] : [back, onward]}</div>
       <div>
-        <button onClick={props.onAgain}>{TEXTS.again}</button>
+        <button aria-disabled={resting} onClick={props.onAgain}>
+          {TEXTS.again}
+        </button>
         <p>{TEXTS.latestCounts}</p>
       </div>
     </section>

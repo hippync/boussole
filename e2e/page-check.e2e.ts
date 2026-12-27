@@ -1,7 +1,7 @@
-// The checks of the focus and of the targets, on small pages made for them: what nobody can see or press is found out.
+// The checks of the focus, of the targets and of the fields, on small pages made for them: what nobody can see or press is found out.
 import { expect, test } from "@playwright/test";
 import { focusNotShown } from "./src/hand.ts";
-import { smallTargets } from "./src/screen.ts";
+import { paleFields, smallTargets } from "./src/screen.ts";
 
 const page44 = (css: string, body: string) =>
   `<!doctype html><style>body { background: #fff } button { width: 60px; height: 60px; ${css} }</style>${body}`;
@@ -73,4 +73,31 @@ for (const [name, body, problems] of TARGETS)
     await page.setContent(page44("", body));
     expect(await page.evaluate(smallTargets)).toEqual(problems.map((p) => expect.stringMatching(p)));
     expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
+const FIELDS: [name: string, body: string, problems: RegExp[]][] = [
+  ["a dark border", `<input style="border: 1px solid #7d8596">`, []],
+  ["a pale border", `<input style="border: 1px solid #d5d9e1">`, [/INPUT "" 1\.41/]],
+  ["a pale border on a text area", `<textarea style="border: 1px solid #d5d9e1"></textarea>`, [/TEXTAREA/]],
+  ["no border", `<input style="border: 0">`, [/no border/]],
+  [
+    "a border that only shows against the inside",
+    `<div style="background: #888"><input style="border: 1px solid #7d8596; background: #fff"></div>`,
+    [/INPUT/],
+  ],
+  [
+    "a pale quiz option",
+    `<label style="border: 1px solid #d5d9e1"><input type="radio">x</label>`,
+    [/INPUT "" 1\.41/],
+  ],
+  [
+    "a pale quiz option at rest",
+    `<label style="border: 1px solid #d5d9e1"><input type="radio" aria-disabled="true">x</label>`,
+    [],
+  ],
+];
+for (const [name, body, problems] of FIELDS)
+  test(`field: ${name}`, async ({ page }) => {
+    await page.setContent(page44("", body));
+    expect(await page.evaluate(paleFields)).toEqual(problems.map((p) => expect.stringMatching(p)));
   });

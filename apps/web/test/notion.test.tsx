@@ -142,7 +142,42 @@ it("names the student's own documents", async () => {
 it("shows the summary, and only it, as a card", async () => {
   open({ visuals: [] });
   await title();
-  expect([...main().querySelectorAll(".card")].map((c) => c.textContent)).toEqual(["Passage deux."]);
+  expect([...main().querySelectorAll(".card")].map((c) => c.textContent)).toEqual(["À retenirPassage deux."]);
+  screen.getByRole("heading", { level: 2, name: "À retenir" });
+});
+
+const summary = (text: string) => ({ ...passage("deux", "summary"), text });
+it.each([
+  "**À retenir :** le fanion est rouge.",
+  "**À retenir** : le fanion est rouge.",
+  "À retenir : le fanion est rouge.",
+  "**À retenir\u00a0:** le fanion est rouge.",
+])("does not say « À retenir » twice: %s", async (text) => {
+  open({ visuals: [], passages: [summary(text)] });
+  await title();
+  expect(main().querySelector(".card")?.textContent).toBe("À retenirle fanion est rouge.");
+});
+
+it.each([
+  ["Le fanion. **À retenir :** il est rouge.", "Le fanion. À retenir : il est rouge."],
+  ["À retenir par cœur : le fanion.", "À retenir par cœur : le fanion."],
+  ["Voici ce qui est à retenir : le fanion.", "Voici ce qui est à retenir : le fanion."],
+])("leaves the same words alone elsewhere in a summary: %s", async (text, shown) => {
+  open({ visuals: [], passages: [summary(text)] });
+  await title();
+  expect(main().querySelector(".card")?.textContent).toBe(`À retenir${shown}`);
+});
+
+it("keeps the bold that follows a plain opening", async () => {
+  open({ visuals: [], passages: [summary("À retenir : **rouge**, toujours.")] });
+  await title();
+  expect(main().querySelector(".card strong")?.textContent).toBe("rouge");
+});
+
+it("leaves the opening of a passage that is not a summary", async () => {
+  open({ visuals: [], passages: [{ ...passage("un", "definition"), text: "À retenir : le fanion." }] });
+  await title();
+  expect(main().textContent).toContain("À retenir : le fanion.");
 });
 
 it("does not say that a notion with a visual only is empty", async () => {
@@ -244,11 +279,14 @@ it("does not send to exercises that the notion does not have", async () => {
   expect(within(quiz()).queryByText(ADVICE)).toBeNull();
 });
 
-it("shows the status of the other notions in the header, and all of them in words", async () => {
+it("shows the status of the other notions in the header, and all of them in its accessible name only", async () => {
   open({}, { [STATUSES]: [statuses("not_taken")] });
   await title();
-  await screen.findByText("Maîtrisées : 1 · À consolider : 1 · Quiz à faire : 1");
-  const segments = [...screen.getByRole("img", { name: "Notion 2 sur 3" }).children];
+  const progress = await screen.findByRole("img", {
+    name: /^Notion 2 sur 3\. Maîtrisées\s: 1 · À consolider\s: 1 · Quiz à faire\s: 1$/,
+  });
+  expect(screen.queryByText(/Maîtrisées/)).toBeNull();
+  const segments = [...progress.children];
   expect(segments.map((s) => s.className)).toEqual(["mastered", "current", "not_mastered"]);
 });
 

@@ -28,6 +28,7 @@ it("lists the notions in course order, each with its link and its exercises", as
 it("says so when the course has no notion", async () => {
   open(json(200, { ...course, notions: [] }));
   await screen.findByText("Ce cours n'a pas encore de notion.");
+  expect(screen.queryByText(/Maîtrisées/)).toBeNull();
 });
 
 it("says it is loading", async () => {
@@ -64,6 +65,7 @@ it("says the status of each notion in words", async () => {
   fakeApi({ "GET /api/me": [ME], [COURSE]: [three], [STATUSES]: [statuses] });
   render(<App invitation={null} />);
   await screen.findByText("Maîtrisée");
+  screen.getByText("Maîtrisées : 1 · À consolider : 1 · Quiz à faire : 1");
   expect(texts()).toEqual([
     "1Les bases1 exerciceMaîtrisée",
     "2La suite3 exercicesÀ consolider",
@@ -77,6 +79,7 @@ it("shows the notions while the statuses are loading, without a status", async (
   await screen.findByRole("link", { name: /Les bases/ });
   expect(texts()[0]).toBe("1Les bases1 exercice");
   expect(document.querySelector(".quiz-status")).toBeNull();
+  expect(screen.queryByText(/Maîtrisées/)).toBeNull();
   expect(screen.queryByText(/n'a pas pu être chargé/)).toBeNull();
 });
 
@@ -85,7 +88,17 @@ it("statuses not loaded: says so, claims nothing, and tries again", async () => 
   render(<App invitation={null} />);
   await screen.findByText("L'état de tes quiz n'a pas pu être chargé.");
   expect(texts()[2]).toBe("3La fin0 exercice");
+  expect(screen.queryByText(/Maîtrisées/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
   await screen.findByText("Quiz à faire");
+  screen.getByText(/^Maîtrisées/);
   expect(screen.queryByText("L'état de tes quiz n'a pas pu être chargé.")).toBeNull();
+});
+
+it("one status unknown: counts nothing", async () => {
+  const two = json(200, { quizzes: [{ notion_id: "demo.b", status: "mastered" }] });
+  fakeApi({ "GET /api/me": [ME], [COURSE]: [three], [STATUSES]: [two] });
+  render(<App invitation={null} />);
+  await screen.findByText("Maîtrisée");
+  expect(screen.queryByText(/Maîtrisées/)).toBeNull();
 });

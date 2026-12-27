@@ -362,30 +362,41 @@ it.each([
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("the second click of a double click does nothing on the form that just opened", async () => {
-  const now = vi.spyOn(performance, "now");
+/** Every control of the form that a click works on. */
+const resting = () =>
+  [...screen.getAllByRole("button"), screen.getByRole("checkbox")].map(
+    (c) => c.getAttribute("aria-disabled") === "true",
+  );
+
+it("the second click of a double click does nothing on the form that just opened, which says so", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   try {
-    now.mockReturnValue(5000);
     fakeApi({ "GET /api/me": [NO_SESSION] });
     render(<App invitation="jeton-invente" />);
     await passwordForm();
-    now.mockReturnValue(9000);
+    expect(resting()).toEqual([false, false, false]);
+    await wait(4000);
     click(HAVE_ACCOUNT);
     await signInForm();
-    now.mockReturnValue(9900);
+    expect(resting()).toEqual([true, true, true]);
+    await wait(800);
     pointer(BACK);
     pointer("Se connecter");
-    await settle();
     await signInForm();
     expect(screen.queryByRole("alert")).toBeNull();
-    now.mockReturnValue(10100);
+    await wait(300);
+    expect(resting()).toEqual([false, false, false]);
     pointer(BACK);
     await passwordForm();
-    now.mockReturnValue(11000);
+    expect(resting()).toEqual([true, true, true]);
     pointer(HAVE_ACCOUNT);
     await passwordForm();
+    // The keyboard is not stopped.
+    click(HAVE_ACCOUNT);
+    await signInForm();
   } finally {
-    now.mockRestore();
+    vi.useRealTimers();
   }
 });
 
@@ -527,9 +538,8 @@ it("the second click of a double click does nothing on the sign-in page a refusa
 });
 
 it("a refusal that arrives on a sign-in form already on screen does not stop its button", async () => {
-  const now = vi.spyOn(performance, "now");
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
-    now.mockReturnValue(5000);
     const { answer, arrive } = late();
     fakeApi({
       "GET /api/me": [NO_SESSION],
@@ -540,13 +550,13 @@ it("a refusal that arrives on a sign-in form already on screen does not stop its
     await passwordForm();
     accept();
     await toSignIn();
-    now.mockReturnValue(9000);
+    await act(() => vi.advanceTimersByTimeAsync(4000));
     arrive(REFUSED);
     await screen.findByText(NOT_VALID);
     pointer("Se connecter");
     await screen.findByText("Remplis tous les champs.");
   } finally {
-    now.mockRestore();
+    vi.useRealTimers();
   }
 });
 

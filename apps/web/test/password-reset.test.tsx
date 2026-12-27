@@ -223,22 +223,24 @@ it("sends once, however many times it is submitted, and ignores a held Enter", a
 });
 
 it("the second click of a double click does nothing on the form that just opened", async () => {
-  const now = vi.spyOn(performance, "now");
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const resting = () => button(BACK).getAttribute("aria-disabled") === "true";
   try {
-    now.mockReturnValue(5000);
     fakeApi({ "GET /api/me": [NO_SESSION] });
     openPage();
     await form();
     click(REMEMBER);
     await title("Connexion");
-    now.mockReturnValue(5900);
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(resting()).toBe(true);
     fireEvent.click(button(BACK), { detail: 1 });
     await title("Connexion");
-    now.mockReturnValue(6100);
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(resting()).toBe(false);
     fireEvent.click(button(BACK), { detail: 1 });
     await form();
   } finally {
-    now.mockRestore();
+    vi.useRealTimers();
   }
 });
 

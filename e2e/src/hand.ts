@@ -10,63 +10,28 @@ export interface Hand {
   write(field: Locator, text: string): Promise<void>;
 }
 
-/**
- * Where the site ignores a press for 1 s on purpose, so that a double click does nothing there, and shows no sign of it.
- * Anywhere else, a button at rest says so with `aria-disabled`, and a press that is ignored is a bug.
- */
-const RESTING = {
-  /** The sign-in form or the invitation, when it has just replaced the other (#102). */
-  "a form that replaced another": ["pointer"],
-  /** #98 */
-  "the options of a quiz that has just opened": ["pointer"],
-  /** #98. The keyboard too: a held Enter must not leave the correction. */
-  "the links after a correction": ["pointer", "keyboard"],
-} satisfies Record<string, Hand["kind"][]>;
-
-/** The only action the tests repeat: presses until `done` passes, for 3 s at most, in the places above. */
-export async function pressAgain(
-  hand: Hand,
-  place: keyof typeof RESTING,
-  target: Locator,
-  done: () => Promise<void>,
-): Promise<void> {
-  const kinds: Hand["kind"][] = RESTING[place];
-  if (!kinds.includes(hand.kind)) {
-    await hand.press(target);
-    return done();
-  }
-  await expect(target).toBeVisible();
-  await expect(async () => {
-    // Gone when the last press worked just after `done` gave up.
-    if (await target.isVisible()) await hand.press(target);
-    await done();
-  }).toPass({ timeout: 3000, intervals: [100] });
-}
-
+/** The site ignores a press for 1 s in some places, on purpose: a double click does nothing there. The control then says so. */
 const canBeUsed = (target: Locator) => expect(target).not.toHaveAttribute("aria-disabled", "true");
 
 export function pointer(tap: boolean): Hand {
   const click = (target: Locator) => (tap ? target.tap() : target.click());
-  const hand: Hand = {
+  return {
     kind: "pointer",
     press: async (target) => {
       await canBeUsed(target);
       await click(target);
     },
     // The label, as a student does: it is the target, not the small circle.
-    choose: (option) =>
-      pressAgain(
-        hand,
-        "the options of a quiz that has just opened",
-        option.locator("xpath=ancestor::label"),
-        () => expect(option).toBeChecked({ timeout: 100 }),
-      ),
+    choose: async (option) => {
+      await canBeUsed(option);
+      await click(option.locator("xpath=ancestor::label"));
+      await expect(option).toBeChecked();
+    },
     write: async (field, text) => {
       await click(field);
       await field.fill(text);
     },
   };
-  return hand;
 }
 
 /** Never clicks and never moves the focus by code. Each stop of the Tab key must show where the focus is. */

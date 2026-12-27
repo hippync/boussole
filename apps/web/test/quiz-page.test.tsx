@@ -428,11 +428,12 @@ const statuses = json(200, {
 
 it("the header counts the new result at once", async () => {
   await open({ [STATUSES]: [statuses], [POST]: [json(200, MASTERED)] });
-  screen.getByRole("img", { name: "Notion 2 sur 3" });
-  await screen.findByText("Maîtrisées : 0 · À consolider : 0 · Quiz à faire : 3");
+  screen.getByRole("img", { name: /^Notion 2 sur 3/ });
+  await screen.findByRole("img", { name: /Maîtrisées\s: 0 · À consolider\s: 0 · Quiz à faire\s: 3$/ });
   choose();
   fireEvent.click(button());
-  await screen.findByText("Maîtrisées : 1 · À consolider : 0 · Quiz à faire : 2");
+  await screen.findByRole("img", { name: /Maîtrisées\s: 1 · À consolider\s: 0 · Quiz à faire\s: 2$/ });
+  expect(screen.queryByText(/Maîtrisées/)).toBeNull();
 });
 
 it("statuses not loaded: the quiz can be taken, and nothing is claimed", async () => {
@@ -490,6 +491,46 @@ it("session expired while reading the changed quiz: no error, then the new quest
   await screen.findByText("Quelle forme a le fanion ?");
   await screen.findByText(CHANGED_NOTICE);
   expect(checked()).toEqual([]);
+});
+
+const disabled = (controls: HTMLElement[]) => controls.map((c) => c.getAttribute("aria-disabled") === "true");
+
+it("the correction: its links and its button say that they rest, keep their place, and then work", async () => {
+  await submit(json(200, CORRECTION));
+  await score();
+  const after = within(screen.getByRole("region", { name: "Et maintenant ?" }));
+  const controls = () => [...after.getAllByRole("link"), after.getByRole("button")];
+  expect(disabled(controls())).toEqual([true, true, true]);
+  expect(controls().every((c) => c.tabIndex === 0)).toBe(true);
+  fireEvent.click(after.getByRole("link", { name: "Revoir la notion" }));
+  expect(location.pathname).toBe("/notions/demo.b/quiz");
+  const [link] = controls();
+  link?.focus();
+  await settle(1100);
+  expect(disabled(controls())).toEqual([false, false, false]);
+  expect(document.activeElement).toBe(link);
+  fireEvent.click(after.getByRole("link", { name: "Revoir la notion" }));
+  expect(location.pathname).toBe("/notions/demo.b");
+});
+
+it.each(["opened", "taken again", "changed"])("the options say that they rest: quiz %s", async (how) => {
+  if (how === "opened") await open();
+  else if (how === "taken again") {
+    await submit(json(200, CORRECTION));
+    await score();
+    await settle(1100);
+    fireEvent.click(screen.getByRole("button", { name: "Refaire le quiz" }));
+    await title();
+  } else {
+    await open({ [GET]: [json(200, QUIZ), json(200, NEW)], [POST]: [CHANGED] });
+    await settle(1100);
+    choose();
+    fireEvent.click(button());
+    await screen.findByText(CHANGED_NOTICE);
+  }
+  expect(new Set(disabled(screen.getAllByRole("radio")))).toEqual(new Set([true]));
+  await settle(1100);
+  expect(new Set(disabled(screen.getAllByRole("radio")))).toEqual(new Set([false]));
 });
 
 /** A real click counts its clicks; the click a browser makes for a key counts none. */

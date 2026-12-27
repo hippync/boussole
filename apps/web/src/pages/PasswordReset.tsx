@@ -1,5 +1,5 @@
 import { request } from "../api.ts";
-import { AuthCard } from "../components/AuthCard.tsx";
+import { AuthCard, OtherForm } from "../components/AuthCard.tsx";
 import { AuthForm, PasswordField } from "../components/AuthForm.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import type { LinkFormProps } from "./Invitation.tsx";
@@ -23,9 +23,7 @@ export function PasswordReset(props: LinkFormProps) {
         >
           <PasswordField autoComplete="new-password" hint="Au moins 10 caractères." />
         </AuthForm>
-        <button className="plain" onClick={props.onSignIn}>
-          Je me souviens de mon mot de passe
-        </button>
+        <OtherForm onClick={props.onSignIn}>Je me souviens de mon mot de passe</OtherForm>
       </AuthCard>
     </main>
   );

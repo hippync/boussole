@@ -14,8 +14,8 @@ import {
   UNKNOWN_WRONG,
   VISIT,
 } from "./src/course.ts";
-import { keyboard, pointer, pressAgain } from "./src/hand.ts";
-import { checkScreen } from "./src/screen.ts";
+import { keyboard, pointer } from "./src/hand.ts";
+import { checkHeader, checkScreen } from "./src/screen.ts";
 import { newStudent, type Student } from "./src/student.ts";
 import { watch } from "./src/watch.ts";
 
@@ -53,20 +53,16 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
     await hand.press(button("J'ai déjà un compte"));
     await focusOn(title("Connexion"));
     await check("sign-in");
-    await pressAgain(hand, "a form that replaced another", button("Revenir à mon invitation"), () =>
-      expect(title("Choisis ton mot de passe")).toBeFocused({ timeout: 100 }),
-    );
+    await hand.press(button("Revenir à mon invitation"));
+    await focusOn(title("Choisis ton mot de passe"));
     await hand.write(page.getByLabel("Mot de passe", { exact: true }), PASSWORD);
-    let sent = 0;
-    page.on("request", (request) => void (sent += request.url().endsWith("/invitations/accept") ? 1 : 0));
-    await pressAgain(hand, "a form that replaced another", button("Créer mon compte"), () =>
-      expect.poll(() => sent, { timeout: 200 }).toBe(1),
-    );
+    await hand.press(button("Créer mon compte"));
   });
 
   await test.step("the home page and its menu", async () => {
     await expect(title("Bienvenue dans Boussole")).toBeVisible();
     await expect(link(/Quiz à faire/)).toHaveCount(2);
+    await expect(page.getByText("Maîtrisées : 0 · À consolider : 0 · Quiz à faire : 2")).toBeVisible();
     await check("home");
     await hand.press(button("Menu"));
     await expect(button("Se déconnecter")).toBeVisible();
@@ -80,6 +76,8 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
     await focusOn(title(VISIT.title));
     await expect(page.getByText("Étape 1 sur 2")).toBeVisible();
     await expect(page.getByText("Quiz à faire", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "À retenir", exact: true })).toBeVisible();
+    await expect(page.getByText(/Maîtrisées/)).toHaveCount(0);
     await check("notion");
     await hand.press(button("Suivant →"));
     await expect(page.getByText("Étape 2 sur 2")).toBeVisible();
@@ -230,6 +228,8 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
   await test.step("the quiz: nothing is sent while a question has no answer", async () => {
     await focusOn(title(`Quiz : ${VISIT.title}`));
     await check("quiz");
+    // The page with the longest mode. A phone turned on its side, a tablet and a computer too.
+    await checkHeader(page, project.name === "touch" ? [320, 360, 375, 390, 780] : [781, 1280]);
     await hand.choose(option(first, right(first)));
     await hand.press(validate);
     await expect(page.getByRole("alert")).toHaveText("Il manque des réponses : questions 2 et 3.");
@@ -251,9 +251,8 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
     const after = page.getByRole("region", { name: "Et maintenant ?" }).getByRole("link");
     await expect(after).toHaveText(["Revoir la notion", `Notion 2 : ${HONEY.title} →`]);
     await check("quiz, not mastered");
-    await pressAgain(hand, "the links after a correction", after.first(), () =>
-      expect(title(VISIT.title)).toBeVisible({ timeout: 100 }),
-    );
+    await hand.press(after.first());
+    await focusOn(title(VISIT.title));
     await expect(page.getByText("À consolider", { exact: true })).toBeVisible();
     await hand.press(link("Refaire le quiz"));
   });
@@ -265,9 +264,8 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
     await focusOn(score("3 bonnes réponses sur 3"));
     for (const q of questions) await corrected(q, right(q));
     await check("quiz, mastered");
-    await pressAgain(hand, "the links after a correction", link(`Notion 2 : ${HONEY.title}`), () =>
-      expect(title(HONEY.title)).toBeVisible({ timeout: 100 }),
-    );
+    await hand.press(link(`Notion 2 : ${HONEY.title}`));
+    await focusOn(title(HONEY.title));
   });
 
   await test.step("the second notion", async () => {
@@ -279,6 +277,7 @@ test("from the invitation to the second notion", async ({ page, context, baseURL
     await hand.press(link("Boussole"));
     await expect(link(VISIT.title)).toContainText("Maîtrisée");
     await expect(link(HONEY.title)).toContainText("Quiz à faire");
+    await expect(page.getByText("Maîtrisées : 1 · À consolider : 0 · Quiz à faire : 1")).toBeVisible();
     await check("home, one notion mastered");
   });
 });

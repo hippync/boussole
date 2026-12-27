@@ -85,4 +85,6 @@ it("builds CSS that Safari 15 reads", async () => {
   // The component tests see the classes, not their colours.
   expect(css).toContain(".gauge .fixed{background:var(--muted)}");
   expect(css).toContain(".gauge .removable{background:var(--accent)}");
+  // A link at rest is as pale as a button.
+  expect(css).toMatch(/:is\(a,button\)\[aria-disabled=true\]\{[^}]*opacity:\.6/);
 });

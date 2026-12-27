@@ -10,7 +10,7 @@ Les maquettes de référence sont dans `design/canvas/` (une par écran, format 
 - **Rétroaction diagnostique**, jamais un simple « bon / mauvais ».
 - **Bleu = le harness pédagogique au travail** (effort gate, indices, éléments clés). Rien d'autre ne porte ce bleu.
 - **Pas de mur de métriques** côté prof.
-- Accessibilité : vrais `<button>`, `<a>`, `<label>`; cibles d'au moins 44 px; contraste du texte d'au moins 4,5:1.
+- Accessibilité : vrais `<button>`, `<a>`, `<label>`; cibles d'au moins 44 px; contraste du texte d'au moins 4,5:1, du bord des champs d'au moins 3:1.
 
 ## Tokens
 
@@ -18,7 +18,8 @@ Les maquettes de référence sont dans `design/canvas/` (une par écran, format 
 | --- | --- | --- |
 | `bg` | `#F5F6F8` | Fond de page |
 | `surface` | `#FFFFFF` | Cartes, en-tête |
-| `border` | `#E3E6EC` (cartes), `#D5D9E1` (contrôles) | Bordures |
+| `border` | `#E3E6EC` (cartes), `#D5D9E1` (boutons, pastilles) | Bordures |
+| `border-field` | `#7D8596` | Bord des champs et des choix du quiz : au moins 3:1 sur `surface` et sur `bg` |
 | `ink` | `#14171F` | Texte principal |
 | `ink-2` | `#3A3F4B` | Texte courant secondaire |
 | `muted` | `#5B6170` | Étiquettes, légendes |
@@ -48,9 +49,9 @@ Parcours de la cabane : notion → exercices → indices → quiz de maîtrise �
 
 | Composant | Rôle | Source dans les maquettes |
 | --- | --- | --- |
-| `AppHeader` | Logo, cours, pastille de mode, menu repliable | tous les écrans |
-| `ProgressSegments` | Progression par notion ou par exercice | tous |
-| `NotionPage` | Gabarit visuel, À retenir, exemple, source, vérification | 1, 5 |
+| `AppHeader` | Logo, cours, pastille de mode, menu repliable. Jusqu'à 780 px de large : une seule ligne, sans le nom du cours, et le menu est une icône nommée « Menu ». Jusqu'à 370 px, le logo perd aussi son mot | tous les écrans |
+| `ProgressSegments` | Progression par notion ou par exercice. Les compteurs (« Maîtrisées : 0 · … ») sont écrits à l'accueil, sous le nom du cours ; ici, ils sont seulement dans le nom accessible | tous |
+| `NotionPage` | Gabarit visuel, « À retenir » (titre, avec l'aiguille de la boussole à la place du « ! » des maquettes), exemple, source, vérification | 1, 5 |
 | `StepStack` | Gabarit Pile pas à pas | `Pile.dc.html` |
 | `Gauge` | Gabarit Jauge | `Jauge.dc.html` |
 | `AnswerVsExpected` | Gabarit Réponse vs attendu | `Comparaison.dc.html` |
@@ -115,5 +116,6 @@ Affiché seulement quand l'effort gate a débloqué l'indice 2 ou plus (`min_hin
 - L'échelle d'indices ne se débloque qu'après une tentative jugée réelle (contrôle de qualité de la tentative).
 - Une tentative de type « je sais pas » ou un copier-coller de l'énoncé ne compte pas.
 - Le quiz de maîtrise refuse la validation tant qu'une question n'a pas de réponse (« Je ne sais pas » compte comme réponse).
+- Un clic ignoré exprès pendant 1 s (contre le double clic) se voit : le bouton, le lien ou le choix est pâle et porte `aria-disabled`. Cela vaut après une réponse, sous la correction du quiz, à l'ouverture du quiz et entre l'invitation (ou le nouveau mot de passe) et la connexion. Dans ces deux derniers cas, le clavier fonctionne tout de suite.
 - La vérification A/B en mode Étude n'est jamais comptée dans le suivi.
 - Les textes d'exemple (météo, Sherbrooke, chiffres) sont fictifs ou tirés du chapitre pilote.

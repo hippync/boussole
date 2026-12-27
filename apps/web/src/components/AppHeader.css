@@ -68,3 +68,28 @@
 #menu button:hover {
   background: var(--bg);
 }
+/* On a phone, all on one line: the menu is an icon, and the course name is on the home page. Wider, a long course name fits. */
+@media (max-width: 780px) {
+  .app-header > div {
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+  .app-header .course,
+  .menu > button > span {
+    display: none;
+  }
+  .menu > button {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .app-header .pill {
+    white-space: nowrap;
+  }
+}
+/* The longest mode, on the narrowest phones. The link keeps its name. */
+@media (max-width: 370px) {
+  .app-header .logo > span {
+    display: none;
+  }
+}
