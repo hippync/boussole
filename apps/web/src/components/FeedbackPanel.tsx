@@ -1,5 +1,5 @@
 import type { AnswerVsExpected as Visual } from "@boussole/course-pack";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { AnswerVsExpected } from "./AnswerVsExpected.tsx";
 import "./FeedbackPanel.css";
 import { Markdown } from "./Markdown.tsx";
@@ -23,10 +23,12 @@ export function FeedbackPanel(props: {
   hint: { label: string; onOpen: () => void } | null;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
+  // An attempt and a question can each have their panel on the page.
+  const id = useId();
   useEffect(() => title.current?.focus(), []);
   return (
-    <section className={`feedback ${props.tone}`} aria-labelledby="feedback-title">
-      <h2 id="feedback-title" ref={title} tabIndex={-1}>
+    <section className={`feedback ${props.tone}`} aria-labelledby={id}>
+      <h2 id={id} ref={title} tabIndex={-1}>
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d={ICONS[props.tone]} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
